@@ -1,6 +1,6 @@
 # Architecture decision records
 
-- [0048 — Privacy-safe failure diagnostics (Owner-requested; independent review pending)](0048-privacy-safe-failure-diagnostics.md)
+- [0051 — Privacy-safe failure diagnostics (Owner-requested; independent review pending)](0051-privacy-safe-failure-diagnostics.md)
 
 - [0043 — Isolated CPU LLM lab (Owner-approved installation; documentation review pending)](0043-isolated-cpu-llm-lab.md)
 

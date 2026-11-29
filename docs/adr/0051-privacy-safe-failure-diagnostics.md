@@ -1,4 +1,4 @@
-# ADR 0048 — Privacy-safe failure diagnostics
+# ADR 0051 — Privacy-safe failure diagnostics
 
 Status: Owner-requested on 21.11.2026 (code-review finding 1: silently swallowed exceptions);
 implementation for independent review in a Draft PR. Not acceptance, release or deployment.
