@@ -943,3 +943,48 @@ class InitialConversationTurnRow(Base):
     reply_payload: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     reply_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class LlmEnvironmentRow(Base):
+    __tablename__ = "llm_environment"
+    __table_args__ = (
+        CheckConstraint("state IN ('disabled','ready','switching','failed')", name="ck_llm_state"),
+    )
+    environment: Mapped[str] = mapped_column(String(32), primary_key=True)
+    revision: Mapped[UUID] = mapped_column(Uuid)
+    registry_hash: Mapped[str] = mapped_column(String(64))
+    selected: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    serving: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    requested: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    state: Mapped[str] = mapped_column(String(16))
+    fence: Mapped[int] = mapped_column(Integer, default=0)
+    transition_id: Mapped[UUID | None] = mapped_column(Uuid, nullable=True)
+    operator_id: Mapped[UUID | None] = mapped_column(Uuid, nullable=True)
+    request_revision: Mapped[UUID | None] = mapped_column(Uuid, nullable=True)
+    claim: Mapped[UUID | None] = mapped_column(Uuid, nullable=True)
+    claim_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    failure: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class LlmActivationAuditRow(Base):
+    __tablename__ = "llm_activation_audit"
+    audit_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    environment: Mapped[str] = mapped_column(String(32), ForeignKey("llm_environment.environment"))
+    operator_id: Mapped[UUID | None] = mapped_column(Uuid, nullable=True)
+    previous: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    requested: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    transition_id: Mapped[UUID | None] = mapped_column(Uuid, nullable=True)
+    revision: Mapped[UUID] = mapped_column(Uuid)
+    outcome: Mapped[str] = mapped_column(String(32))
+    failure: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class LlmInferenceLeaseRow(Base):
+    __tablename__ = "llm_inference_lease"
+    lease_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    environment: Mapped[str] = mapped_column(String(32), ForeignKey("llm_environment.environment"))
+    profile_id: Mapped[str] = mapped_column(String(64))
+    fence: Mapped[int] = mapped_column(Integer)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

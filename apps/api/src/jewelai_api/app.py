@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 from collections.abc import Callable
+from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
@@ -257,6 +258,7 @@ def create_app(
     generation_task_publisher: GenerationTaskPublisher | None = None,
     text_understanding_provider: TextUnderstandingProvider | None = None,
     conversation_model=None,
+    llm_runtime_controller=None,
     prompt_enrichment_service: PromptEnrichmentRuntimeService | None = None,
     completion_registry=None,
     role_registry=None,
@@ -335,10 +337,27 @@ def create_app(
             settings.text_understanding,
             api_key=api_key,
         )
-    if conversation_model is None and settings.conversation is not None:
+    if (
+        not settings.llm_control_enabled
+        and conversation_model is None
+        and settings.conversation is not None
+    ):
         from .conversation_profiles import compose_conversation_model
 
         conversation_model = compose_conversation_model(settings.conversation)
+
+    llm_control = None
+    if settings.llm_control_enabled:
+        from .llm_admin import LlmAdminControl
+        from .llm_controller import HttpsRuntimeController
+
+        if llm_runtime_controller is None and settings.llm_controller_endpoint:
+            llm_runtime_controller = HttpsRuntimeController(
+                settings.llm_controller_endpoint, settings.llm_controller_endpoint
+            )
+        llm_control = LlmAdminControl(
+            factory, settings.environment, settings.llm_registry_json, llm_runtime_controller
+        )
 
     service = RuntimeService(
         repository,
@@ -353,7 +372,38 @@ def create_app(
         generation_task_publisher=generation_task_publisher,
         text_understanding_provider=text_understanding_provider,
     )
-    app = FastAPI(title="JewelAI V2 API", version="1.0.0")
+
+    @asynccontextmanager
+    async def lifespan(_):
+        stop = asyncio.Event()
+
+        async def reconcile():
+            from jewelai_persistence.llm_control import ControlUnavailable
+            from sqlalchemy.exc import SQLAlchemyError
+
+            while not stop.is_set():
+                try:
+                    await asyncio.to_thread(llm_control.advance)
+                except (SQLAlchemyError, ControlUnavailable):
+                    pass  # Storage outage never clears the durable inference fence.
+                try:
+                    await asyncio.wait_for(stop.wait(), timeout=2)
+                except TimeoutError:
+                    pass
+
+        task = (
+            asyncio.create_task(reconcile())
+            if llm_control and llm_control.controller and llm_control.available
+            else None
+        )
+        try:
+            yield
+        finally:
+            stop.set()
+            if task:
+                await task
+
+    app = FastAPI(title="JewelAI V2 API", version="1.0.0", lifespan=lifespan)
     preparation_service = GenerationPreparationService(repository, prompt_enrichment_service)
 
     @app.exception_handler(PreparationConflictError)
@@ -423,6 +473,7 @@ def create_app(
     app.state.service = service
     app.state.prompt_enrichment_service = prompt_enrichment_service
     app.state.engine = engine
+    app.state.llm_control = llm_control
 
     @app.exception_handler(NotFoundError)
     async def not_found_handler(_, exc):
@@ -665,6 +716,53 @@ def create_app(
         return request.app.state.service.resolve_identity(identity)
 
     Authenticated = Annotated[AuthenticatedPrincipal, Depends(get_authenticated_principal)]
+
+    from jewelai_persistence.llm_control import ControlConflict, ControlUnavailable
+    from pydantic import BaseModel, ConfigDict, Field
+    from sqlalchemy.exc import SQLAlchemyError
+
+    class ActivateLlmRequest(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        profile_id: str = Field(min_length=1, max_length=64, pattern=r"^[a-z][a-z0-9_-]*$")
+        expected_revision: UUID
+
+    def platform_operator(principal: Authenticated):
+        if principal.principal_id not in settings.platform_operator_ids:
+            raise AuthorizationDeniedError("Platform operator permission required")
+        return principal
+
+    PlatformOperator = Annotated[AuthenticatedPrincipal, Depends(platform_operator)]
+
+    @app.get("/v1/admin/llm")
+    def get_admin_llm(operator: PlatformOperator, response: Response):
+        response.headers["Cache-Control"] = "no-store, private"
+        if llm_control is None:
+            raise HTTPException(503, "LLM control is disabled")
+        try:
+            return llm_control.snapshot()
+        except (ControlUnavailable, SQLAlchemyError):
+            raise HTTPException(503, "LLM control storage unavailable") from None
+
+    @app.post("/v1/admin/llm/activate")
+    def activate_admin_llm(
+        request: ActivateLlmRequest, operator: PlatformOperator, response: Response
+    ):
+        response.headers["Cache-Control"] = "no-store, private"
+        if llm_control is None:
+            raise HTTPException(503, "LLM control is disabled")
+        try:
+            snapshot = llm_control.activate(
+                request.profile_id, str(request.expected_revision), operator.principal_id
+            )
+        except ControlConflict:
+            raise HTTPException(409, "Stale revision or conflicting transition") from None
+        except ValueError:
+            raise HTTPException(422, "Profile is invalid, unapproved or inaccessible") from None
+        except (ControlUnavailable, SQLAlchemyError):
+            raise HTTPException(503, "LLM control unavailable") from None
+        if snapshot["switching"]:
+            response.status_code = 202
+        return snapshot
 
     def require_header_organization(
         request: Request,
@@ -1393,7 +1491,9 @@ def create_app(
                 prompt_enrichment_service,
                 session_id,
                 organization_id,
-                model_configured=conversation_model is not None,
+                model_configured=llm_control.configured()
+                if llm_control
+                else conversation_model is not None,
             )
 
         @app.post(
@@ -1425,8 +1525,23 @@ def create_app(
         ):
             response.headers["Cache-Control"] = "no-store, private"
             if isinstance(request, NaturalTurnRequest):
+
+                def controlled_execute(*args):
+                    try:
+                        if llm_control is None:
+                            if conversation_model is not None:
+                                from .llm_admin import guard_startup_model
+
+                                guard_startup_model(factory, settings.environment, *args[:3])
+                            return execute_natural_turn(*args)
+                        return llm_control.run_turn(*args[:4], execute_natural_turn)
+                    except (ControlUnavailable, SQLAlchemyError):
+                        raise HTTPException(
+                            503, "Conversational inference is fenced or unavailable"
+                        ) from None
+
                 result, created = checked_natural_call(
-                    execute_natural_turn,
+                    controlled_execute,
                     prompt_enrichment_service,
                     session_id,
                     organization_id,

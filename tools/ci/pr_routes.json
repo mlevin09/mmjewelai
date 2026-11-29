@@ -772,6 +772,15 @@
         "evidence": "Complete authenticated STT proxy tests own no-write, bounds, upstream errors, private numeric timing and unchanged editable-text API. No live inference or activation is certified.",
         "postgres": false,
         "release": false
+      },
+      "llm_control": {
+        "tests": [
+          "apps/api/tests/test_llm_admin_control.py",
+          "apps/api/tests/test_llm_admin_control_postgres.py"
+        ],
+        "evidence": "Complete new platform control scope: actual HTTP immutable-principal authorization, sanitized snapshots, pinned RU/EN model-double routing and readback, shared CAS/admission/fencing, A-B-A/disabled, controller failure/recovery, configuration/storage denial and internal workload authentication. PostgreSQL uses unchanged disposable gate and actual all-migration upgrade/check, append-only audit, retention refusal, row-lock competing admins and network-outside-lock proof. No live model quality/activation claim. Existing bootstrap, authorization, US01 and Full obligations remain mandatory.",
+        "postgres": true,
+        "release": true
       }
     },
     "sources": [
@@ -829,11 +838,12 @@
           "authorization",
           "st01_first_turn",
           "us01_semantic_turn",
-          "stt_proxy"
+          "stt_proxy",
+          "llm_control"
         ],
         "source_pair": [
           "cc7d278aab941f73e0f04e419a15bc7b18924406760d99b4b45a5959cef0e42c",
-          "4d1413dd69eb42bb18ecd8b1f3fe8b2a5b1ad87a29d6862b968dae71d17989a6"
+          "4430fca5592395d3e2d5bb89a810bf7019d8ec9c4062b9c64b0c00b743022950"
         ]
       },
       {
@@ -863,11 +873,12 @@
         "components": [
           "roles",
           "bootstrap",
-          "us01_semantic_turn"
+          "us01_semantic_turn",
+          "llm_control"
         ],
         "source_pair": [
           "c8560e438e761f5bce6105bc1bfd9457107579ef1127305f9384073e30e185d8",
-          "bf7ba3806c29dc616de7d58122ebb0670598630c35ab7097b166e13ded50a391"
+          "10914480d24e71e22372a9c17988b77a14e3f7fd453d2741f932c3ba35e8ded5"
         ]
       },
       {
@@ -921,8 +932,8 @@
           "us01_semantic_turn"
         ],
         "source_pair": [
-          "d5a885fa6d494ce5ba1158cdd444f24fd01927ff87acc392c7ab4cf6150046b3",
-          "5ab7e3f72ab157ea18193e7881db9e4c5fd2c7ddc4a573a7f9f2814305ff038c"
+          "5ab7e3f72ab157ea18193e7881db9e4c5fd2c7ddc4a573a7f9f2814305ff038c",
+          "a08a460758c5f81b1aaef8dec9cf0218ae4b24598b9c4a3386842990fe8d5db2"
         ]
       },
       {
@@ -1415,7 +1426,8 @@
         ],
         "components": [
           "us01_semantic_turn",
-          "bootstrap"
+          "bootstrap",
+          "llm_control"
         ]
       },
       {
@@ -1524,6 +1536,73 @@
         ],
         "components": [
           "us01_semantic_turn",
+          "bootstrap"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/llm_admin.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "llm_control"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/llm_controller.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "llm_control"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/llm_controller_app.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "llm_control"
+        ]
+      },
+      {
+        "path": "packages/persistence/src/jewelai_persistence/llm_control.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "llm_control"
+        ]
+      },
+      {
+        "path": "packages/persistence/migrations/versions/0025_llm_control.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "llm_control"
+        ]
+      },
+      {
+        "path": "packages/persistence/src/jewelai_persistence/models.py",
+        "declarations": [
+          "LlmEnvironmentRow",
+          "LlmActivationAuditRow",
+          "LlmInferenceLeaseRow"
+        ],
+        "components": [
+          "llm_control"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/settings.py",
+        "declarations": [
+          "_llm_control_enabled",
+          "_platform_operator_ids"
+        ],
+        "components": [
+          "llm_control",
           "bootstrap"
         ]
       }

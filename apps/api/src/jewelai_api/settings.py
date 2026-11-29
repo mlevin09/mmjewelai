@@ -5,6 +5,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from jewelai_assets_gcs import GcsAssetStorageConfig
 from jewelai_auth_identity_platform import IdentityPlatformConfig
@@ -91,9 +92,22 @@ class RuntimeSettings:
     completion_policy_path: Path | None = None
     completion_policy_sha256: str | None = None
     conversation: QwenConversationConfig | None = None
+    llm_control_enabled: bool = False
+    platform_operator_ids: tuple[UUID, ...] = ()
+    llm_registry_json: str = "[]"
+    llm_controller_endpoint: str | None = None
 
     def __post_init__(self) -> None:
         from jewelai_domain.roles import RoleId
+
+        if type(self.llm_control_enabled) is not bool or any(
+            type(v) is not UUID for v in self.platform_operator_ids
+        ):
+            raise ValueError("Explicit UUID platform operator configuration required")
+        if self.llm_control_enabled:
+            from .conversation_profiles import describe_registry
+
+            describe_registry(self.llm_registry_json, "disabled")
 
         if len(self.studio_role_ids) != 9 or len(set(self.studio_role_ids)) != 9:
             raise ValueError("Studio requires nine unique role selections")
@@ -274,7 +288,13 @@ class RuntimeSettings:
                 else None
             ),
             prompt_enrichment=_parse_prompt_enrichment_config(),
-            conversation=_conversation_config(),
+            conversation=_conversation_config()
+            if os.getenv("LLM_CONTROL_ENABLED", "false") == "false"
+            else None,
+            llm_control_enabled=_llm_control_enabled(),
+            platform_operator_ids=_platform_operator_ids(),
+            llm_registry_json=os.getenv("ST01_CONVERSATION_PROFILES_JSON", "[]"),
+            llm_controller_endpoint=os.getenv("LLM_CONTROLLER_ENDPOINT"),
         )
 
 
@@ -426,3 +446,23 @@ def _completion_policy_path():
     if not path:
         raise ValueError("Explicit approved completion registry path is required")
     return Path(path)
+
+
+def _llm_control_enabled():
+    value = os.getenv("LLM_CONTROL_ENABLED", "false")
+    if value not in {"true", "false"}:
+        raise ValueError("LLM_CONTROL_ENABLED requires true or false")
+    return value == "true"
+
+
+def _platform_operator_ids():
+    try:
+        raw = json.loads(os.getenv("LLM_PLATFORM_OPERATOR_IDS_JSON", "[]"))
+        if not isinstance(raw, list) or len(raw) > 256 or any(type(v) is not str for v in raw):
+            raise ValueError
+        ids = tuple(UUID(value) for value in raw)
+        if len(ids) != len(set(ids)):
+            raise ValueError
+        return ids
+    except (TypeError, ValueError):
+        raise ValueError("Explicit UUID platform operator list required") from None

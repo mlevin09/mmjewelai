@@ -1,7 +1,13 @@
 # US-01 Admin runtime selection — bounded contract decision
 
 EN MASTER · 2026-11-29 · Issue #191 · existing Draft PR #192 / frontend Draft #200.
-Status: OWNER-GATED BLOCKER; this document does not approve grants, a migration or deployment.
+Status update 2026-11-29: Owner approved code implementation of this decision package.
+Implemented behavior and remaining activation prerequisites are recorded in
+[ADR0049](../adr/0049-environment-conversation-control.md).
+Shared infrastructure changes, migration application, deployment and activation remain gated.
+
+The sections below preserve the original pre-approval evidence/decision request. Their
+NOT IMPLEMENTED/BLOCKED statements describe that historical checkpoint, not current code.
 
 ## Verified baseline and completed safe subset
 
