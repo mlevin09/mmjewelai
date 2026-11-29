@@ -6,7 +6,7 @@ export type LlmProfile = {
   profile_id: string;
   provider: string;
   model: string;
-  status: "available" | "unavailable" | "unknown";
+  status: "running" | "stopped" | "unavailable" | "unknown";
   approved: boolean;
 };
 
@@ -19,7 +19,7 @@ export type LlmAdminSnapshot = {
 
 export function LlmAdminPage({ api }: { api: ApiClient }) {
   const [snapshot, setSnapshot] = useState<LlmAdminSnapshot | null>(null);
-  const [selected, setSelected] = useState("");
+  const [selected, setSelected] = useState("disabled");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -30,7 +30,7 @@ export function LlmAdminPage({ api }: { api: ApiClient }) {
     setError("");
     const data = await api.request<LlmAdminSnapshot>("/v1/admin/llm");
     setSnapshot(data);
-    setSelected(data.active_profile ?? "");
+    setSelected(data.active_profile ?? "disabled");
     setConfirm(false);
   }
 
@@ -60,14 +60,15 @@ export function LlmAdminPage({ api }: { api: ApiClient }) {
   }, [api]);
 
   const candidate = snapshot?.profiles.find((p) => p.profile_id === selected);
-  const unchanged = selected === (snapshot?.active_profile ?? "");
+  const unchanged = selected === (snapshot?.active_profile ?? "disabled");
   const maySwitch =
     !busy &&
     !loading &&
     !snapshot?.switching &&
     !unchanged &&
-    Boolean(candidate?.approved) &&
-    candidate?.status === "available";
+    (selected === "disabled" ||
+      (Boolean(candidate?.approved) &&
+        (candidate?.status === "running" || candidate?.status === "stopped")));
 
   async function activate() {
     if (!snapshot || !confirm || !maySwitch) return;
@@ -83,9 +84,13 @@ export function LlmAdminPage({ api }: { api: ApiClient }) {
         }),
       });
       setSnapshot(result);
-      setSelected(result.active_profile ?? "");
+      setSelected(result.active_profile ?? "disabled");
       setConfirm(false);
-      setNotice("Activation acknowledged by the server.");
+      setNotice(
+        result.switching
+          ? "Switch accepted. Refresh to confirm active runtime."
+          : "Active model confirmed by the server.",
+      );
     } catch (e) {
       setError(
         e instanceof ApiError && e.status === 409
@@ -132,7 +137,10 @@ export function LlmAdminPage({ api }: { api: ApiClient }) {
                   name="llm-profile"
                   value={profile.profile_id}
                   checked={selected === profile.profile_id}
-                  disabled={!profile.approved || profile.status !== "available"}
+                  disabled={
+                    !profile.approved ||
+                    !["running", "stopped"].includes(profile.status)
+                  }
                   onChange={() => {
                     setSelected(profile.profile_id);
                     setConfirm(false);
@@ -151,18 +159,37 @@ export function LlmAdminPage({ api }: { api: ApiClient }) {
                 )}
               </label>
             ))}
+            <label className="llm-admin-option">
+              <input
+                type="radio"
+                name="llm-profile"
+                value="disabled"
+                checked={selected === "disabled"}
+                onChange={() => {
+                  setSelected("disabled");
+                  setConfirm(false);
+                  setNotice("");
+                }}
+              />
+              <span>
+                <strong>Disable conversational LLM</strong>
+                <small>Maintenance mode · no model receives new requests</small>
+              </span>
+            </label>
             {!snapshot.profiles.length && (
               <p>No approved models are registered in this environment.</p>
             )}
           </fieldset>
-          {candidate && !unchanged && (
+          {!unchanged && (
             <label className="llm-admin-confirm">
               <input
                 type="checkbox"
                 checked={confirm}
                 onChange={(event) => setConfirm(event.target.checked)}
               />
-              Switch future requests to {candidate.model}. Existing pending
+              {selected === "disabled"
+                ? "Disable conversational inference."
+                : `Switch new requests to ${candidate?.model}.`} Existing pending
               requests will retain their original model identity.
             </label>
           )}
