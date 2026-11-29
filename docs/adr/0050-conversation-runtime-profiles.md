@@ -1,4 +1,4 @@
-# ADR 0048 — Configurable conversation runtimes and bounded operational evidence
+# ADR 0050 — Configurable conversation runtimes and bounded operational evidence
 
 EN MASTER · 2026-11-20 · Issue #191 · implementation for independent review.
 Not activation, professional qualification, deployment or functional acceptance.

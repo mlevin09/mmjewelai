@@ -1,0 +1,236 @@
+"""Focused service logic proofs. PostgreSQL-only invariants have separate guarded tests."""
+
+import copy
+from dataclasses import replace
+from uuid import UUID
+
+import pytest
+from jewelai_domain.kb_contract import KnowledgeKbError, sha256_hex
+from jewelai_persistence import Base, create_database_engine, create_session_factory
+from jewelai_persistence.kb_models import KbChangeLogRow
+from jewelai_persistence.knowledge_kb import KbAdmin, KbPublishBlocked
+from jewelai_persistence.knowledge_kb_pilot import load_seed, read_seed
+from sqlalchemy import event, func, select
+
+
+@pytest.fixture
+def local(tmp_path):
+    engines = []
+
+    def make(name):
+        engine = create_database_engine("sqlite+pysqlite:///" + str(tmp_path / (name + ".sqlite")))
+        engines.append(engine)
+        Base.metadata.create_all(engine)
+        factory = create_session_factory(engine)
+        serial = [0]
+
+        def ids(session, *_):
+            # SQLite service-logic fixture only; this is not trigger/migration proof.
+            for row in session.new:
+                if isinstance(row, KbChangeLogRow) and row.change_id is None:
+                    serial[0] += 1
+                    row.change_id = serial[0]
+
+        event.listen(factory, "before_flush", ids)
+        return engine, factory
+
+    yield make
+    for engine in engines:
+        engine.dispose()
+
+
+def publish(factory):
+    with factory.begin() as db:
+        report = load_seed(db, read_seed(), "synthetic-local")
+        admin = KbAdmin(db, "synthetic-local")
+        admin.publish("test-release", "synthetic local proof", None)
+        package = admin.export_release("test-release")
+    return package, report
+
+
+def test_portable_complete_provenance_replay_and_tamper_rollback(local):
+    _, source = local("source")
+    target_engine, target = local("target")
+    package, _ = publish(source)
+    assert package["legacy_map"] and package["package_version"] == "2.0.0"
+    with target.begin() as db:
+        admin = KbAdmin(db, "different-importer")
+        admin.import_release(package)
+        assert admin.export_release("test-release") == package
+        admin.import_release(copy.deepcopy(package))
+        from jewelai_persistence.knowledge_kb import PORTABLE_V1_KEYS
+
+        legacy = {k: v for k, v in package.items() if k in PORTABLE_V1_KEYS}
+        assert admin.import_release(legacy).checksum == package["checksum"]
+    _, empty = local("legacy-empty")
+    with empty.begin() as db:
+        with pytest.raises(KnowledgeKbError, match="v1 lacks complete provenance"):
+            KbAdmin(db, "legacy-reader").import_release(legacy)
+    for field in ("legacy_map", "claims", "artifacts"):
+        bad = copy.deepcopy(package)
+        if field == "legacy_map":
+            bad[field][0]["explanation"] = "changed provenance"
+        elif field == "claims":
+            bad[field][0]["value"] = {"num": "999"}
+        else:
+            bad[field][0]["payload"]["reason"] = "changed source"
+        # Both stale digest and rehashed conflicting replay must fail.
+        for rehash in (False, True):
+            if rehash:
+                bad["package_digest"] = sha256_hex(
+                    {k: v for k, v in bad.items() if k != "package_digest"}
+                )
+            with target.begin() as db:
+                with pytest.raises(KnowledgeKbError):
+                    KbAdmin(db, "attacker").import_release(bad)
+                assert KbAdmin(db, "reader").export_release("test-release") == package
+    with target_engine.connect() as db:
+        assert db.scalar(select(func.count()).select_from(KbChangeLogRow)) > 0
+
+
+def test_revert_observes_validation_before_new_publication(local, monkeypatch):
+    engine, factory = local("revert")
+    original, _ = publish(factory)
+    for failure in ("invalid policy", "missing evidence", "invalid qualification"):
+        with factory.begin() as db:
+            admin = KbAdmin(db, "reverter")
+            monkeypatch.setattr(
+                admin, "validate", lambda *a, failure=failure: {"errors": [failure]}
+            )
+            with pytest.raises(KbPublishBlocked):
+                admin.revert("test-release", "bad", "denied")
+            assert admin.export_release("test-release") == original
+            with pytest.raises(KnowledgeKbError):
+                admin.export_release("bad")
+    with factory.begin() as db:
+        admin = KbAdmin(db, "reverter")
+        reverted = admin.revert("test-release", "good", "approved local rollback")
+        assert reverted.checksum == original["checksum"]
+        assert admin.export_release("good")["legacy_map"] == original["legacy_map"]
+    import test_knowledge_kb_postgres as pg_cases
+
+    with factory.begin() as db:
+        KbAdmin(db, "fixture").activate("test-release", "local negative-control bootstrap")
+    with monkeypatch.context() as scope:
+        scope.setattr(pg_cases, "PILOT", "test-release")
+        pg_cases._revert_revalidates_invalid_historical_compositions((engine, factory, None))
+
+
+def test_all_sources_and_scope_and_fragment_proof():
+    from jewelai_persistence.knowledge_kb_pilot import requalify
+
+    attr = {"value_type": "range"}
+    profile = {"profile_id": "ri", "method": "source_range", "params": {"precision": 3}}
+    claim = dict(
+        entity_id="gem.diamond",
+        attribute_id="refractive_index",
+        scope={},
+        value={"min": "2.417", "max": "2.417"},
+        value_kind="source_range",
+        proposed_status="VERIFIED",
+        permission_code="FACT_DISPLAY_RENDER_HINT",
+        evidence=[
+            {"ev_id": "fine", "source_value": {"num": "2.417"}},
+            {"ev_id": "rounded", "source_value": {"num": "2.42"}},
+        ],
+    )
+    sources = {
+        "fine": {"title": "Diamond", "fragment": "RI 2.417"},
+        "rounded": {"title": "Diamond", "fragment": "RI 2.42"},
+    }
+    assert requalify(claim, attr, profile, sources)["status"] == "VERIFIED"
+    for change in ("conflict", "scope", "fragment", "range"):
+        c = copy.deepcopy(claim)
+        evidence = copy.deepcopy(sources)
+        if change == "conflict":
+            c["evidence"][1]["source_value"] = {"num": "2.5"}
+            evidence["rounded"]["fragment"] = "RI 2.5"
+        elif change == "scope":
+            c["scope"] = {"origin": "synthetic"}
+        elif change == "fragment":
+            evidence["fine"]["title"] = "Ruby"
+        else:
+            c["value"] = {"min": "2.417", "max": "2.4171"}
+        assert requalify(c, attr, profile, evidence)["status"] == "REFERENCE ONLY", change
+    context = copy.deepcopy(claim)
+    context["evidence"][1]["role"] = "context"
+    sources["rounded"] = {"title": "Other context", "fragment": "Unrelated background"}
+    assert requalify(context, attr, profile, sources)["status"] == "VERIFIED"
+    alloy = dict(
+        entity_id="metal.alloy.srm_925",
+        entity_label="СрМ 925",
+        attribute_id="density",
+        scope={"alloy_grade": "СрМ 925", "document": "ГОСТ 30649-99"},
+        value={"num": "10.36"},
+        value_kind="exact",
+        proposed_status="VERIFIED",
+        permission_code="GOST_ALLOY_DENSITY_REFERENCE",
+        evidence=[{"ev_id": "gost", "source_value": {"num": "10.36"}}],
+    )
+    density_profile = {
+        "profile_id": "density",
+        "method": "exact_number",
+        "params": {"precision": 2},
+    }
+    records = {"gost": {"title": "ГОСТ 30649-99", "fragment": "СрМ 925 — 10.36 g/cm3"}}
+    assert (
+        requalify(alloy, {"value_type": "number"}, density_profile, records)["status"] == "VERIFIED"
+    )
+    records["gost"]["fragment"] = "Tables А.1 and Б.1 (density)"
+    assert (
+        requalify(alloy, {"value_type": "number"}, density_profile, records)["status"]
+        == "REFERENCE ONLY"
+    )
+
+
+def test_real_http_requires_explicit_service_principal_not_tenant_role(local):
+    from jewelai_persistence.models import OrganizationMembershipRow
+    from test_knowledge_kb_http_postgres import _client
+
+    from jewelai_api.knowledge_routes import KnowledgeHttpConfig
+
+    engine, factory = local("http")
+    publish(factory)
+    with factory.begin() as db:
+        KbAdmin(db, "fixture").register_caller(
+            "consultant", "test consumer", ["release_metadata", "search"]
+        )
+    config = KnowledgeHttpConfig(enabled=True)
+    with _client(engine, config) as denied:
+        from jewelai_persistence.models import AuthPrincipalRow
+
+        assert denied.get("/knowledge/releases/test-release").status_code == 403
+        assert (
+            denied.get(
+                "/knowledge/releases/test-release", headers={"Authorization": ""}
+            ).status_code
+            == 401
+        )
+        with factory() as db:
+            assert db.scalar(select(func.count()).select_from(AuthPrincipalRow)) == 0
+        principal = UUID(denied.get("/me").json()["principal_id"])
+        assert denied.post("/organizations", json={"name": "Synthetic tenant"}).status_code == 201
+        for role in ("owner", "admin", "member"):
+            with factory.begin() as db:
+                db.scalar(
+                    select(OrganizationMembershipRow).where(
+                        OrganizationMembershipRow.principal_id == principal
+                    )
+                ).role = role
+            assert denied.get("/knowledge/releases/test-release").status_code == 403
+    with _client(engine, replace(config, service_principal_ids=(principal,))) as allowed:
+        before = None
+        with factory() as db:
+            before = db.scalar(select(func.count()).select_from(KbChangeLogRow))
+        assert allowed.get("/knowledge/releases/test-release").status_code == 200
+        assert (
+            allowed.get(
+                "/knowledge/releases/test-release",
+                headers={"X-Knowledge-Caller": "semantic_orchestrator"},
+            ).status_code
+            == 403
+        )
+        with factory() as db:
+            assert db.scalar(select(func.count()).select_from(KbChangeLogRow)) == before
+    with _client(engine, KnowledgeHttpConfig()) as disabled:
+        assert disabled.get("/knowledge/releases/test-release").status_code == 404

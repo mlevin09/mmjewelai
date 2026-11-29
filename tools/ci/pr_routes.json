@@ -765,6 +765,18 @@
         "postgres": false,
         "release": false
       },
+      "knowledge_kb": {
+        "tests": [
+          "packages/domain/tests/test_knowledge_kb_contract.py",
+          "apps/api/tests/test_knowledge_kb_postgres.py",
+          "apps/api/tests/test_knowledge_kb_corpus_postgres.py",
+          "apps/api/tests/test_knowledge_kb_http_postgres.py",
+          "apps/api/tests/test_knowledge_kb_remediation.py"
+        ],
+        "evidence": "ADR 0048 Knowledge Library Contract 2.0. Domain tests own the deterministic contract, policy revision 1, scope/value normalization and every validation profile. The PG module owns migration 0024 triggers, immutable release membership, publish/diff/revert/activate, pilot seed re-qualification, legacy mapping, release pinning, typed errors, caller/purpose authorization, read-only API and package export/import behind the unchanged disposable-PostgreSQL gate. No Product State, Parser, Dictionary, Rules or Knowledge 1.x behaviour changes. The corpus PG module loads all 17 682 v1.6.2 K-IDs, publishes kb-2.1.0 and owns completeness, statuses and real-entity policies. The HTTP PG module owns the opt-in read-only /knowledge routes over the real app: disabled by default, bearer auth, server-fixed caller, typed errors, no writes.",
+        "postgres": true,
+        "release": true
+      },
       "stt_proxy": {
         "tests": [
           "apps/api/tests/test_stt_proxy.py"
@@ -838,12 +850,13 @@
           "authorization",
           "st01_first_turn",
           "us01_semantic_turn",
+          "knowledge_kb",
           "stt_proxy",
           "llm_control"
         ],
         "source_pair": [
           "cc7d278aab941f73e0f04e419a15bc7b18924406760d99b4b45a5959cef0e42c",
-          "4430fca5592395d3e2d5bb89a810bf7019d8ec9c4062b9c64b0c00b743022950"
+          "e14afd25a8549c8b4dee8e0978d405753ed53c8725ee7d24739b1b206ae5ddb4"
         ]
       },
       {
@@ -1530,6 +1543,99 @@
         ]
       },
       {
+        "path": "packages/domain/src/jewelai_domain/kb_contract.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "knowledge_kb"
+        ]
+      },
+      {
+        "path": "packages/persistence/src/jewelai_persistence/kb_models.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "knowledge_kb",
+          "migration"
+        ]
+      },
+      {
+        "path": "packages/persistence/src/jewelai_persistence/knowledge_kb.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "knowledge_kb"
+        ]
+      },
+      {
+        "path": "packages/persistence/src/jewelai_persistence/knowledge_kb_pilot.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "knowledge_kb"
+        ]
+      },
+      {
+        "path": "packages/persistence/migrations/versions/0024_knowledge_kb_foundation.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "knowledge_kb",
+          "migration"
+        ]
+      },
+      {
+        "path": "packages/persistence/migrations/env.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "knowledge_kb",
+          "migration"
+        ]
+      },
+      {
+        "path": "tools/knowledge_kb/build_pilot_seed.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "knowledge_kb"
+        ]
+      },
+      {
+        "path": "tools/knowledge_kb/build_corpus_seed.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "knowledge_kb"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/knowledge_routes.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "knowledge_kb"
+        ]
+      },
+      {
+        "path": "packages/domain/src/jewelai_domain/kb_evidence.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "knowledge_kb"
+        ]
+      },
+      {
         "path": "apps/api/src/jewelai_api/conversation_profiles.py",
         "declarations": [
           "*"
@@ -1694,6 +1800,18 @@
           "bootstrap"
         ],
         "evidence": "Only declares httpx>=0.28,<1 directly for the new private conversational HTTP client. This same library/range is already runtime-required by jewelai-text-understanding-google; no new library/provider or test dependency is introduced. Bootstrap/adapter/configuration and full native US-01 owners validate composition; mandatory release qualification is retained."
+      },
+      {
+        "path": "data/knowledge-kb/*",
+        "components": [
+          "knowledge_kb"
+        ]
+      },
+      {
+        "path": "specs/knowledge-library-kb/*",
+        "components": [
+          "knowledge_kb"
+        ]
       }
     ],
     "test_support": {

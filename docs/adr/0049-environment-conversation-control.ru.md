@@ -12,9 +12,9 @@ Parser/SO/Matrix, receipts, hashes, модельные pins и pending-turn guar
 startup-конфигурацией не обходит его. Исторический delivered replay не зависит от активной
 модели. CAS revision — отдельный непрозрачный UUID, а не configuration fingerprint.
 
-Миграция0025 добавляет selection, append-only audit и bounded leases. Parent — merged0023;
-DraftPR193 отдельно содержит0024. Перед совместным merge/deployment нужен reviewed graph
-reconciliation; чужой Draft не изменён. Общие БД не мигрируются этим заданием.
+Миграция0025 добавляет selection, append-only audit и bounded leases. После обычного merge
+исправленной PR193 её parent —0024, parent0024 — merged0023. PR192 зависит от PR193; merge
+и deployment остаются запрещены. Ранее merged migrations и общие БД не изменяются.
 
 При переключении новые inference закрыты. Старые leases завершаются; expiry не доказывает
 остановку процессов. Controller останавливает старый runtime, проверяет quiescence, затем

@@ -1,5 +1,9 @@
 # US-01 approved Admin control — implementation handoff
 
+Current integration update, 2026-11-29: corrected PR193 is included by ordinary merge;
+Alembic is0023→0024→0025. The baseline-specific receipts below remain historical evidence
+for e527e8d, not new combined-HEAD qualification. Runtime profiles ADR is now0050.
+
 2026-11-29 · Issue191 · same DraftPR192 · frontendPR200 unchanged.
 Base target: `cf702764c53b011c5ac4e828b9e5ecb51736dc61`.
 Published predecessor: `7a6de9669eeaa70b155c0399612f0a37ee9448a1`.

@@ -1,5 +1,9 @@
 # US-01 — Передача реализации Admin control
 
+Интеграция 2026-11-29: исправленная PR193 включена обычным merge; цепочка0023→0024→0025.
+Прежние receipts ниже относятся к e527e8d, не к новой combined-HEAD квалификации.
+ADR runtime profiles теперь0050.
+
 EN MASTER: [implementation handoff](US01_ADMIN_CONTROL_IMPLEMENTATION.md).
 2026-11-29 · Issue191 · тот же DraftPR192. FrontendPR200 не изменён.
 База cf702764c53b011c5ac4e828b9e5ecb51736dc61; прежний published HEAD7a6de96.

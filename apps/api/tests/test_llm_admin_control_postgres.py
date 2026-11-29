@@ -12,7 +12,7 @@ from alembic.script import ScriptDirectory
 from conftest import ROOT
 from jewelai_persistence.llm_control import ControlConflict
 from jewelai_persistence.models import LlmActivationAuditRow, LlmEnvironmentRow
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, inspect, select, text, update
 from sqlalchemy.exc import DBAPIError
 from test_generation_preparations_postgres import engine as engine
 from test_llm_admin_control import setup
@@ -24,6 +24,14 @@ pytestmark = pytest.mark.postgres
 
 
 def test_llm_postgres_lifecycle_migration_and_immutable_audit(engine, tmp_path):
+    graph = ScriptDirectory.from_config(Config(str(ROOT / "packages/persistence/alembic.ini")))
+    assert graph.get_heads() == ["0025_llm_control"]
+    assert graph.get_revision("0025_llm_control").down_revision == "0024_knowledge_kb_foundation"
+    with engine.connect() as db:
+        assert db.scalar(text("SELECT version_num FROM alembic_version")) == "0025_llm_control"
+        assert {"kb_release_seal", "kb_release_legacy", "llm_environment"} <= set(
+            inspect(db).get_table_names()
+        )
     _lifecycle(engine, tmp_path)
     a, c, d, f = setup(engine, tmp_path)
     for mutation in (

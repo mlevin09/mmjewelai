@@ -1,10 +1,10 @@
-"""Single-active environment LLM control. 0024 reserved by Draft PR193."""
+"""Single-active LLM control, stacked after Knowledge migration 0024 (PR193)."""
 
 import sqlalchemy as sa
 from alembic import op
 
 revision = "0025_llm_control"
-down_revision = "0023_initial_conversation_turn"
+down_revision = "0024_knowledge_kb_foundation"
 branch_labels = None
 depends_on = None
 

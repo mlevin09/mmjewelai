@@ -27,11 +27,11 @@ can return a disabled snapshot, never an advertised ready target. Internal safe 
 and failure codes are retained in the activation audit, not provider payloads.
 
 Migration `0025_llm_control` adds environment selection, append-only activation audit and
-bounded inference leases. Its parent is the actual merged `0023_initial_conversation_turn`.
-DraftPR193 separately reserves revision0024; there is no dependency on that unmerged KB
-migration. If both merge, reconcile the Alembic graph under review before shared migration;
-do not silently change the other Draft. PostgreSQL protects audit UPDATE/DELETE with a
-trigger. The migration refuses downgrade while any environment/audit state is retained.
+bounded inference leases. It now depends on corrected PR193's `0024_knowledge_kb_foundation`,
+which depends on merged `0023_initial_conversation_turn`. PR192 includes that branch by an
+ordinary merge, stays dependent on PR193, and is not approved for merge/deployment by this
+integration. No previously merged migration was changed. PostgreSQL protects audit mutation;
+downgrade refuses while environment/audit history is retained.
 
 A row-locked CAS admits one transition and increments a monotonic fence. New inference
 is fenced while switching. Network and model loading never occur inside DB transactions.
