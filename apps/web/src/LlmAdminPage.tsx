@@ -1,0 +1,200 @@
+import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
+import { ApiClient, ApiError } from "./api";
+
+export type LlmProfile = {
+  profile_id: string;
+  provider: string;
+  model: string;
+  status: "available" | "unavailable" | "unknown";
+  approved: boolean;
+};
+
+export type LlmAdminSnapshot = {
+  revision: string;
+  active_profile: string | null;
+  profiles: LlmProfile[];
+  switching: boolean;
+};
+
+export function LlmAdminPage({ api }: { api: ApiClient }) {
+  const [snapshot, setSnapshot] = useState<LlmAdminSnapshot | null>(null);
+  const [selected, setSelected] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [confirm, setConfirm] = useState(false);
+
+  async function reload() {
+    setError("");
+    const data = await api.request<LlmAdminSnapshot>("/v1/admin/llm");
+    setSnapshot(data);
+    setSelected(data.active_profile ?? "");
+    setConfirm(false);
+  }
+
+  useEffect(() => {
+    let active = true;
+    api
+      .request<LlmAdminSnapshot>("/v1/admin/llm")
+      .then((data) => {
+        if (!active) return;
+        setSnapshot(data);
+        setSelected(data.active_profile ?? "");
+      })
+      .catch((e: unknown) => {
+        if (!active) return;
+        setError(
+          e instanceof ApiError && (e.status === 401 || e.status === 403)
+            ? "Only authorized platform operators can manage LLM models."
+            : "The model management service is unavailable.",
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [api]);
+
+  const candidate = snapshot?.profiles.find((p) => p.profile_id === selected);
+  const unchanged = selected === (snapshot?.active_profile ?? "");
+  const maySwitch =
+    !busy &&
+    !loading &&
+    !snapshot?.switching &&
+    !unchanged &&
+    Boolean(candidate?.approved) &&
+    candidate?.status === "available";
+
+  async function activate() {
+    if (!snapshot || !confirm || !maySwitch) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api.request<LlmAdminSnapshot>("/v1/admin/llm/activate", {
+        method: "POST",
+        body: JSON.stringify({
+          profile_id: selected,
+          expected_revision: snapshot.revision,
+        }),
+      });
+      setSnapshot(result);
+      setSelected(result.active_profile ?? "");
+      setConfirm(false);
+      setNotice("Activation acknowledged by the server.");
+    } catch (e) {
+      setError(
+        e instanceof ApiError && e.status === 409
+          ? "Model configuration changed. Refresh before retrying."
+          : e instanceof ApiError && e.status === 403
+            ? "You are not authorized to change the active model."
+            : "The model was not switched. Check server status and retry.",
+      );
+      setConfirm(false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="page llm-admin-page">
+      <Link to="/">← Workspace</Link>
+      <p className="eyebrow">PLATFORM OPERATIONS</p>
+      <h1>LLM configuration</h1>
+      <p>
+        Choose one active conversational model for this environment. Registered
+        models are not automatically running or receiving requests.
+      </p>
+      {loading && <p role="status">Loading registered models…</p>}
+      {error && <p role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
+      {snapshot && (
+        <section className="panel" aria-label="LLM model selection">
+          <div className="list-row">
+            <div>
+              <h2>Active model</h2>
+              <p>{snapshot.active_profile || "No active model"}</p>
+            </div>
+            <span className="badge">
+              {snapshot.switching ? "Switching" : "One active profile"}
+            </span>
+          </div>
+          <fieldset disabled={busy || snapshot.switching}>
+            <legend>Available configurations</legend>
+            {snapshot.profiles.map((profile) => (
+              <label className="llm-admin-option" key={profile.profile_id}>
+                <input
+                  type="radio"
+                  name="llm-profile"
+                  value={profile.profile_id}
+                  checked={selected === profile.profile_id}
+                  disabled={!profile.approved || profile.status !== "available"}
+                  onChange={() => {
+                    setSelected(profile.profile_id);
+                    setConfirm(false);
+                    setNotice("");
+                  }}
+                />
+                <span>
+                  <strong>{profile.model}</strong>
+                  <small>
+                    {profile.profile_id} · {profile.provider} · {profile.status}
+                    {!profile.approved ? " · Not approved" : ""}
+                  </small>
+                </span>
+                {profile.profile_id === snapshot.active_profile && (
+                  <span className="badge">Current</span>
+                )}
+              </label>
+            ))}
+            {!snapshot.profiles.length && (
+              <p>No approved models are registered in this environment.</p>
+            )}
+          </fieldset>
+          {candidate && !unchanged && (
+            <label className="llm-admin-confirm">
+              <input
+                type="checkbox"
+                checked={confirm}
+                onChange={(event) => setConfirm(event.target.checked)}
+              />
+              Switch future requests to {candidate.model}. Existing pending
+              requests will retain their original model identity.
+            </label>
+          )}
+          <div className="studio-first-turn-actions">
+            <button
+              type="button"
+              disabled={!maySwitch || !confirm}
+              onClick={() => void activate()}
+            >
+              {busy ? "Switching…" : "Activate selected model"}
+            </button>
+            <button
+              type="button"
+              className="quiet"
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                void reload()
+                  .catch(() => setError("Could not refresh model status."))
+                  .finally(() => setBusy(false));
+              }}
+            >
+              Refresh status
+            </button>
+          </div>
+          <p className="notice">
+            Model choice is environment-wide. Activation must be authorized and
+            performed atomically by the server. Changing this page cannot grant
+            permissions or start an unapproved runtime.
+          </p>
+        </section>
+      )}
+    </main>
+  );
+}
