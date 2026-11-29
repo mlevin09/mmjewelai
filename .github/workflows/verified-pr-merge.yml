@@ -6,6 +6,8 @@ on:
     workflows:
       - Runtime API
       - Web
+      - Domain contracts
+      - Infrastructure
     types: [completed]
 
 permissions:
@@ -52,12 +54,27 @@ jobs:
             reviews="$(gh api "repos/$REPO/pulls/$number/reviews")"
             [[ "$(jq '[.[] | select(.state=="CHANGES_REQUESTED")] | length' <<<"$reviews")" == 0 ]] || continue
 
+            # GitHub path filters make some checks NOT_APPLICABLE. Decide which
+            # workflows MUST exist from the PR's complete changed-file list.
+            # Do not mistake an absent required check for a successful one.
+            changed_files="$(gh api --paginate "repos/$REPO/pulls/$number/files?per_page=100" --jq '.[].filename')"
+            required=('Runtime API')
+            if grep -Eq '^(apps/web/|apps/api/|packages/domain/|data/(roles|dictionary|questions)/|infra/terraform/production/|\.github/workflows/(web|deploy-production|deploy-preprod)\.yml$)' <<<"$changed_files"; then
+              required+=('Web')
+            fi
+            if grep -Eq '^(packages/domain/|specs/(jewelry-design-schema|knowledge-library|knowledge-base|roles|dictionary|questions|rules)/|data/(knowledge-base|roles|dictionary|questions|rules)/|\.github/workflows/domain-schema\.yml$)' <<<"$changed_files"; then
+              required+=('Domain contracts')
+            fi
+            if grep -Eq '^(infra/|apps/api/src/jewelai_api/(middleware|settings)\.py$|apps/web/src/(config\.ts|auth\.tsx)$|packages/persistence/src/jewelai_persistence/database\.py$|workers/generation/src/jewelai_generation/(logging|runtime)\.py$|\.github/workflows/(infra|deploy-production|deploy-preprod)\.yml$)' <<<"$changed_files"; then
+              required+=('Infrastructure')
+            fi
+
             runs="$(gh api "repos/$REPO/actions/runs?event=pull_request&head_sha=$SHA&per_page=100")"
             ready=true
-            for workflow in 'Runtime API' 'Web'; do
+            for workflow in "${required[@]}"; do
               outcome="$(jq -r --arg name "$workflow" '[.workflow_runs[] | select(.name==$name and .head_sha==env.SHA)] | sort_by(.run_started_at) | last | if . == null then "missing" else (.status + ":" + (.conclusion // "pending")) end' <<<"$runs")"
               if [[ "$outcome" != 'completed:success' ]]; then
-                echo "PR #$number: $workflow is $outcome; no merge."
+                echo "PR #$number: required $workflow is $outcome; no merge."
                 ready=false
               fi
             done
@@ -70,7 +87,7 @@ jobs:
               if [[ "$merged" == true ]]; then
                 merge_sha="$(jq -r '.sha' <<<"$result")"
                 echo "PR #$number merged as $merge_sha."
-                gh api --method POST "repos/$REPO/issues/$number/comments" -f body="Automated integration completed after exact-SHA Runtime API and Web PASS. Merge commit: \`$merge_sha\`. Deployment and shared database migrations were NOT performed." >/dev/null
+                gh api --method POST "repos/$REPO/issues/$number/comments" -f body="Automated integration completed after all applicable exact-SHA workflow checks PASS. Merge commit: \`$merge_sha\`. Deployment and shared database migrations were NOT performed." >/dev/null
               fi
             else
               echo "PR #$number was not merged: $result"
