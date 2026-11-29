@@ -53,7 +53,8 @@ ALL_TABLES = (
 
 # ADR0048 §11: content is readable only once published. Related identities,
 # draft discovery mappings and audit logs must not provide a side door to drafts.
-# Subqueries use the caller's RLS policies; the dependency graph is acyclic.
+# Ordinary subqueries use the caller's RLS policies. Entity ancestor closure uses
+# the narrow helper below to avoid querying the same table through its own policy.
 READER_POLICIES = {
     **{table: "rev_state = 'published'" for table in REVISION_TABLES},
     **{
@@ -70,8 +71,7 @@ READER_POLICIES = {
         )
     },
     "kb_claim": "EXISTS (SELECT 1 FROM kb_claim_revision r WHERE r.claim_id = kb_claim.claim_id)",
-    "kb_entity": """EXISTS (SELECT 1 FROM kb_claim c WHERE c.entity_id = kb_entity.entity_id)
-        OR EXISTS (SELECT 1 FROM kb_term_revision t WHERE t.entity_id = kb_entity.entity_id)""",
+    "kb_entity": "entity_id IN (SELECT entity_id FROM kb_published_entity_ids())",
     "kb_attribute": """EXISTS (SELECT 1 FROM kb_claim c
         WHERE c.attribute_id = kb_attribute.attribute_id)""",
     "kb_claim_evidence": """EXISTS (SELECT 1 FROM kb_claim_revision r
@@ -159,6 +159,37 @@ BEGIN
   EXECUTE format('GRANT USAGE ON SCHEMA %I TO kb_reader, kb_admin', current_schema());
 END;
 $$;
+"""
+
+ENTITY_READER_SQL = """
+-- Entity parent closure is part of the portable publication. A policy subquery
+-- against kb_entity itself would recursively invoke that same policy. This
+-- read-only helper returns only IDs reachable from published revisions.
+DO $ddl$
+BEGIN
+  EXECUTE format($definition$
+    CREATE FUNCTION kb_published_entity_ids() RETURNS TABLE(entity_id text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path = pg_catalog, %I, pg_temp
+    AS $body$
+      WITH RECURSIVE published AS (
+        SELECT c.entity_id FROM kb_claim c JOIN kb_claim_revision r USING (claim_id)
+        WHERE r.rev_state = 'published'
+        UNION
+        SELECT t.entity_id FROM kb_term_revision t WHERE t.rev_state = 'published'
+      ), ancestors(entity_id) AS (
+        SELECT p.entity_id FROM published p
+        UNION
+        SELECT e.parent_id FROM kb_entity e JOIN ancestors a ON e.entity_id = a.entity_id
+        WHERE e.parent_id IS NOT NULL
+      )
+      SELECT a.entity_id::text FROM ancestors a
+    $body$
+  $definition$, current_schema());
+END;
+$ddl$;
+REVOKE ALL ON FUNCTION kb_published_entity_ids() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION kb_published_entity_ids() TO kb_reader, kb_admin;
 """
 
 
@@ -761,6 +792,7 @@ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION kb_require_seal();
         "coalesce(value->>'text_en', '')))"
     )
     op.execute(ROLE_SQL)
+    op.execute(ENTITY_READER_SQL)
     for table in ALL_TABLES:
         op.execute(f"GRANT SELECT ON {table} TO kb_reader")
         op.execute(f"GRANT SELECT, INSERT, UPDATE, DELETE ON {table} TO kb_admin")
@@ -788,6 +820,7 @@ def downgrade() -> None:
     for table in ALL_TABLES:
         op.execute(f"DROP POLICY kb_published_read ON {table}")
         op.execute(f"DROP POLICY kb_admin_write ON {table}")
+    op.execute("DROP FUNCTION kb_published_entity_ids()")
     # Cluster-wide roles kb_reader/kb_admin are kept: other schemas may still use them.
     op.drop_table("kb_release_seal")
     op.drop_table("kb_release_legacy")

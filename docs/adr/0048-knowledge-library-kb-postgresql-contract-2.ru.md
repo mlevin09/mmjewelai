@@ -205,6 +205,13 @@ PostgreSQL row-level security в существующей, ещё не слит�
 API оставило бы прямой SQL открытым; замена таблиц views изменила бы ORM-доступ. RLS сохраняет
 таблицы и запросы потребителей без новых контрактов. Перед удалением таблиц политики удаляются,
 чтобы межтабличные зависимости не мешали downgrade.
+Видимость entities включает цепочку родителей, необходимую portable export. Рекурсивный
+policy query к `kb_entity` повторно вызвал бы ту же политику, поэтому read-only STABLE
+SECURITY DEFINER helper возвращает только IDs, достижимые от published claims/terms.
+Search path закреплён: `pg_catalog`, схема миграции, затем `pg_temp`; EXECUTE у PUBLIC
+отозван. EXECUTE выдан только reader/admin; helper удаляется при downgrade. Несвязанные
+draft entities скрыты. Guarded tests также проверяют entities, используемые только как
+предки, и подмену таблиц helper временными таблицами вызывающей стороны.
 
 Следствие: reader-подключение не должно иметь прав owner, superuser, BYPASSRLS или унаследованных
 прав admin. Это [семантика политик PostgreSQL](https://www.postgresql.org/docs/16/ddl-rowsecurity.html),

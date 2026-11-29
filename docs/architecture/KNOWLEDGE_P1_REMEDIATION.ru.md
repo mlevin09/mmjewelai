@@ -87,3 +87,17 @@ PostgreSQL upgrade/check, triggers, RLS execution и combined PR192 migration о
 NOT VERIFIED: существующий independent disposable gate пропускает их локально. Full regression
 и fresh exact-head GitHub CI не заявляются. До интеграции нужны отдельные независимые
 Codex review и coordinator acceptance.
+
+Отдельный read-only Codex reviewer обнаружил дополнительный дефект совместимости в локальном
+commit `f10762003a8a5c19962b0838b468281afd1b25b2`: первоначальная entity policy скрывала шесть
+entities-предков, нужных portable export (18 exported против 12 directly referenced).
+Дополнение сохраняет рекурсивную published ancestor closure через узкий SQL helper с
+закреплённой схемой. Несвязанные draft entities остаются скрытыми. Guarded tests явно
+проверяют шесть предков и защиту от temporary-table shadowing; права definer описаны в ADR0048.
+Этот finding отменяет первоначальное утверждение о полной reader/export совместимости.
+Реальное PostgreSQL role execution требует exact-head CI; SQLite predicate probe не доказывает RLS.
+Исправленный recursive SELECT helper (для SQLite адаптирован только PostgreSQL text cast)
+возвращает все 18 нужных entities, включая шесть предков, и исключает child/parent новой
+несвязанной draft term: PASS. Первая попытка probe использовала некорректный synthetic fixture
+(`context` как object вместо text); исправление fixture дало этот результат. Повторная
+генерация offline SQL, lint/format изменённого Python и diff checks после исправления PASS.

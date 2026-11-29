@@ -592,6 +592,18 @@ def _reader_role_excludes_drafts_and_preserves_published_api(pilot, release_id):
                 text("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user")
             )
             before = {t: db.scalar(text(f"SELECT count(*) FROM {t}")) for t in tables}
+            # Portable exports include ancestor entities even when the ancestors
+            # have no claims or terms of their own.
+            assert (
+                db.scalar(
+                    text(
+                        "SELECT count(*) FROM kb_entity WHERE entity_id IN "
+                        "('gem', 'measure', 'metal', 'metal.gold', "
+                        "'metal.platinum', 'metal.silver')"
+                    )
+                )
+                == 6
+            )
             assert all(before[model.__tablename__] > 0 for _, model, _ in revisions)
             assert (
                 db.scalar(text("SELECT count(*) FROM kb_claim_revision WHERE status = 'REJECTED'"))
@@ -697,6 +709,15 @@ def _reader_role_excludes_drafts_and_preserves_published_api(pilot, release_id):
                 )
             )
             db.execute(text("SET LOCAL ROLE kb_reader"))
+            assert (
+                db.scalar(
+                    text(
+                        "SELECT count(*) FROM kb_published_entity_ids() "
+                        "WHERE entity_id = 'draft-only-entity'"
+                    )
+                )
+                == 0
+            )
             after = {t: db.scalar(text(f"SELECT count(*) FROM {t}")) for t in tables}
             assert after == before
             for sql in (
@@ -784,6 +805,23 @@ def _reader_role_excludes_drafts_and_preserves_published_api(pilot, release_id):
             == 1
         )
         session.rollback()
+
+    # The definer helper must ignore the caller's implicit pg_temp-first search.
+    # All objects live in this already-gated disposable connection/transaction.
+    with engine.connect() as db:
+        for table, columns in {
+            "kb_entity": "entity_id text, parent_id text",
+            "kb_claim": "claim_id text, entity_id text",
+            "kb_claim_revision": "claim_id text, rev_state text",
+            "kb_term_revision": "entity_id text, rev_state text",
+        }.items():
+            db.execute(text(f"CREATE TEMP TABLE {table} ({columns}) ON COMMIT DROP"))
+        db.execute(text("INSERT INTO kb_entity VALUES ('temp-private', NULL)"))
+        db.execute(text("INSERT INTO kb_term_revision VALUES ('temp-private', 'published')"))
+        db.execute(text("SET LOCAL ROLE kb_reader"))
+        ids = set(db.scalars(text("SELECT entity_id FROM kb_published_entity_ids()")))
+        assert "gem" in ids and "temp-private" not in ids
+        db.rollback()
 
 
 def test_ac08_knowledge_api_is_read_only_and_never_touches_product_state(pilot):

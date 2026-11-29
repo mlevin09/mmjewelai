@@ -196,6 +196,13 @@ readable at the database boundary. Existing API filtering and rejection metadata
 Restricting only API queries would leave direct SQL exposed; replacing tables with views would
 change ORM access. RLS preserves the existing tables and consumer queries without new contracts.
 Policies are removed before table teardown to avoid cross-table downgrade dependencies.
+Entity visibility includes the required parent closure used by portable export. A recursive
+policy query on `kb_entity` would re-enter itself, so a read-only STABLE SECURITY DEFINER
+helper returns only IDs reachable from published claims/terms. Its search path is pinned to
+`pg_catalog`, the migrated schema and finally `pg_temp`; PUBLIC execution is revoked. Only
+reader/admin roles receive EXECUTE, and the helper is removed on downgrade. Unrelated draft
+entities stay hidden. Guarded tests also cover ancestor-only entities and temporary-table
+shadowing of the helper's sources.
 
 Consequence: reader connections must use a role without owner, superuser, BYPASSRLS or inherited
 admin privileges. These are PostgreSQL's [role-policy semantics](https://www.postgresql.org/docs/16/ddl-rowsecurity.html),

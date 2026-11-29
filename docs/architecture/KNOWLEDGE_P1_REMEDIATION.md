@@ -233,3 +233,17 @@ and diff checks PASS. PostgreSQL upgrade/check, triggers, RLS execution and PR19
 migration compatibility remain NOT VERIFIED: the unchanged independent disposable gate skips
 locally. No full regression or fresh exact-head GitHub CI is claimed. Separate independent
 Codex review and coordinator acceptance are still required before integration.
+
+The separate read-only Codex reviewer found an additional compatibility defect in local
+commit `f10762003a8a5c19962b0838b468281afd1b25b2`: the initial entity policy omitted six
+ancestor-only entities needed by portable export (18 exported versus 12 directly referenced).
+The follow-up preserves the recursive published ancestor closure through a narrowly scoped,
+schema-pinned SQL helper. Unrelated draft entities remain hidden. Guarded tests now explicitly
+check the six ancestors and reject temporary-table shadowing; see ADR0048 for definer scope.
+This finding supersedes the initial claim of complete reader/export compatibility. Final
+PostgreSQL role execution still requires exact-head CI; the SQLite predicate probe is not RLS proof.
+The repaired helper's recursive SELECT (only its PostgreSQL text cast adapted for SQLite)
+returns all 18 required entities, including those six ancestors, and excludes a newly added
+unrelated draft term's child/parent: PASS. The first probe attempt used an invalid synthetic
+term fixture (`context` object instead of text); correcting that fixture produced this result.
+Offline SQL regeneration, changed-Python lint/format and diff checks also PASS after repair.
