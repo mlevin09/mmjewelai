@@ -1,6 +1,7 @@
 """Focused static guardrails for security relationships Terraform cannot validate alone."""
 
 import json
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -209,6 +210,34 @@ _require(
     'toset(["api", "worker"])',
     "Google secret access is limited to the API and generation worker",
 )
+# Cost-qualified preprod defaults must not silently restore the old HA/two-core bill.
+_require(
+    _variable(preprod_variables, "database_tier"),
+    'default     = "db-custom-1-3840"',
+    "preprod measured dedicated SQL tier",
+)
+_require(
+    _variable(preprod_variables, "database_availability_type"),
+    'default = "ZONAL"',
+    "preprod retains accepted ZONAL availability",
+)
+for variable_name, cadence in (
+    ("outbox_schedule", "*/5 * * * *"),
+    ("stale_recovery_schedule", "2,17,32,47 * * * *"),
+    ("asset_reconciliation_schedule", "7,37 * * * *"),
+):
+    _require(
+        _variable(preprod_variables, variable_name),
+        f'default     = "{cadence}"',
+        f"preprod cost-qualified {variable_name}",
+    )
+for protection in (
+    "deletion_protection = true",
+    "deletion_protection_enabled = true",
+    "point_in_time_recovery_enabled = true",
+):
+    _require(re.sub(r"[ \t]+", " ", preprod_database), protection, f"preprod SQL {protection}")
+
 _require(
     preprod_database,
     'edition                     = "ENTERPRISE"',
@@ -726,7 +755,7 @@ _require(
 )
 _require(
     preprod_google_access,
-    'runtime[each.value].email',
+    "runtime[each.value].email",
     "preprod Google secret binds only enumerated runtime identities",
 )
 
