@@ -110,12 +110,20 @@ def test_requalification_demotes_only_records_without_full_source_match(pilot):
     _, factory, report = pilot
     assert (report["verified"], report["reference_only"], report["rejected"]) == (68, 217, 2)
     demoted = {k for item in report["demoted"] for k in item["legacy"]}
-    reasons = " ".join(item["reason"] for item in report["demoted"])
     assert len(report["demoted"]) == 53
     # 7 JP sizes (no JP rule in EV-RING) and 3 EU sizes that v1.6.2 rounded inconsistently.
     assert {"K-14282", "K-14293", "K-14337", "K-14353"} <= demoted
-    assert "no automatic source comparison" in reasons
     with factory() as session:
+        demoted_claims = {item["claim_id"] for item in report["demoted"]}
+        rows = session.scalars(
+            select(KbClaimRevisionRow).where(KbClaimRevisionRow.claim_id.in_(demoted_claims))
+        ).all()
+        assert {row.claim_id for row in rows} == demoted_claims
+        assert all(
+            row.status == "REFERENCE ONLY"
+            and row.qualification["outcome"] in {"no_source", "mismatch"}
+            for row in rows
+        )
         purity = session.scalars(
             select(KbClaimRevisionRow).where(KbClaimRevisionRow.claim_id.like("%karat_fineness%"))
         ).all()
