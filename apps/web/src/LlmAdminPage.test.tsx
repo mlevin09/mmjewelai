@@ -95,6 +95,59 @@ describe("Admin LLM selection", () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
+  it("confirms disabled mode without claiming an active model", async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(initial)
+      .mockResolvedValueOnce({
+        ...initial,
+        active_profile: null,
+        revision: "v2",
+      });
+    mount(request);
+    expect(await screen.findByText("Qwen3-1.7B")).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("radio", { name: /Disable conversational LLM/ }),
+    );
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Activate selected model" }),
+    );
+    expect(
+      await screen.findByText("Conversational LLM disabled — no active model."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("No active model")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Active model confirmed by the server."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not falsely confirm a different returned active model", async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(initial)
+      .mockResolvedValueOnce({
+        ...initial,
+        active_profile: "qwen17",
+        revision: "v2",
+      });
+    mount(request);
+    expect(await screen.findByText("Qwen3-1.7B")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: /Qwen3-4B/ }));
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Activate selected model" }),
+    );
+    expect(
+      await screen.findByText(
+        "Server returned a different active model. Refresh to verify its status.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Active model confirmed by the server."),
+    ).not.toBeInTheDocument();
+  });
+
   it("does not reveal configuration when API denies operator authorization", async () => {
     const request = vi
       .fn()
@@ -108,13 +161,24 @@ describe("Admin LLM selection", () => {
     ).not.toBeInTheDocument();
   });
   it("shows disabled mode as selected when the server has no active model", async () => {
-    const request = vi.fn().mockResolvedValue({ ...initial, active_profile: null });
+    const request = vi
+      .fn()
+      .mockResolvedValue({ ...initial, active_profile: null });
     mount(request);
-    expect(await screen.findByText("Disabled — no active model")).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /Disable conversational LLM/ })).toBeChecked();
-    expect(screen.queryByText(/Switch new requests to undefined/)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Activate selected model" })).toBeDisabled();
+    expect(
+      await screen.findByText("Disabled — no active model"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("No active model")).toBeInTheDocument();
+    expect(screen.queryByText("One active profile")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("radio", { name: /Disable conversational LLM/ }),
+    ).toBeChecked();
+    expect(
+      screen.queryByText(/Switch new requests to undefined/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Activate selected model" }),
+    ).toBeDisabled();
     expect(request).toHaveBeenCalledTimes(1);
   });
-
 });

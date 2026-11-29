@@ -92,7 +92,11 @@ export function LlmAdminPage({ api }: { api: ApiClient }) {
       setNotice(
         result.switching
           ? "Switch accepted. Refresh to confirm active runtime."
-          : "Active model confirmed by the server.",
+          : result.active_profile === null
+            ? "Conversational LLM disabled — no active model."
+            : result.active_profile === selected
+              ? "Active model confirmed by the server."
+              : "Server returned a different active model. Refresh to verify its status.",
       );
     } catch (e) {
       setError(
@@ -128,7 +132,11 @@ export function LlmAdminPage({ api }: { api: ApiClient }) {
               <p>{snapshot.active_profile || "Disabled — no active model"}</p>
             </div>
             <span className="badge">
-              {snapshot.switching ? "Switching" : "One active profile"}
+              {snapshot.switching
+                ? "Switching"
+                : snapshot.active_profile === null
+                  ? "No active model"
+                  : "One active profile"}
             </span>
           </div>
           <fieldset disabled={busy || snapshot.switching}>
