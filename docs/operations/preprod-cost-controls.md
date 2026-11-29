@@ -107,3 +107,75 @@ Update defaults, examples and guardrails to the accepted rollback through a revi
 the next deployment. While this optimization PR remains unmerged, the old target-branch defaults
 can restore the expensive configuration: do not deploy that older configuration blindly. Independent
 review and merge remain separate from the already completed live updates.
+
+## Final financial review and acceptance boundary (2026-11-29)
+
+The Owner narrowed this workstream to infrastructure and finance. Record Studio continuation/intake
+HTTP 409 and evaluation HTTP 422 separately as application defects. Complete Studio/generation-worker
+workflow acceptance remains unverified; successful maintenance jobs are not worker end-to-end evidence.
+Do not change application contracts, deploy a repair, migrate schemas, or resize SQL to reproduce them.
+Infrastructure acceptance covers SQL availability/integrity, isolated committed TEMP-table write/read,
+HTTPS/API health, scheduler/maintenance completion, unchanged network boundaries, effective Terraform
+inputs and the project-scoped budget. Independent acceptance and merge remain separate.
+
+October's confirmed ILS 945.14 baseline uses **billing period**, not charge period. The October invoice
+SKU export reproduces SQL 637.26, Run 226.84 and Networking 79.17. Charge-period October instead shows
+SQL 638.15 and Networking 79.15. Preserve both exports; row rounding can differ by cents from totals.
+November 1–29 is incomplete and billing lags: the frozen SKU snapshot is 900.74 gross / 883.90 net.
+A later all-five-projects view shows only preprod with nonzero November charges; it supports the present
+free-tier allocation but cannot reserve December's account-wide allowances.
+
+The revised December estimate uses 744 hourly units and one **calendar month** for monthly SKUs.
+Catalog base-unit conversion factors are period-specific (October 744 hours, November 721); do not
+reuse November's factor to inflate a full December month. Hold the verified November ILS rates
+constant as an explicit forecast assumption; December's exchange rate is not yet known.
+
+| December scenario | Expected ILS with current ordinary free-tier allocation | ILS if shared allowances are exhausted elsewhere |
+|---|---:|---:|
+| Minimal observed activity, no builds/storage growth | 333.04 | 356.00 |
+| Normal development, observed service activity, 350 build usage-minutes, 25% average artifact growth allowance | 336.67 | 359.64 |
+| Increased activity: services 10×, charged job time 2×, 1,750 build usage-minutes, artifact storage 2× | 481.58 | 506.45 |
+
+These are estimates before tax, external AI/provider charges and new inference campaigns. No promotional
+credits are assumed. Network Intelligence's currently published 100% discount is retained in both
+columns; its gross SKU charges may still appear in a budget that excludes all credits. The realistic
+normal service breakdown is SQL 167.91, Run 39.45, Networking 95.67 and Other 33.64. The previous 373.44
+normal estimate is superseded: calendar correction -1.50, ordinary free allocation -22.97 and measured
+workload/classification correction -12.30. Those are estimate corrections, not newly implemented savings.
+The actual SQL/cadence changes still save a modeled 331.95/month at the same workload.
+
+Networking grew because Research Control and NAT were introduced on November 12. The LB and two-rule
+Armor policy existed in September. December retained fixed charges are LB 58.12, Armor 21.87 and
+NAT/IP 14.88, plus measured traffic. Other grew with E2 research compute, retained images, Cloud Build,
+two private STT DNS zones and nine research secret versions. The private report reconciles 96 SKU IDs
+across October/November/December, records the FX change, and separates usage, free tiers and assumptions.
+
+### Remaining alternatives: evaluated, not activated
+
+- The LLM VM remains stopped; keep its disk/models. The control VM serves the existing OAuth/MCP
+  entrance and durable lease store. Read-only inspection found its lease RELEASED and no inference
+  process, but stopping it makes that entrance unavailable until a manual restart. It need not run
+  between agreed research windows; continuous remote availability is a separate Owner choice.
+  Its recurring compute is 21.42/month, or 0.0287923/hour. No downtime schedule or stop was introduced.
+- NAT/IP costs 14.88/month plus traffic. Stopping a VM alone does not establish elimination of all NAT/IP
+  charges. Private Google Access is enabled. A read-only probe reached the IAP private VIP with valid TLS,
+  but this does not qualify authenticated IAP, OAuth certificates, OS updates and every runtime dependency
+  without NAT. A private DNS alternative adds about 0.625/month and needs a complete connectivity test
+  plus a maintenance-egress design before NAT removal. No DNS, firewall, IAM or NAT changes were made.
+- Removing one of the two LB forwarding rules saves zero within the first-five-rule bundle. Direct
+  Cloud Run domain mapping would lose the current Armor boundary and offers weaker TLS controls;
+  replacing it or moving regions is not an authorized equivalent. Keep domain, HTTPS and rate limiting.
+- Artifact Registry holds 213 images (120 tagged, 93 untagged), 16.55 GiB. Protect all 110 distinct
+  revision/job image references and rollback needs. There are no untagged images older than 30 days;
+  33 unreferenced untagged images older than 14 days have only 0.23 GiB of summed image size, with shared
+  layers preventing an exact reclaimable-byte claim. At 0.31247 ILS/GiB-month this is at most 0.072/month,
+  before any additional keep rules. A proposed dry-run policy is included in private evidence; nothing
+  was deleted and no automatic cleanup activated. Deleting old revisions does not itself save Run CPU.
+- Jobs already use the platform minimum 1 CPU/512 MiB and 60-second minimum billing. Further reductions
+  require accepted recovery latency or application/execution changes. Preserve the accepted cadence.
+
+Even removing all control compute and NAT fixed charges would leave about 296.74/month at observed
+minimal activity, before residual traffic/maintenance and any replacement DNS cost. This is an
+unimplemented lower-bound calculation with reduced research availability, not a qualified deployment
+or a promise to reach 150–250. No additional safe live reduction preserving all current availability
+was established in this final review. No persistent disk, model, secret version or image was removed.

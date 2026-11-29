@@ -79,3 +79,14 @@ Sources: [Cloud SQL machine settings](https://docs.cloud.google.com/sql/docs/pos
 [budget API](https://docs.cloud.google.com/billing/docs/reference/budget/rest/v1/billingAccounts.budgets).
 The [operations runbook](../operations/preprod-cost-controls.md) records checks and rollback.
 The separate private execution report records exact telemetry windows, SKU prices and outcomes.
+
+### Final review clarification
+
+The Owner's final acceptance boundary is infrastructure/finance only. Observed Studio HTTP 409/422
+remain separate application defects; full Studio and generation-worker acceptance is unverified.
+They do not authorize an application repair or another SQL resize. The updated
+[operations runbook](../operations/preprod-cost-controls.md#final-financial-review-and-acceptance-boundary-2026-11-29)
+records the corrected monthly SKU/free-tier forecast and evaluated on-demand research alternatives.
+No additional availability/security tradeoff or cleanup deletion was activated. The lowest supported
+estimate with current capabilities and observed minimal activity is ILS 333.04/month with ordinary
+account allowances (356.00 if those allowances are unavailable); this is a forecast, not a closed bill.
