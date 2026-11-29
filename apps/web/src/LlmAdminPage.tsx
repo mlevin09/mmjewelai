@@ -76,13 +76,16 @@ export function LlmAdminPage({ api }: { api: ApiClient }) {
     setError("");
     setNotice("");
     try {
-      const result = await api.request<LlmAdminSnapshot>("/v1/admin/llm/activate", {
-        method: "POST",
-        body: JSON.stringify({
-          profile_id: selected,
-          expected_revision: snapshot.revision,
-        }),
-      });
+      const result = await api.request<LlmAdminSnapshot>(
+        "/v1/admin/llm/activate",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            profile_id: selected,
+            expected_revision: snapshot.revision,
+          }),
+        },
+      );
       setSnapshot(result);
       setSelected(result.active_profile ?? "disabled");
       setConfirm(false);
@@ -189,8 +192,9 @@ export function LlmAdminPage({ api }: { api: ApiClient }) {
               />
               {selected === "disabled"
                 ? "Disable conversational inference."
-                : `Switch new requests to ${candidate?.model}.`} Existing pending
-              requests will retain their original model identity.
+                : `Switch new requests to ${candidate?.model}.`}{" "}
+              Existing pending requests will retain their original model
+              identity.
             </label>
           )}
           <div className="studio-first-turn-actions">
