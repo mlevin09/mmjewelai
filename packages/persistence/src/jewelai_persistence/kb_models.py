@@ -401,15 +401,18 @@ class KbReleaseLegacyRow(Base):
 
 Index(
     "ix_kb_entity_search",
-    text("to_tsvector('simple', coalesce(label_ru, '') || ' ' || coalesce(label_en, ''))"),
+    text(
+        "to_tsvector('simple'::regconfig, (COALESCE(label_ru, ''::text) || ' '::text) || "
+        "COALESCE(label_en, ''::text))"
+    ),
     _table=KbEntityRow.__table__,
     postgresql_using="gin",
 ).ddl_if(dialect="postgresql")
 Index(
     "ix_kb_claim_search",
     text(
-        "to_tsvector('simple', coalesce(value->>'text_ru', '') || ' ' || "
-        "coalesce(value->>'text_en', ''))"
+        "to_tsvector('simple'::regconfig, (COALESCE(value ->> 'text_ru'::text, ''::text) || "
+        "' '::text) || COALESCE(value ->> 'text_en'::text, ''::text))"
     ),
     _table=KbClaimRevisionRow.__table__,
     postgresql_using="gin",
