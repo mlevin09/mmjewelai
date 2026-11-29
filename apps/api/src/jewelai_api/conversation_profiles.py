@@ -4,9 +4,10 @@ This is deployment configuration, not a catalog, user selector or State authorit
 Only approved registered profiles may be selected. No model or secret is invented.
 """
 
+import hashlib
 import json
 import os
-from dataclasses import fields
+from dataclasses import asdict, fields
 
 from .conversation_qwen import QwenConversationAdapter, QwenConversationConfig
 
@@ -22,8 +23,7 @@ def _unique_object(pairs):
     return value
 
 
-def select_profile(raw, active, *, environment=None):
-    environment = os.environ if environment is None else environment
+def _load_registry(raw):
     try:
         rows = json.loads(raw, object_pairs_hook=_unique_object)
         if not isinstance(rows, list) or len(rows) > 16:
@@ -51,19 +51,70 @@ def select_profile(raw, active, *, environment=None):
             if config.profile_id in registry:
                 raise ValueError
             registry[config.profile_id] = (config, row["approved"])
-        if active == "disabled":
-            return None
+        return registry
+    except (TypeError, KeyError, ValueError):
+        raise ValueError("Invalid conversational registry") from None
+
+
+def _selected(registry, active):
+    if active == "disabled":
+        return None
+    try:
         config, approved = registry[active]
         if not approved:
             raise ValueError
-        if config.auth_mode == "bearer_env":
+        return config
+    except (KeyError, TypeError, ValueError):
+        raise ValueError("Invalid, missing or unauthorized conversational profile") from None
+
+
+def select_profile(raw, active, *, environment=None):
+    environment = os.environ if environment is None else environment
+    try:
+        config = _selected(_load_registry(raw), active)
+        if config is not None and config.auth_mode == "bearer_env":
             secret = environment.get(config.auth_env, "")
             if not secret or any(c in secret for c in "\r\n"):
                 raise ValueError
         return config
     except (TypeError, KeyError, ValueError):
-        # No raw configuration, endpoint, secret or parsing exception is disclosed.
         raise ValueError("Invalid, missing or unauthorized conversational profile") from None
+
+
+def describe_registry(raw, active):
+    """Non-secret startup configuration evidence, NOT an operational Admin snapshot.
+
+    Does not acquire credentials, probe endpoints, start a model or mutate selection.
+    Its fingerprint describes immutable deployment configuration, not a durable CAS
+    revision. Unknown health/serving/quality is deliberately not guessed from selection.
+    Only a future platform-authorized caller may expose configuration metadata.
+    """
+    registry = _load_registry(raw)
+    config = _selected(registry, active)
+    canonical = {
+        "selected_profile": active,
+        "profiles": [
+            {"config": asdict(c), "approved": approved}
+            for _, (c, approved) in sorted(registry.items())
+        ],
+    }
+    return {
+        "configuration_sha256": hashlib.sha256(
+            json.dumps(canonical, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+        ).hexdigest(),
+        "selected_profile": config.profile_id if config is not None else "disabled",
+        "serving_profile": None,
+        "profiles": [
+            {
+                "profile_id": key,
+                "provider": c.provider,
+                "model": c.model,
+                "approved": approved,
+                "status": "unknown",
+            }
+            for key, (c, approved) in sorted(registry.items())
+        ],
+    }
 
 
 def compose_conversation_model(config):

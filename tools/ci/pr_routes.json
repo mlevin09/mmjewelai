@@ -856,12 +856,18 @@
       {
         "path": "apps/api/src/jewelai_api/settings.py",
         "declarations": [
-          "RuntimeSettings.from_environment",
-          "_conversation_config"
+          "@module",
+          "RuntimeSettings",
+          "RuntimeSettings.__post_init__"
         ],
         "components": [
-          "us01_semantic_turn",
-          "bootstrap"
+          "roles",
+          "bootstrap",
+          "us01_semantic_turn"
+        ],
+        "source_pair": [
+          "c8560e438e761f5bce6105bc1bfd9457107579ef1127305f9384073e30e185d8",
+          "bf7ba3806c29dc616de7d58122ebb0670598630c35ab7097b166e13ded50a391"
         ]
       },
       {
@@ -904,11 +910,19 @@
       {
         "path": "packages/persistence/src/jewelai_persistence/models.py",
         "declarations": [
-          "InitialConversationTurnRow"
+          "@module",
+          "DesignSessionRow",
+          "RoleRow"
         ],
         "components": [
-          "us01_semantic_turn",
-          "migration"
+          "roles",
+          "migration",
+          "st01_first_turn",
+          "us01_semantic_turn"
+        ],
+        "source_pair": [
+          "d5a885fa6d494ce5ba1158cdd444f24fd01927ff87acc392c7ab4cf6150046b3",
+          "5ab7e3f72ab157ea18193e7881db9e4c5fd2c7ddc4a573a7f9f2814305ff038c"
         ]
       },
       {
@@ -1140,55 +1154,55 @@
       {
         "path": "packages/persistence/src/jewelai_persistence/repository.py",
         "declarations": [
-          "@module",
-          "PersistenceRepository.get_initial_conversation_turn",
-          "PersistenceRepository.commit_initial_conversation_turn",
-          "PersistenceRepository.commit_initial_conversation_reply",
-          "PersistenceRepository._require_native_workflow"
+          "PersistenceRepository.create_design_session",
+          "PersistenceRepository.get_design_session",
+          "PersistenceRepository.get_current_revision",
+          "PersistenceRepository.get_revision",
+          "PersistenceRepository.list_revisions",
+          "PersistenceRepository.append_revision_cas",
+          "PersistenceRepository.create_message",
+          "PersistenceRepository.get_message",
+          "PersistenceRepository.list_messages"
         ],
         "components": [
-          "us01_semantic_turn",
+          "sessions",
           "state_safety"
         ]
       },
       {
         "path": "apps/api/src/jewelai_api/prompt_enrichment_runtime.py",
         "declarations": [
-          "InitialEnrichmentRequest",
-          "InitialEnrichmentRequestV2",
-          "InitialEnrichmentRuntimeResult",
-          "InitialEnrichmentRuntimeResultV2",
-          "PersistedClarificationAnswerRequest",
-          "PersistedClarificationAnswerRequestV2",
-          "PersistedUserCorrectionRequest",
-          "PersistedUserCorrectionRequestV2",
-          "PromptEnrichmentRuntimeError",
-          "PromptEnrichmentRuntimeError.__init__",
-          "PromptEnrichmentRuntimeErrorCode",
-          "PromptEnrichmentRuntimeService.apply_persisted_user_correction",
-          "PromptEnrichmentRuntimeService.build_preparation_source",
-          "PromptEnrichmentRuntimeService.get_current_state",
-          "PromptEnrichmentRuntimeService.record_persisted_clarification_answer",
-          "PromptEnrichmentRuntimeService.restore_clarification_plan",
-          "PromptEnrichmentRuntimeService.resume_clarification",
-          "PromptEnrichmentRuntimeService.start_initial_message",
-          "PromptEnrichmentWorkflowState",
-          "PromptEnrichmentWorkflowStateV2",
-          "PromptEnrichmentWorkflowStatus",
-          "_decision_lineage",
-          "_workflow_status"
+          "@module",
+          "PromptEnrichmentRuntimeService._commit_verified",
+          "PromptEnrichmentRuntimeService._for_session",
+          "build_final_prompt_snapshot"
         ],
         "components": [
-          "prompt_enrichment_runtime"
+          "roles",
+          "state_safety",
+          "sessions"
         ]
       },
       {
         "path": "apps/api/src/jewelai_api/prompt_enrichment_runtime_v2.py",
         "declarations": [
-          "@module"
+          "_history_frame"
         ],
         "components": [
-          "prompt_enrichment_runtime"
+          "roles",
+          "state_safety",
+          "sessions"
+        ]
+      },
+      {
+        "path": "packages/persistence/src/jewelai_persistence/repository.py",
+        "declarations": [
+          "@module",
+          "PersistenceRepository.current_role_registry"
+        ],
+        "components": [
+          "roles",
+          "state_safety"
         ]
       },
       {
@@ -1238,9 +1252,86 @@
         ]
       },
       {
+        "path": "packages/persistence/src/jewelai_persistence/models.py",
+        "declarations": [
+          "EnrichmentCycleRow",
+          "FirstConversationTurnRow"
+        ],
+        "components": [
+          "st01_first_turn",
+          "migration"
+        ]
+      },
+      {
+        "path": "packages/persistence/src/jewelai_persistence/repository.py",
+        "declarations": [
+          "EnrichmentCycleRecord",
+          "PersistenceRepository.create_message",
+          "PersistenceRepository.commit_initial_enrichment",
+          "PersistenceRepository.get_first_conversation_turn",
+          "PersistenceRepository._enrichment_cycle_record"
+        ],
+        "components": [
+          "st01_first_turn",
+          "state_safety"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/prompt_enrichment_runtime_v2.py",
+        "declarations": [
+          "start_initial_message",
+          "_verify_source_evaluation",
+          "_verify_source_plan"
+        ],
+        "components": [
+          "st01_first_turn",
+          "state_safety"
+        ]
+      },
+      {
         "path": "apps/api/src/jewelai_api/prompt_enrichment_contracts.py",
         "declarations": [
           "*"
+        ],
+        "components": [
+          "prompt_enrichment_runtime"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/prompt_enrichment_runtime.py",
+        "declarations": [
+          "InitialEnrichmentRequest",
+          "InitialEnrichmentRequestV2",
+          "InitialEnrichmentRuntimeResult",
+          "InitialEnrichmentRuntimeResultV2",
+          "PersistedClarificationAnswerRequest",
+          "PersistedClarificationAnswerRequestV2",
+          "PersistedUserCorrectionRequest",
+          "PersistedUserCorrectionRequestV2",
+          "PromptEnrichmentRuntimeError",
+          "PromptEnrichmentRuntimeError.__init__",
+          "PromptEnrichmentRuntimeErrorCode",
+          "PromptEnrichmentRuntimeService.apply_persisted_user_correction",
+          "PromptEnrichmentRuntimeService.build_preparation_source",
+          "PromptEnrichmentRuntimeService.get_current_state",
+          "PromptEnrichmentRuntimeService.record_persisted_clarification_answer",
+          "PromptEnrichmentRuntimeService.restore_clarification_plan",
+          "PromptEnrichmentRuntimeService.resume_clarification",
+          "PromptEnrichmentRuntimeService.start_initial_message",
+          "PromptEnrichmentWorkflowState",
+          "PromptEnrichmentWorkflowStateV2",
+          "PromptEnrichmentWorkflowStatus",
+          "_decision_lineage",
+          "_workflow_status"
+        ],
+        "components": [
+          "prompt_enrichment_runtime"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/prompt_enrichment_runtime_v2.py",
+        "declarations": [
+          "@module"
         ],
         "components": [
           "prompt_enrichment_runtime"
@@ -1290,6 +1381,41 @@
         "components": [
           "us01_semantic_turn",
           "migration"
+        ]
+      },
+      {
+        "path": "packages/persistence/src/jewelai_persistence/models.py",
+        "declarations": [
+          "InitialConversationTurnRow"
+        ],
+        "components": [
+          "us01_semantic_turn",
+          "migration"
+        ]
+      },
+      {
+        "path": "packages/persistence/src/jewelai_persistence/repository.py",
+        "declarations": [
+          "@module",
+          "PersistenceRepository.get_initial_conversation_turn",
+          "PersistenceRepository.commit_initial_conversation_turn",
+          "PersistenceRepository.commit_initial_conversation_reply",
+          "PersistenceRepository._require_native_workflow"
+        ],
+        "components": [
+          "us01_semantic_turn",
+          "state_safety"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/settings.py",
+        "declarations": [
+          "RuntimeSettings.from_environment",
+          "_conversation_config"
+        ],
+        "components": [
+          "us01_semantic_turn",
+          "bootstrap"
         ]
       },
       {
@@ -1760,7 +1886,7 @@
       "apps/api/tests/test_conversation_profiles.py": {
         "source_pair": [
           "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
-          "fd587b9413de49906695f0bff67592832688f929f8346cfb545a44c2af25a274"
+          "4f6286dedd20bc3e712be814526b010532c088b7df492a55131b7e56d01d2b04"
         ],
         "components": [
           "us01_semantic_turn"

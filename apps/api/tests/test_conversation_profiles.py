@@ -390,3 +390,39 @@ def test_missing_runtime_credential_never_sends_inference(auth, monkeypatch, con
         )
     assert caught.value.code == "credential_unavailable" and "secret" not in str(caught.value)
     assert calls == []
+
+
+def test_read_only_registry_separates_config_from_health_and_never_acquires_secrets(monkeypatch):
+    from jewelai_api.conversation_profiles import describe_registry
+
+    rows = profiles()
+    rows[1].update(
+        approved=False,
+        endpoint="https://10.0.0.2/v1/chat/completions",
+        auth_mode="bearer_env",
+        auth_env="ABSENT_SECRET",
+    )
+    monkeypatch.delenv("ABSENT_SECRET", raising=False)
+    first = describe_registry(json.dumps(rows), "model-a")
+    assert first == describe_registry(json.dumps(list(reversed(rows))), "model-a")
+    assert first["selected_profile"] == "model-a" and first["serving_profile"] is None
+    assert [p["status"] for p in first["profiles"]] == ["unknown", "unknown"]
+    assert first["profiles"][1]["approved"] is False
+    assert (
+        first["configuration_sha256"]
+        != describe_registry(json.dumps(rows), "disabled")["configuration_sha256"]
+    )
+    serialized = json.dumps(first)
+    assert all(
+        secret not in serialized
+        for secret in ("10.0.0.2", "ABSENT_SECRET", "endpoint", "runtime_build")
+    )
+    for active in ("missing", "model-b"):
+        with pytest.raises(ValueError):
+            describe_registry(json.dumps(rows), active)
+    assert describe_registry("[]", "disabled")["profiles"] == []
+    rows[0]["model_sha256"] = "3" * 64
+    assert (
+        describe_registry(json.dumps(rows), "model-a")["configuration_sha256"]
+        != first["configuration_sha256"]
+    )
