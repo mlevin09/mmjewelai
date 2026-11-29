@@ -723,7 +723,18 @@ def create_app(
 
     knowledge_config = knowledge_http or KnowledgeHttpConfig.from_environment()
     if knowledge_config.enabled:
-        register_knowledge_routes(app, Authenticated, factory, knowledge_config)
+        from .knowledge_routes import existing_consumer_principal
+
+        def knowledge_principal(
+            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+        ):
+            if credentials is None or credentials.scheme.lower() != "bearer":
+                raise AuthenticationError("Bearer authentication is required")
+            identity = token_verifier.verify(credentials.credentials)
+            return existing_consumer_principal(factory, identity)
+
+        KnowledgeAuthenticated = Annotated[AuthenticatedPrincipal, Depends(knowledge_principal)]
+        register_knowledge_routes(app, KnowledgeAuthenticated, factory, knowledge_config)
 
     @app.get("/ui/catalog", response_model=UiCatalogResponse)
     def get_ui_catalog(_: Authenticated):

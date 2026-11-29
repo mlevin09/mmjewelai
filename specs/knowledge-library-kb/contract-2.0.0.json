@@ -14,7 +14,8 @@
   ],
   "evidence_roles": [
     "supports",
-    "contradicts"
+    "contradicts",
+    "context"
   ],
   "evidence_tiers": [
     "Q1",

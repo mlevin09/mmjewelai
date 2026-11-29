@@ -1,5 +1,8 @@
 """Read-only Knowledge HTTP endpoints over the real app (ADR 0048), behind the PostgreSQL gate."""
 
+from dataclasses import replace
+from uuid import UUID
+
 import pytest
 from conftest import (
     ROOT,
@@ -43,7 +46,10 @@ def _client(engine, knowledge_http):
 @pytest.fixture(scope="module")
 def http(pilot):  # noqa: F811
     engine, _, _ = pilot
-    with _client(engine, KnowledgeHttpConfig(enabled=True, caller_id="consultant")) as client:
+    config = KnowledgeHttpConfig(enabled=True, caller_id="consultant")
+    with _client(engine, config) as bootstrap:
+        principal = UUID(bootstrap.get("/me").json()["principal_id"])
+    with _client(engine, replace(config, service_principal_ids=(principal,))) as client:
         yield client, engine
 
 
@@ -122,7 +128,7 @@ def test_terms_evaluation_rules_and_search(http):
             "value": {"num": "4.00"},
         },
     ).json()
-    assert evaluation["result"] == "supported" and "allowed_uses" not in evaluation
+    assert evaluation["result"] == "review_required" and "allowed_uses" not in evaluation
     strict = client.post(
         f"/knowledge/releases/{PILOT}/evaluate-claim",
         json={"entity_id": "x", "attribute_id": "y", "value": {}, "unexpected": 1},

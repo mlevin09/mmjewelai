@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from jewelai_domain.kb_contract import (
@@ -29,7 +29,8 @@ from jewelai_domain.kb_contract import (
     normalize_value,
     sha256_hex,
 )
-from sqlalchemy import select, text, update
+from jewelai_domain.kb_evidence import qualify_evidence
+from sqlalchemy import func, literal_column, or_, select, text, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from .kb_models import (
@@ -42,11 +43,14 @@ from .kb_models import (
     KbClaimRow,
     KbEntityRow,
     KbEvidenceRevisionRow,
+    KbLegacyMapRow,
     KbPolicyRevisionRow,
     KbReleaseArtifactRow,
     KbReleaseClaimRow,
+    KbReleaseLegacyRow,
     KbReleaseRetirementRow,
     KbReleaseRow,
+    KbReleaseSealRow,
     KbRuleRevisionRow,
     KbTermRelationRevisionRow,
     KbTermRevisionRow,
@@ -54,6 +58,38 @@ from .kb_models import (
 )
 
 ACTIVE_SLOT = "default"
+PORTABLE_VERSION = "2.0.0"
+PORTABLE_V1_KEYS = {
+    "package",
+    "contract_version",
+    "release_id",
+    "changelog",
+    "manifest",
+    "checksum",
+    "entities",
+    "attributes",
+    "artifacts",
+    "claims",
+}
+LEGACY_COLUMNS = (
+    "legacy_k_id",
+    "target_kind",
+    "target_id",
+    "mapping_type",
+    "explanation",
+    "source_version",
+)
+RELEASE_COLUMNS = (
+    "base_release_id",
+    "kind",
+    "published_at",
+    "published_by",
+    "changelog",
+    "manifest",
+    "checksum",
+    "validation_report",
+    "diff_report",
+)
 
 # Artifact kind → (row class, revision id column, stable object id column, content columns)
 ARTIFACTS: dict[str, tuple[type, str, str, tuple[str, ...]]] = {
@@ -236,6 +272,112 @@ def composition_checksum(session: Session, composition: Composition) -> tuple[st
         )
     body = {"contract_version": KB_CONTRACT_VERSION, "claims": claims, "artifacts": artifacts}
     return sha256_hex(body), body
+
+
+def release_legacy(session, release_id):
+    return [
+        {c: getattr(row, c) for c in LEGACY_COLUMNS}
+        for row in session.scalars(
+            select(KbReleaseLegacyRow)
+            .where(KbReleaseLegacyRow.release_id == release_id)
+            .order_by(
+                KbReleaseLegacyRow.legacy_k_id,
+                KbReleaseLegacyRow.target_kind,
+                KbReleaseLegacyRow.target_id,
+            )
+        )
+    ]
+
+
+def verify_portable(package):
+    """No DB or early replay: validate actual canonical supplied content, not its label."""
+    try:
+        version = package.get("package_version", "1.0.0")
+        if (
+            version not in ("1.0.0", PORTABLE_VERSION)
+            or package["contract_version"] != KB_CONTRACT_VERSION
+        ):
+            raise ValueError
+        allowed = PORTABLE_V1_KEYS | (
+            {"package_version", "package_digest", "legacy_map", "provenance"}
+            if version == PORTABLE_VERSION
+            else {"package_version"}
+        )
+        if set(package) - allowed or not PORTABLE_V1_KEYS <= set(package):
+            raise ValueError
+        if package["package"] != "jewelai.knowledge_library.kb.release":
+            raise ValueError
+        claims = sorted(package["claims"], key=lambda x: x["claim_id"])
+        if len({c["claim_id"] for c in claims}) != len(claims):
+            raise ValueError
+        artifacts = sorted(
+            package["artifacts"], key=lambda x: (x["kind"], x["payload"]["object_id"])
+        )
+        if len({(x["kind"], x["payload"]["object_id"]) for x in artifacts}) != len(artifacts):
+            raise ValueError
+        body = {
+            "contract_version": KB_CONTRACT_VERSION,
+            "claims": claims,
+            "artifacts": [
+                {
+                    "kind": item["kind"],
+                    "object_id": item["payload"]["object_id"],
+                    "revision_id": item["payload"]["revision_id"],
+                    "content_hash": sha256_hex(item["payload"]),
+                }
+                for item in artifacts
+            ],
+        }
+        if (
+            sha256_hex(body) != package["checksum"]
+            or package["manifest"]["checksum"] != package["checksum"]
+        ):
+            raise ValueError
+        if package["manifest"]["release_id"] != package["release_id"]:
+            raise ValueError
+        if (
+            package["manifest"]["contract_version"] != KB_CONTRACT_VERSION
+            or package["manifest"]["claims"] != len(claims)
+            or package["manifest"]["artifacts"]
+            != {kind: sum(x["kind"] == kind for x in artifacts) for kind in ARTIFACTS}
+            or package["manifest"]["status"]
+            != {
+                status: sum(c["status"] == status for c in claims)
+                for status in sorted({c["status"] for c in claims})
+            }
+        ):
+            raise ValueError
+        if version == PORTABLE_VERSION:
+            if package["package_digest"] != sha256_hex(
+                {k: v for k, v in package.items() if k != "package_digest"}
+            ):
+                raise ValueError
+            keys = [tuple(item[k] for k in LEGACY_COLUMNS[:3]) for item in package["legacy_map"]]
+            if len(set(keys)) != len(keys) or keys != sorted(keys):
+                raise ValueError
+            targets = {
+                "claim": {c["claim_id"] for c in claims},
+                "excluded": {c["claim_id"] for c in claims},
+                "term": {x["payload"]["object_id"] for x in artifacts if x["kind"] == "term"},
+                "rule": {x["payload"]["object_id"] for x in artifacts if x["kind"] == "rule"},
+            }
+            for item in package["legacy_map"]:
+                if (
+                    set(item) != set(LEGACY_COLUMNS)
+                    or not item["explanation"]
+                    or item["target_id"] not in targets[item["target_kind"]]
+                ):
+                    raise ValueError
+            if package["provenance"]["release"]["manifest"] != package["manifest"]:
+                raise ValueError
+            if set(package["provenance"]["claims"]) != {c["revision_id"] for c in claims}:
+                raise ValueError
+            if set(package["provenance"]["artifacts"]) != {
+                x["kind"] + ":" + x["payload"]["revision_id"] for x in artifacts
+            }:
+                raise ValueError
+    except (KeyError, TypeError, ValueError):
+        raise KnowledgeKbError("payload_conflict", "portable package integrity failed") from None
 
 
 # -------------------------------------------------------------------------------- admin
@@ -474,6 +616,14 @@ class KbAdmin:
                 errors.append(f"policy: {policy.permission_code} has unknown status")
             if set(policy.uses) - set(USES):
                 errors.append(f"policy: {policy.permission_code} has unknown uses")
+        source_records = {
+            row.ev_revision_id: {"title": row.title, "fragment": row.fragment, "url": row.url}
+            for row in session.scalars(
+                select(KbEvidenceRevisionRow).where(
+                    KbEvidenceRevisionRow.ev_revision_id.in_(evidence_in_release)
+                )
+            )
+        }
         today = date.today().isoformat()
         status_counts: dict[str, int] = {}
         for claim_id, revision_id in sorted(composition.claims.items()):
@@ -521,19 +671,22 @@ class KbAdmin:
                 continue
             if qualification.get("profile_revision_id") != profile.profile_revision_id:
                 errors.append(f"content: {label} qualified under another profile revision")
-            outcomes = [
-                evaluate_profile(
-                    profile.method,
-                    profile.params,
-                    payload["value"],
-                    payload["value_kind"],
-                    link["source_value"],
-                    payload["scope"],
-                )[0]
-                for link in supports
-            ] or ["no_source"]
-            if "source_match" not in outcomes or qualification.get("outcome") != "source_match":
-                errors.append(f"content: {label} VERIFIED without full source match ({outcomes})")
+            decision = qualify_evidence(
+                {
+                    **payload,
+                    "entity_label": session.get(KbEntityRow, payload["entity_id"]).label_ru,
+                },
+                {"value_type": attribute.value_type},
+                {"method": profile.method, "params": profile.params},
+                source_records,
+            )
+            if (
+                decision["outcome"] != "source_match"
+                or qualification.get("outcome") != "source_match"
+            ):
+                errors.append(
+                    f"content: {label} VERIFIED without full source match ({decision['reason']})"
+                )
         # Terms and relations.
         terms = {
             object_id: session.get(KbTermRevisionRow, revision_id)
@@ -625,7 +778,18 @@ class KbAdmin:
         diff = self.diff(base_release_id, composition)
         return self._write_release(release_id, changelog, composition, report, diff, "publish")
 
-    def _write_release(self, release_id, changelog, composition, report, diff, kind):
+    def _write_release(
+        self,
+        release_id,
+        changelog,
+        composition,
+        report,
+        diff,
+        kind,
+        *,
+        legacy=None,
+        provenance=None,
+    ):
         session = self.session
         drafts, artifact_drafts = self._drafts()
         included_claims = set(composition.claims.values())
@@ -656,7 +820,7 @@ class KbAdmin:
                 kind=kind,
                 published_by=self.actor,
                 changelog=changelog,
-                manifest=manifest,
+                manifest=(provenance or {}).get("release", {}).get("manifest", manifest),
                 checksum=checksum,
                 validation_report=report,
                 diff_report=diff,
@@ -678,8 +842,60 @@ class KbAdmin:
                 )
             )
         session.flush()
+        if legacy is None:
+            legacy = self._legacy_membership(composition)
+        for item in legacy:
+            session.add(KbReleaseLegacyRow(release_id=release_id, **item))
+        session.flush()
+        if provenance is None:
+            provenance = self._source_provenance(release_id, composition)
+        session.add(KbReleaseSealRow(release_id=release_id, provenance=provenance))
+        session.flush()
         self._log("release", release_id, kind, changelog, release_id)
         return session.get(KbReleaseRow, release_id)
+
+    def _legacy_membership(self, composition):
+        targets = {
+            "claim": set(composition.claims),
+            "excluded": set(composition.claims),
+            "term": {oid for kind, oid in composition.artifacts if kind == "term"},
+            "rule": {oid for kind, oid in composition.artifacts if kind == "rule"},
+        }
+        rows = self.session.scalars(
+            select(KbLegacyMapRow).order_by(
+                KbLegacyMapRow.legacy_k_id, KbLegacyMapRow.target_kind, KbLegacyMapRow.target_id
+            )
+        )
+        return [
+            {c: getattr(row, c) for c in LEGACY_COLUMNS}
+            for row in rows
+            if row.target_id in targets.get(row.target_kind, set())
+        ]
+
+    def _source_provenance(self, release_id, composition):
+        release = self.session.get(KbReleaseRow, release_id)
+
+        def audit(row):
+            return {
+                "reason": row.reason,
+                "created_by": row.created_by,
+                "created_at": row.created_at.isoformat(),
+            }
+
+        return {
+            "release": {
+                c: (getattr(release, c).isoformat() if c == "published_at" else getattr(release, c))
+                for c in RELEASE_COLUMNS
+            },
+            "claims": {
+                rid: audit(self.session.get(KbClaimRevisionRow, rid))
+                for rid in sorted(composition.claims.values())
+            },
+            "artifacts": {
+                kind + ":" + rid: audit(self.session.get(ARTIFACTS[kind][0], rid))
+                for (kind, _), rid in sorted(composition.artifacts.items())
+            },
+        }
 
     # ---- activation, rollback, retention
 
@@ -717,8 +933,18 @@ class KbAdmin:
         composition = _composition_of(self.session, to_release_id)
         composition.base_release_id = to_release_id
         report = self.validate(composition)
+        if report["errors"]:
+            raise KbPublishBlocked(report)
         diff = self.diff(active_release_id(self.session), composition)
-        return self._write_release(new_release_id, reason, composition, report, diff, "revert")
+        return self._write_release(
+            new_release_id,
+            reason,
+            composition,
+            report,
+            diff,
+            "revert",
+            legacy=release_legacy(self.session, to_release_id),
+        )
 
     def retire(self, release_id: str, reason: str) -> None:
         if active_release_id(self.session) == release_id:
@@ -753,8 +979,9 @@ class KbAdmin:
             while entity_id and entity_id not in closure:
                 closure.add(entity_id)
                 entity_id = self.session.get(KbEntityRow, entity_id).parent_id
-        return {
+        package = {
             "package": "jewelai.knowledge_library.kb.release",
+            "package_version": PORTABLE_VERSION,
             "contract_version": KB_CONTRACT_VERSION,
             "release_id": release_id,
             "changelog": release.changelog,
@@ -789,41 +1016,104 @@ class KbAdmin:
             ],
             "artifacts": artifacts,
             "claims": body["claims"],
+            "legacy_map": release_legacy(self.session, release_id),
+            "provenance": self.session.get(KbReleaseSealRow, release_id).provenance,
         }
+        source = package["provenance"]["release"]
+        package["manifest"] = source["manifest"]
+        package["changelog"] = source["changelog"]
+        package["package_digest"] = sha256_hex(package)
+        return package
 
     def import_release(self, package: dict[str, Any]) -> KbReleaseRow:
-        """Load a portable package into an independent deployment with an identical checksum."""
+        """Verify actual versioned content before writes; failed import rolls back its savepoint."""
+        verify_portable(package)
+        with self.session.begin_nested():
+            if package.get("package_version", "1.0.0") == "1.0.0":
+                # Legacy checksums remain readable; never invent missing provenance.
+                if _release_row(self.session, package["release_id"]) is not None:
+                    current = self.export_release(package["release_id"])
+                    legacy = {k: current[k] for k in PORTABLE_V1_KEYS}
+                    supplied = {k: v for k, v in package.items() if k != "package_version"}
+                    if legacy == supplied:
+                        return _release_row(self.session, package["release_id"])
+                raise KnowledgeKbError(
+                    "payload_conflict", "v1 lacks complete provenance; re-export v2 from source"
+                )
+            return self._import_release(package)
+
+    def _import_release(self, package):
         release_id = package["release_id"]
         existing = _release_row(self.session, release_id)
         if existing is not None:
-            if existing.checksum == package["checksum"]:
+            exported = self.export_release(release_id)
+            if exported == package:
                 return existing
             raise KnowledgeKbError("payload_conflict", f"{release_id} has a different checksum")
         drafts, artifact_drafts = self._drafts()
         if drafts or any(artifact_drafts.values()):
             raise KnowledgeKbError("payload_conflict", "target has pending drafts")
         for entity in package["entities"]:
-            if self.session.get(KbEntityRow, entity["entity_id"]) is None:
+            current = self.session.get(KbEntityRow, entity["entity_id"])
+            if current is not None and any(
+                getattr(current, key) != value for key, value in entity.items()
+            ):
+                raise KnowledgeKbError("payload_conflict", "entity identity collision")
+            if current is None:
                 self.session.add(KbEntityRow(**entity))
                 self.session.flush()
         for attribute in package["attributes"]:
-            if self.session.get(KbAttributeRow, attribute["attribute_id"]) is None:
+            current = self.session.get(KbAttributeRow, attribute["attribute_id"])
+            if current is not None and any(
+                getattr(current, key) != value for key, value in attribute.items()
+            ):
+                raise KnowledgeKbError("payload_conflict", "attribute identity collision")
+            if current is None:
                 self.session.add(KbAttributeRow(**attribute))
         self.session.flush()
         composition = Composition(base_release_id=None)
+        provenance = package.get("provenance", {})
+
+        def source_audit(kind, rid):
+            group = (
+                provenance.get("claims", {}) if kind == "claim" else provenance.get("artifacts", {})
+            )
+            item = group.get(rid if kind == "claim" else kind + ":" + rid)
+            return (
+                {
+                    "reason": item["reason"],
+                    "created_by": item["created_by"],
+                    "created_at": datetime.fromisoformat(item["created_at"]),
+                }
+                if item
+                else {"reason": f"legacy package import {release_id}", "created_by": self.actor}
+            )
+
+        def check_existing_audit(row, kind, rid):
+            expected = source_audit(kind, rid)
+            if any(getattr(row, field) != value for field, value in expected.items()):
+                raise KnowledgeKbError("payload_conflict", "source revision provenance collision")
+
         for item in package["artifacts"]:
             kind, payload = item["kind"], dict(item["payload"])
             row_class, revision_column, object_column, _ = ARTIFACTS[kind]
             revision_id = payload.pop("revision_id")
             object_id = payload.pop("object_id")
             composition.artifacts[(kind, object_id)] = revision_id
-            if self.session.get(row_class, revision_id) is None:
+            existing_artifact = self.session.get(row_class, revision_id)
+            if (
+                existing_artifact is not None
+                and _artifact_payload(self.session, kind, revision_id) != item["payload"]
+            ):
+                raise KnowledgeKbError("payload_conflict", "artifact revision collision")
+            if existing_artifact is not None:
+                check_existing_audit(existing_artifact, kind, revision_id)
+            if existing_artifact is None:
                 row = row_class(
                     **{revision_column: revision_id, object_column: object_id},
                     **payload,
                     rev_state="draft",
-                    reason=f"imported from {release_id}",
-                    created_by=self.actor,
+                    **source_audit(kind, revision_id),
                 )
                 self.session.add(row)
         self.session.flush()
@@ -839,7 +1129,12 @@ class KbAdmin:
                     )
                 )
                 self.session.flush()
-            if self.session.get(KbClaimRevisionRow, claim["revision_id"]) is None:
+            current_revision = self.session.get(KbClaimRevisionRow, claim["revision_id"])
+            if current_revision is not None:
+                check_existing_audit(current_revision, "claim", claim["revision_id"])
+                if _claim_payload(self.session, claim["revision_id"]) != claim:
+                    raise KnowledgeKbError("payload_conflict", "claim revision collision")
+            else:
                 self.session.add(
                     KbClaimRevisionRow(
                         revision_id=claim["revision_id"],
@@ -852,8 +1147,7 @@ class KbAdmin:
                         permission_code=claim["permission_code"],
                         qualification=claim["qualification"],
                         rev_state="draft",
-                        reason=f"imported from {release_id}",
-                        created_by=self.actor,
+                        **source_audit("claim", claim["revision_id"]),
                     )
                 )
                 self.session.flush()
@@ -867,9 +1161,32 @@ class KbAdmin:
         if report["errors"]:
             raise KbPublishBlocked(report)
         diff = self.diff(None, composition)
+        legacy = package.get("legacy_map", [])
+        for item in legacy:
+            key = {k: item[k] for k in ("legacy_k_id", "target_kind", "target_id")}
+            existing_map = self.session.get(KbLegacyMapRow, key)
+            if existing_map is not None and any(
+                getattr(existing_map, k) != v for k, v in item.items()
+            ):
+                raise KnowledgeKbError("payload_conflict", "legacy mapping collision")
+            if existing_map is None:
+                self.session.add(KbLegacyMapRow(**item))
+        self.session.flush()
         release = self._write_release(
-            release_id, package["changelog"], composition, report, diff, "import"
+            release_id,
+            package["changelog"],
+            composition,
+            report,
+            diff,
+            "import",
+            legacy=legacy,
+            provenance=provenance or None,
         )
+        if (
+            package.get("package_version") == PORTABLE_VERSION
+            and self.export_release(release_id) != package
+        ):
+            raise KnowledgeKbError("payload_conflict", "portable source provenance differs")
         if release.checksum != package["checksum"]:
             raise KnowledgeKbError("payload_conflict", "imported checksum differs")
         return release
@@ -1006,14 +1323,14 @@ class KnowledgeApi:
         }
 
     @staticmethod
-    def _legacy(session: Session, claim_id: str) -> tuple[str, ...]:
-        from .kb_models import KbLegacyMapRow
-
+    def _legacy(session: Session, release_id: str, claim_id: str) -> tuple[str, ...]:
         return tuple(
             sorted(
                 session.scalars(
-                    select(KbLegacyMapRow.legacy_k_id).where(
-                        KbLegacyMapRow.target_kind == "claim", KbLegacyMapRow.target_id == claim_id
+                    select(KbReleaseLegacyRow.legacy_k_id).where(
+                        KbReleaseLegacyRow.release_id == release_id,
+                        KbReleaseLegacyRow.target_kind == "claim",
+                        KbReleaseLegacyRow.target_id == claim_id,
                     )
                 )
             )
@@ -1040,7 +1357,7 @@ class KnowledgeApi:
             qualification_method=(payload["qualification"] or {}).get("method"),
             caveat=CAVEAT if payload["status"] == "REFERENCE ONLY" else None,
             approximate=payload["value_kind"] in ("approximate", "derived"),
-            legacy_k_ids=self._legacy(session, payload["claim_id"]),
+            legacy_k_ids=self._legacy(session, release_id, payload["claim_id"]),
         )
 
     # ---- operations
@@ -1349,48 +1666,74 @@ class KnowledgeApi:
 
         return self._read(run)
 
-    def search_knowledge(self, query: str, release_id: str, purpose: str = "search"):
+    def search_knowledge(self, query: str, release_id: str, purpose: str = "search", *, limit=20):
+        if type(limit) is not int or not 1 <= limit <= 50:
+            raise ValueError("Knowledge search limit must be between 1 and 50")
+
         def run(session: Session):
             if purpose not in ("search", "explain"):
                 raise KnowledgeKbError("purpose_not_allowed", "search_knowledge is search/explain")
             self._authorize(session, purpose)
             self._release(session, release_id)
             needle = normalize_term(query)
-            results = []
-            for claim_id, revision_id in session.execute(
-                select(KbReleaseClaimRow.claim_id, KbReleaseClaimRow.revision_id)
-                .where(KbReleaseClaimRow.release_id == release_id)
-                .order_by(KbReleaseClaimRow.claim_id)
-            ):
-                payload = _claim_payload(session, revision_id)
-                if payload["status"] == "REJECTED":
-                    continue
-                entity = session.get(KbEntityRow, payload["entity_id"])
-                haystack = normalize_term(
-                    " ".join(
-                        filter(
-                            None,
-                            [
-                                entity.label_ru,
-                                entity.label_en,
-                                payload["value"].get("text_ru"),
-                                payload["value"].get("text_en"),
-                            ],
-                        )
-                    )
+            if not needle:
+                return ()
+            entity_text = (
+                func.coalesce(KbEntityRow.label_ru, literal_column("''"))
+                + literal_column("' '")
+                + func.coalesce(KbEntityRow.label_en, literal_column("''"))
+            )
+            claim_text = (
+                func.coalesce(KbClaimRevisionRow.value["text_ru"].as_string(), literal_column("''"))
+                + literal_column("' '")
+                + func.coalesce(
+                    KbClaimRevisionRow.value["text_en"].as_string(), literal_column("''")
                 )
-                if needle and needle in haystack:
-                    results.append(
-                        {
-                            "claim_id": claim_id,
-                            "revision_id": revision_id,
-                            "status": payload["status"],
-                            "caveat": CAVEAT if payload["status"] == "REFERENCE ONLY" else None,
-                            "release_id": release_id,
-                            "prompt_permission": False,  # search never grants prompt
-                        }
-                    )
-            return tuple(results)
+            )
+            if session.bind.dialect.name == "postgresql":
+                simple = literal_column("'simple'")
+                eq = func.to_tsvector(simple, entity_text)
+                cq = func.to_tsvector(simple, claim_text)
+                q = func.plainto_tsquery(simple, needle)
+                predicate = or_(eq.op("@@")(q), cq.op("@@")(q))
+                rank = func.ts_rank(eq, q) + func.ts_rank(cq, q)
+            else:
+                escaped = needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+                predicate = func.lower(entity_text + " " + claim_text).like(
+                    "%" + escaped + "%", escape="\\"
+                )
+                rank = literal_column("0")
+            statement = (
+                select(
+                    KbReleaseClaimRow.claim_id,
+                    KbReleaseClaimRow.revision_id,
+                    KbClaimRevisionRow.status,
+                )
+                .join(
+                    KbClaimRevisionRow,
+                    KbClaimRevisionRow.revision_id == KbReleaseClaimRow.revision_id,
+                )
+                .join(KbClaimRow, KbClaimRow.claim_id == KbReleaseClaimRow.claim_id)
+                .join(KbEntityRow, KbEntityRow.entity_id == KbClaimRow.entity_id)
+                .where(
+                    KbReleaseClaimRow.release_id == release_id,
+                    KbClaimRevisionRow.status != "REJECTED",
+                    predicate,
+                )
+                .order_by(rank.desc(), KbReleaseClaimRow.claim_id)
+                .limit(limit)
+            )
+            return tuple(
+                {
+                    "claim_id": row.claim_id,
+                    "revision_id": row.revision_id,
+                    "status": row.status,
+                    "caveat": CAVEAT if row.status == "REFERENCE ONLY" else None,
+                    "release_id": release_id,
+                    "prompt_permission": False,
+                }
+                for row in session.execute(statement)
+            )
 
         return self._read(run)
 

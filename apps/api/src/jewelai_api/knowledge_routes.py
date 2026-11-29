@@ -10,15 +10,20 @@ outside the backend process (for example a separately deployed consultant or tra
 - Every operation is a READ ONLY transaction through ``KnowledgeApi``. No endpoint writes.
 """
 
+import json
 import os
 from dataclasses import asdict, dataclass
 from typing import Annotated, Any
+from uuid import UUID
 
-from fastapi import FastAPI, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import JSONResponse
+from jewelai_auth import AuthenticatedPrincipal, AuthorizationDeniedError
 from jewelai_domain.kb_contract import KnowledgeKbError
 from jewelai_persistence.knowledge_kb import KnowledgeApi
+from jewelai_persistence.models import AuthPrincipalRow
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 ERROR_STATUS = {
@@ -38,6 +43,11 @@ ERROR_STATUS = {
 class KnowledgeHttpConfig:
     enabled: bool = False
     caller_id: str = "consultant"
+    service_principal_ids: tuple[UUID, ...] = ()
+
+    def __post_init__(self):
+        if any(type(p) is not UUID for p in self.service_principal_ids):
+            raise ValueError("Knowledge service principals must be immutable UUIDs")
 
     @classmethod
     def from_environment(cls) -> "KnowledgeHttpConfig":
@@ -47,7 +57,11 @@ class KnowledgeHttpConfig:
         caller = os.getenv("KNOWLEDGE_KB_HTTP_CALLER", "consultant").strip()
         if not caller:
             raise ValueError("KNOWLEDGE_KB_HTTP_CALLER must not be empty")
-        return cls(enabled=enabled == "true", caller_id=caller)
+        raw = json.loads(os.getenv("KNOWLEDGE_KB_HTTP_PRINCIPAL_IDS_JSON", "[]"))
+        if not isinstance(raw, list) or len(raw) > 256:
+            raise ValueError("Explicit Knowledge service principal list required")
+        ids = tuple(UUID(value) for value in raw)
+        return cls(enabled=enabled == "true", caller_id=caller, service_principal_ids=ids)
 
 
 class _Strict(BaseModel):
@@ -87,6 +101,16 @@ def register_knowledge_routes(
     """Attach /knowledge routes. ``authenticated`` is the app's bearer dependency."""
     api = KnowledgeApi(session_factory, config.caller_id)
 
+    def require_consumer(
+        principal: authenticated,
+        forged: Annotated[str | None, Header(alias="X-Knowledge-Caller")] = None,
+    ):
+        if forged is not None or principal.principal_id not in config.service_principal_ids:
+            raise HTTPException(403, "Knowledge service consumer permission required")
+        return principal
+
+    Consumer = Annotated[Any, Depends(require_consumer)]
+
     def run(function, *args, **kwargs):
         try:
             return function(*args, **kwargs)
@@ -110,14 +134,14 @@ def register_knowledge_routes(
         return asdict(result) if hasattr(result, "__dataclass_fields__") else result
 
     @app.get("/knowledge/releases/{release_id}")
-    def knowledge_release(release_id: str, _: authenticated):
+    def knowledge_release(release_id: str, _: Consumer):
         # "active" is accepted only here, for the first pin (v1.2 §8).
         return as_json(run(api.get_release, release_id))
 
     @app.get("/knowledge/releases/{release_id}/terms")
     def knowledge_terms(
         release_id: str,
-        _: authenticated,
+        _: Consumer,
         text: Annotated[str, Query(min_length=1, max_length=200)],
         lang: Annotated[str | None, Query(pattern="^(ru|en)$")] = None,
     ):
@@ -127,7 +151,7 @@ def register_knowledge_routes(
     def knowledge_claims(
         release_id: str,
         entity_id: str,
-        _: authenticated,
+        _: Consumer,
         purpose: Annotated[str, Query(min_length=1, max_length=32)],
         attribute: Annotated[list[str] | None, Query()] = None,
         scope: Annotated[list[str] | None, Query()] = None,
@@ -140,7 +164,7 @@ def register_knowledge_routes(
         return as_json(run(call))
 
     @app.post("/knowledge/releases/{release_id}/evaluate-claim")
-    def knowledge_evaluate_claim(release_id: str, body: EvaluateClaimRequest, _: authenticated):
+    def knowledge_evaluate_claim(release_id: str, body: EvaluateClaimRequest, _: Consumer):
         def call():
             return api.evaluate_claim(
                 body.entity_id,
@@ -154,7 +178,7 @@ def register_knowledge_routes(
         return as_json(run(call))
 
     @app.post("/knowledge/releases/{release_id}/evaluate-rules")
-    def knowledge_evaluate_rules(release_id: str, body: EvaluateRulesRequest, _: authenticated):
+    def knowledge_evaluate_rules(release_id: str, body: EvaluateRulesRequest, _: Consumer):
         def call():
             return api.evaluate_rules(
                 body.spec, release_id, purpose=body.purpose, preview=body.preview
@@ -165,8 +189,26 @@ def register_knowledge_routes(
     @app.get("/knowledge/releases/{release_id}/search")
     def knowledge_search(
         release_id: str,
-        _: authenticated,
+        _: Consumer,
         q: Annotated[str, Query(min_length=1, max_length=200)],
         purpose: Annotated[str, Query(pattern="^(search|explain)$")] = "search",
     ):
         return as_json(run(api.search_knowledge, q, release_id, purpose=purpose))
+
+
+def existing_consumer_principal(factory, identity):
+    """Resolve only an existing trusted identity, with no login/upsert side effect."""
+    with factory() as db, db.begin():
+        if db.bind.dialect.name == "postgresql":
+            db.execute(text("SET TRANSACTION READ ONLY"))
+        row = db.scalar(
+            select(AuthPrincipalRow).where(
+                AuthPrincipalRow.issuer == identity.issuer,
+                AuthPrincipalRow.subject == identity.subject,
+            )
+        )
+        if row is None:
+            raise AuthorizationDeniedError("Knowledge service consumer is unconfigured")
+        return AuthenticatedPrincipal(
+            principal_id=row.principal_id, email=row.email, display_name=row.display_name
+        )

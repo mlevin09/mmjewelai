@@ -14,11 +14,11 @@ from typing import Any
 
 from jewelai_domain.kb_contract import (
     POLICY_REVISION_1,
-    evaluate_profile,
     normalize_scope,
     normalize_value,
     sha256_hex,
 )
+from jewelai_domain.kb_evidence import qualify_evidence
 from sqlalchemy.orm import Session
 
 from .knowledge_kb import KbAdmin
@@ -36,29 +36,25 @@ def claim_identity(entity_id: str, attribute_id: str, scope: dict[str, Any]) -> 
     return f"clm:{entity_id}:{attribute_id}:{sha256_hex(scope_key)[:12]}"
 
 
-def requalify(claim: dict[str, Any], attribute: dict, profile: dict) -> dict[str, Any]:
-    """Return status, permission and qualification for one proposed record."""
-    value = normalize_value(claim["value"], attribute["value_type"])
-    scope, _ = normalize_scope(claim["scope"])
+def requalify(
+    claim: dict[str, Any], attribute: dict, profile: dict, sources=None, entities=None
+) -> dict[str, Any]:
+    """Full evidence qualification, with no promotion from one matching source alone."""
     proposed, code = claim["proposed_status"], claim["permission_code"]
-    outcomes = []
-    for link in claim["evidence"]:
-        source = link.get("source_value")
-        source = None if source is None else normalize_value(source, attribute["value_type"])
-        outcomes.append(
-            evaluate_profile(
-                profile["method"], profile["params"], value, claim["value_kind"], source, scope
-            )
-        )
-    outcome, reason = next(
-        (o for o in outcomes if o[0] == "source_match"),
-        outcomes[0] if outcomes else ("no_source", "no evidence linked"),
-    )
+    bound = {
+        **claim,
+        "entity_label": (entities or {})
+        .get(claim["entity_id"], {})
+        .get("label_ru", claim.get("entity_label")),
+    }
+    decision = qualify_evidence(bound, attribute, profile, sources or {})
+    outcome, reason = decision["outcome"], decision["reason"]
     qualification = {
         "method": profile["method"],
         "profile_revision_id": f"{profile['profile_id']}@1",
         "outcome": outcome,
         "reason": reason,
+        "evidence": decision["evidence"],
         "proposed_status": proposed,
         "proposed_permission_code": code,
     }
@@ -158,9 +154,17 @@ def load_seed(session: Session, seed: dict[str, Any], actor: str) -> dict[str, A
     report = {"verified": 0, "reference_only": 0, "rejected": 0, "demoted": []}
     for k_id, term_id, explanation in seed.get("term_legacy", ()):
         admin.map_legacy(k_id, "term", term_id, "to_term", explanation)
+    source_records = {e["ev_id"]: e for e in seed["evidence"]}
+    entity_records = {e["entity_id"]: e for e in seed["entities"]}
     for claim in seed["claims"]:
         attribute = attributes[claim["attribute_id"]]
-        decision = requalify(claim, attribute, profiles[attribute["validation_profile_id"]])
+        decision = requalify(
+            claim,
+            attribute,
+            profiles[attribute["validation_profile_id"]],
+            source_records,
+            entity_records,
+        )
         claim_id = claim_identity(claim["entity_id"], claim["attribute_id"], claim["scope"])
         admin.draft_claim(
             entity_id=claim["entity_id"],
@@ -176,7 +180,7 @@ def load_seed(session: Session, seed: dict[str, Any], actor: str) -> dict[str, A
             evidence=[
                 {
                     "ev_revision_id": f"{link['ev_id']}@1",
-                    "role": "supports",
+                    "role": link.get("role", "supports"),
                     "check_id": decision["qualification"]["method"],
                     "source_value": link.get("source_value")
                     and normalize_value(link["source_value"], attribute["value_type"]),

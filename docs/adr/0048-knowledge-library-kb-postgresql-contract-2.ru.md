@@ -182,3 +182,10 @@ VERIFIED; плотности ГОСТ-сплавов и рекомендации
 `purpose=prompt`; неоднозначности и ложные эквивалентности в `resolve_terms`;
 `review_required` при конфликте источников; правила только в режиме просмотра; отсутствие
 записей в Product State; полную запись `legacy_map` для каждого импортированного K-ID.
+
+## P1 — Уточнение реализации по заданию Owner, 2026-11-29
+
+[Передача исправлений](../architecture/KNOWLEDGE_P1_REMEDIATION.ru.md): seal полного состава,
+release-specific K-ID provenance, отдельный portable format2 digest без смены composition
+checksum, explicit service-principal grant, совместная проверка evidence и bounded PG search.
+Context не даёт доказательности. Shared migration, activation/deployment не разрешены.

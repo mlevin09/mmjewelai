@@ -60,11 +60,11 @@ def test_every_v162_k_id_is_in_the_database_with_an_explained_mapping(corpus):
 
 def test_corpus_statuses_after_requalification(corpus):
     _, factory, report, _ = corpus
-    assert (report["verified"], report["reference_only"], report["rejected"]) == (256, 14136, 266)
-    assert len(report["demoted"]) == 19
+    assert (report["verified"], report["reference_only"], report["rejected"]) == (120, 14272, 266)
+    assert len(report["demoted"]) == 155
     with factory() as session:
         release = session.get(KbReleaseRow, RELEASE)
-    assert release.manifest["status"] == {"REFERENCE ONLY": 14136, "REJECTED": 266, "VERIFIED": 256}
+    assert release.manifest["status"] == {"REFERENCE ONLY": 14272, "REJECTED": 266, "VERIFIED": 120}
     assert release.manifest["artifacts"]["term"] == 4230
     assert release.validation_report["errors"] == []
 
@@ -99,7 +99,7 @@ def test_corpus_knowledge_api_applies_policies_on_real_entities(corpus):
     assert emerald["refractive_index"] == {"min": "1.577", "max": "1.583"}
     assert emerald["mohs_hardness"] == {"min": "7.5", "max": "8"}
     tanzanite = api.get_claims(
-        "gem.zoisite.tanzanite", "display", RELEASE, attributes=["care_ultrasonic"]
+        "gem.zoisite.tanzanite", "display_caveat", RELEASE, attributes=["care_ultrasonic"]
     ).claims
     assert tanzanite and tanzanite[0].value == {"enum": "not_recommended"}
     assert (
@@ -112,7 +112,65 @@ def test_corpus_knowledge_api_applies_policies_on_real_entities(corpus):
     assert norms.claims == () and norms.denials  # norms are legal_info only
     consultant = KnowledgeApi(factory, "consultant")
     legal = consultant.get_claims("norm", "legal_info", RELEASE).claims
-    assert len(legal) == 11
+    assert legal == ()  # Original summaries lack full assertion/scope proof, not legal authority.
+    references = consultant.get_claims("norm", "display_caveat", RELEASE).claims
+    assert len(references) == 11 and all(c.caveat for c in references)
     assert all(
-        {"jurisdiction", "document", "clause", "effective_from"} <= set(c.scope) for c in legal
+        {"jurisdiction", "document", "clause", "effective_from"} <= set(c.scope) for c in references
     )
+
+
+def test_bounded_search_real_corpus_has_constant_queries_and_measured_plan(corpus, tmp_path):
+    import json
+    import os
+    import time
+
+    from sqlalchemy import event
+
+    engine, factory, _, _ = corpus
+    api = KnowledgeApi(factory, "consultant")
+    measurements = []
+    for query in ("diamond", "gold", "рубин"):
+        calls = []
+
+        def trace(conn, cursor, statement, parameters, context, executemany, calls=calls):
+            calls.append((statement, parameters))
+
+        event.listen(engine, "before_cursor_execute", trace)
+        try:
+            start = time.monotonic()
+            hits = api.search_knowledge(query, RELEASE, limit=20)
+            elapsed = time.monotonic() - start
+        finally:
+            event.remove(engine, "before_cursor_execute", trace)
+        assert hits and len(hits) <= 20 and len(calls) <= 5
+        assert all(
+            h["status"] != "REJECTED" and h["release_id"] == RELEASE and not h["prompt_permission"]
+            for h in hits
+        )
+        assert hits == api.search_knowledge(query, RELEASE, limit=20)
+        with engine.connect() as db:
+            plan = db.exec_driver_sql(
+                "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + calls[-1][0], calls[-1][1]
+            ).scalar()[0]
+        assert plan["Plan"]["Node Type"] == "Limit" and plan["Plan"]["Actual Rows"] <= 20
+        measurements.append(
+            {
+                "case": query,
+                "corpus_claims": 14658,
+                "sql_count": len(calls),
+                "result_count": len(hits),
+                "elapsed_ms": round(elapsed * 1000, 3),
+                "planning_ms": plan["Planning Time"],
+                "execution_ms": plan["Execution Time"],
+                "plan_root": plan["Plan"]["Node Type"],
+            }
+        )
+    # Reuse the existing bounded CI artifact directory, with no prompts or DB payloads.
+    destination = Path(os.environ.get("RUNNER_TEMP", str(tmp_path))) / "pr-results"
+    destination.mkdir(parents=True, exist_ok=True)
+    (destination / "kb-search-measurements.json").write_text(
+        json.dumps(measurements, indent=2) + "\n"
+    )
+    with pytest.raises(ValueError):
+        api.search_knowledge("diamond", RELEASE, limit=51)

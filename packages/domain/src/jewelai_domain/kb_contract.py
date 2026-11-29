@@ -20,7 +20,7 @@ KB_CONTRACT_VERSION = "2.0.0"
 
 STATUSES = ("VERIFIED", "REFERENCE ONLY", "REJECTED")
 REVISION_STATES = ("draft", "published")
-EVIDENCE_ROLES = ("supports", "contradicts")
+EVIDENCE_ROLES = ("supports", "contradicts", "context")
 EVIDENCE_TIERS = ("Q1", "Q2", "Q3", "Q4")
 VALUE_TYPES = ("number", "range", "enum", "text")
 # How a stored value relates to its source (v1.2 §13 item 14).

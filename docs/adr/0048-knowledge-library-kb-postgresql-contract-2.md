@@ -172,3 +172,11 @@ generic Ag 925/Pt 950 never VERIFIED; GOST alloy densities and care guidance nev
 returned for `purpose=prompt`; ambiguity and false equivalences in `resolve_terms`;
 `review_required` on conflicting evidence; preview-only rules; no Product State
 writes; and a complete `legacy_map` entry for every imported K-ID.
+
+## P1 implementation clarification — Owner assignment, 2026-11-29
+
+[Remediation handoff](../architecture/KNOWLEDGE_P1_REMEDIATION.md) records sealing of complete
+release membership, immutable release-specific K-ID provenance, portable format2 digest
+separate from the unchanged composition checksum, explicit service-principal grants,
+full evidence-level qualification and bounded PostgreSQL search. `context` evidence is
+non-supporting. No shared migration, professional activation or deployment is authorized.

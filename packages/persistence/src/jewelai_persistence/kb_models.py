@@ -16,10 +16,12 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
     String,
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -154,7 +156,9 @@ class KbClaimRevisionRow(Base):
 class KbClaimEvidenceRow(Base):
     __tablename__ = "kb_claim_evidence"
     __table_args__ = (
-        CheckConstraint("role IN ('supports','contradicts')", name="ck_kb_claim_evidence_role"),
+        CheckConstraint(
+            "role IN ('supports','contradicts','context')", name="ck_kb_claim_evidence_role"
+        ),
     )
     revision_id: Mapped[str] = mapped_column(
         String(200),
@@ -370,3 +374,43 @@ class KbCallerRow(Base):
     caller_id: Mapped[str] = mapped_column(String(80), primary_key=True)
     description: Mapped[str] = mapped_column(Text)
     purposes: Mapped[list] = mapped_column(KbJson)
+
+
+class KbReleaseSealRow(Base):
+    """Final publication marker and immutable source-provenance snapshot."""
+
+    __tablename__ = "kb_release_seal"
+    release_id: Mapped[str] = mapped_column(
+        String(80), ForeignKey("kb_release.release_id"), primary_key=True
+    )
+    provenance: Mapped[dict] = mapped_column(KbJson)
+
+
+class KbReleaseLegacyRow(Base):
+    __tablename__ = "kb_release_legacy"
+    release_id: Mapped[str] = mapped_column(
+        String(80), ForeignKey("kb_release.release_id"), primary_key=True
+    )
+    legacy_k_id: Mapped[str] = mapped_column(String(16), primary_key=True)
+    target_kind: Mapped[str] = mapped_column(String(16), primary_key=True)
+    target_id: Mapped[str] = mapped_column(String(200), primary_key=True)
+    mapping_type: Mapped[str] = mapped_column(String(16))
+    explanation: Mapped[str] = mapped_column(Text)
+    source_version: Mapped[str] = mapped_column(String(16))
+
+
+Index(
+    "ix_kb_entity_search",
+    text("to_tsvector('simple', coalesce(label_ru, '') || ' ' || coalesce(label_en, ''))"),
+    _table=KbEntityRow.__table__,
+    postgresql_using="gin",
+).ddl_if(dialect="postgresql")
+Index(
+    "ix_kb_claim_search",
+    text(
+        "to_tsvector('simple', coalesce(value->>'text_ru', '') || ' ' || "
+        "coalesce(value->>'text_en', ''))"
+    ),
+    _table=KbClaimRevisionRow.__table__,
+    postgresql_using="gin",
+).ddl_if(dialect="postgresql")

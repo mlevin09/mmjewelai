@@ -36,6 +36,9 @@ APPEND_ONLY_TABLES = (
     "kb_release",
     "kb_release_claim",
     "kb_release_artifact",
+    "kb_release_legacy",
+    "kb_release_seal",
+    "kb_attribute",
     "kb_release_retirement",
     "kb_active_release_log",
     "kb_legacy_map",
@@ -565,7 +568,9 @@ def upgrade() -> None:
             sa.JSON().with_variant(postgresql.JSONB(astext_type=sa.Text()), "postgresql"),
             nullable=False,
         ),
-        sa.CheckConstraint("role IN ('supports','contradicts')", name="ck_kb_claim_evidence_role"),
+        sa.CheckConstraint(
+            "role IN ('supports','contradicts','context')", name="ck_kb_claim_evidence_role"
+        ),
         sa.ForeignKeyConstraint(
             ["ev_revision_id"], ["kb_evidence_revision.ev_revision_id"], ondelete="RESTRICT"
         ),
@@ -588,7 +593,74 @@ def upgrade() -> None:
         ),
         sa.PrimaryKeyConstraint("release_id", "claim_id"),
     )
+    op.create_table(
+        "kb_release_seal",
+        sa.Column(
+            "release_id", sa.String(80), sa.ForeignKey("kb_release.release_id"), primary_key=True
+        ),
+        sa.Column(
+            "provenance", sa.JSON().with_variant(postgresql.JSONB(), "postgresql"), nullable=False
+        ),
+    )
+    op.create_table(
+        "kb_release_legacy",
+        sa.Column(
+            "release_id", sa.String(80), sa.ForeignKey("kb_release.release_id"), primary_key=True
+        ),
+        sa.Column("legacy_k_id", sa.String(16), primary_key=True),
+        sa.Column("target_kind", sa.String(16), primary_key=True),
+        sa.Column("target_id", sa.String(200), primary_key=True),
+        sa.Column("mapping_type", sa.String(16), nullable=False),
+        sa.Column("explanation", sa.Text(), nullable=False),
+        sa.Column("source_version", sa.String(16), nullable=False),
+    )
     op.execute(TRIGGER_SQL)
+    op.execute("""
+CREATE FUNCTION kb_membership_before_seal() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM 1 FROM kb_release WHERE release_id = NEW.release_id FOR UPDATE;
+  IF EXISTS (SELECT 1 FROM kb_release_seal WHERE release_id = NEW.release_id) THEN
+    RAISE EXCEPTION 'kb: sealed release membership is immutable';
+  END IF;
+  RETURN NEW;
+END; $$;
+CREATE FUNCTION kb_validate_seal() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE release_row kb_release%ROWTYPE; counts jsonb;
+BEGIN
+  SELECT * INTO release_row FROM kb_release WHERE release_id = NEW.release_id FOR UPDATE;
+  IF (SELECT count(*) FROM kb_release_claim WHERE release_id = NEW.release_id)
+       IS DISTINCT FROM (release_row.manifest->>'claims')::integer THEN
+    RAISE EXCEPTION 'kb: incomplete release claim membership';
+  END IF;
+  SELECT jsonb_object_agg(kind, n) INTO counts FROM (
+    SELECT kind, (SELECT count(*) FROM kb_release_artifact a WHERE a.release_id = NEW.release_id
+                 AND a.object_kind = kind) AS n
+    FROM unnest(ARRAY['term','term_relation','rule','policy','evidence',
+                      'validation_profile']) AS kind) x;
+  IF counts IS DISTINCT FROM release_row.manifest->'artifacts'
+     OR (release_row.manifest->>'checksum') IS DISTINCT FROM release_row.checksum
+     OR (NEW.provenance->'release'->'manifest') IS DISTINCT FROM release_row.manifest THEN
+    RAISE EXCEPTION 'kb: release seal/manifest mismatch';
+  END IF;
+  RETURN NEW;
+END; $$;
+CREATE TRIGGER kb_release_seal_valid BEFORE INSERT ON kb_release_seal
+FOR EACH ROW EXECUTE FUNCTION kb_validate_seal();
+CREATE FUNCTION kb_require_seal() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM kb_release_seal WHERE release_id = NEW.release_id) THEN
+    RAISE EXCEPTION 'kb: publication must atomically seal the release';
+  END IF;
+  RETURN NEW;
+END; $$;
+CREATE CONSTRAINT TRIGGER kb_publication_sealed AFTER INSERT ON kb_release
+DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION kb_require_seal();
+""")
+    for table in ("kb_release_claim", "kb_release_artifact", "kb_release_legacy"):
+        op.execute(
+            f"CREATE TRIGGER {table}_sealed BEFORE INSERT ON {table} "
+            "FOR EACH ROW EXECUTE FUNCTION kb_membership_before_seal()"
+        )
     for table in REVISION_TABLES:
         op.execute(
             f"CREATE TRIGGER {table}_immutable BEFORE INSERT OR UPDATE OR DELETE ON {table} "
@@ -604,6 +676,15 @@ def upgrade() -> None:
             f"CREATE TRIGGER {table}_no_truncate BEFORE TRUNCATE ON {table} "
             "FOR EACH STATEMENT EXECUTE FUNCTION kb_forbid_change()"
         )
+    op.execute(
+        "CREATE INDEX ix_kb_entity_search ON kb_entity USING gin "
+        "(to_tsvector('simple', coalesce(label_ru, '') || ' ' || coalesce(label_en, '')))"
+    )
+    op.execute(
+        "CREATE INDEX ix_kb_claim_search ON kb_claim_revision USING gin "
+        "(to_tsvector('simple', coalesce(value->>'text_ru', '') || ' ' || "
+        "coalesce(value->>'text_en', '')))"
+    )
     op.execute(ROLE_SQL)
     for table in ALL_TABLES:
         op.execute(f"GRANT SELECT ON {table} TO kb_reader")
@@ -621,6 +702,8 @@ def downgrade() -> None:
         # Published releases are history pinned by sessions; never destroy them here.
         raise RuntimeError("kb downgrade refused: published releases exist; needs retention plan")
     # Cluster-wide roles kb_reader/kb_admin are kept: other schemas may still use them.
+    op.drop_table("kb_release_seal")
+    op.drop_table("kb_release_legacy")
     op.drop_table("kb_release_claim")
     op.drop_table("kb_claim_evidence")
     op.drop_index(op.f("ix_kb_claim_revision_claim_id"), table_name="kb_claim_revision")
@@ -655,6 +738,9 @@ def downgrade() -> None:
     op.drop_table("kb_caller")
     op.drop_table("kb_attribute")
     for name in (
+        "kb_membership_before_seal",
+        "kb_require_seal",
+        "kb_validate_seal",
         "kb_forbid_published_revision_change",
         "kb_forbid_change",
         "kb_forbid_published_evidence_link",

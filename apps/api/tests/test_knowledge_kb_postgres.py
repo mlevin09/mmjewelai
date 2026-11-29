@@ -108,10 +108,10 @@ def _code(error):
 
 def test_requalification_demotes_only_records_without_full_source_match(pilot):
     _, factory, report = pilot
-    assert (report["verified"], report["reference_only"], report["rejected"]) == (111, 174, 2)
+    assert (report["verified"], report["reference_only"], report["rejected"]) == (68, 217, 2)
     demoted = {k for item in report["demoted"] for k in item["legacy"]}
     reasons = " ".join(item["reason"] for item in report["demoted"])
-    assert len(report["demoted"]) == 10
+    assert len(report["demoted"]) == 53
     # 7 JP sizes (no JP rule in EV-RING) and 3 EU sizes that v1.6.2 rounded inconsistently.
     assert {"K-14282", "K-14293", "K-14337", "K-14353"} <= demoted
     assert "no automatic source comparison" in reasons
@@ -187,6 +187,7 @@ def test_ac01_published_rows_and_membership_are_immutable_in_postgres(pilot):
             with engine.begin() as db:
                 db.execute(statement())
         assert name  # every statement is attempted in its own rolled-back transaction
+    _sealed_release_rejects_late_membership_and_unsealed_commit(pilot)
 
 
 def test_ac01_truncate_and_direct_published_insert_are_rejected(pilot):
@@ -353,9 +354,11 @@ def test_ac07_generic_grades_are_not_verified_and_gost_density_is_not_prompt(pil
         assert api.get_claims(generic, "prompt", PILOT).claims == ()
     alloy = "metal.alloy.plpd_850_150"
     assert api.get_claims(alloy, "prompt", PILOT).claims == ()
-    reference = api.get_claims(alloy, "calc_reference", PILOT).claims[0]
-    assert reference.value == {"num": "19.25"} and reference.status == "VERIFIED"
-    assert "prompt" not in reference.allowed_uses and "legal_info" not in reference.allowed_uses
+    assert api.get_claims(alloy, "calc_reference", PILOT).claims == ()
+    reference = api.get_claims(alloy, "display_caveat", PILOT).claims[0]
+    assert reference.value == {"num": "19.25"} and reference.status == "REFERENCE ONLY"
+    assert reference.caveat and "prompt" not in reference.allowed_uses
+    # The retained GOST fragment is a table locator, not the quoted grade/density row.
 
 
 # ------------------------------------------------------- AC-08 rules, no State writes
@@ -493,7 +496,7 @@ def test_evaluate_claim_is_qualification_not_permission(pilot):
     _, factory, _ = pilot
     api = _api(factory)
     supported = api.evaluate_claim(RUBY, "specific_gravity", {"num": "4.00"}, PILOT)
-    assert supported.result == "supported" and not hasattr(supported, "allowed_uses")
+    assert supported.result == "review_required" and not hasattr(supported, "allowed_uses")
     assert api.evaluate_claim(RUBY, "specific_gravity", {"num": "3.5"}, PILOT).result == (
         "contradicted"
     )
@@ -520,6 +523,7 @@ def test_callers_and_purposes_are_authorized_server_side(pilot):
 
 
 def test_revert_creates_a_new_release_and_leaves_history_unchanged(fresh):
+    _revert_revalidates_invalid_historical_compositions(fresh)
     _, factory, _ = fresh
     _new_policy_release(factory)
     with factory() as session, session.begin():
@@ -548,6 +552,26 @@ def test_release_package_moves_to_an_independent_deployment_with_identical_check
             assert imported.checksum == package["checksum"]
             again = KbAdmin(session, "kb-import").import_release(package)
             assert again.checksum == package["checksum"]
+            assert KbAdmin(session, "reader").export_release(PILOT) == package
+            assert package["legacy_map"] and package["provenance"]["claims"]
+            for field in ("legacy_map", "claims", "artifacts"):
+                changed = copy.deepcopy(package)
+                if field == "legacy_map":
+                    changed[field][0]["explanation"] = "changed trace"
+                elif field == "claims":
+                    changed[field][0]["value"] = {"num": "123"}
+                else:
+                    changed[field][0]["payload"]["title"] = "changed evidence"
+                for rehash in (False, True):
+                    if rehash:
+                        from jewelai_domain.kb_contract import sha256_hex
+
+                        changed["package_digest"] = sha256_hex(
+                            {k: v for k, v in changed.items() if k != "package_digest"}
+                        )
+                    with pytest.raises(KnowledgeKbError):
+                        KbAdmin(session, "importer").import_release(changed)
+                assert KbAdmin(session, "reader").export_release(PILOT) == package
             tampered = copy.deepcopy(package)
             tampered["checksum"] = "0" * 64
             with pytest.raises(KnowledgeKbError) as error:
@@ -573,3 +597,142 @@ def test_downgrade_refuses_to_destroy_published_releases(pilot):
             os.environ.pop("DATABASE_URL", None)
         else:
             os.environ["DATABASE_URL"] = previous
+
+
+def _sealed_release_rejects_late_membership_and_unsealed_commit(pilot):
+    from jewelai_domain.kb_contract import sha256_hex
+    from jewelai_persistence.kb_models import KbReleaseLegacyRow, KbReleaseSealRow
+
+    engine, factory, _ = pilot
+    with factory.begin() as db:
+        admin = KbAdmin(db, "fixture")
+        before = admin.export_release(PILOT)
+        cid = admin.draft_claim(
+            entity_id=RUBY,
+            attribute_id="mohs_hardness",
+            scope={"legacy_k_id": "late"},
+            revision_id="late-revision",
+            value={"num": "9"},
+            value_kind="exact",
+            status="REFERENCE ONLY",
+            permission_code="RESEARCH_WITH_CAVEAT",
+            qualification={},
+            reason="late membership negative",
+        )
+        admin.draft_artifact(
+            "evidence",
+            "EV-LATE@1",
+            "negative fixture",
+            ev_id="EV-LATE",
+            title="Late",
+            org="Synthetic",
+            fragment="Late evidence",
+            tier="Q3",
+        )
+    attempts = [
+        KbReleaseClaimRow.__table__.insert().values(
+            release_id=PILOT, claim_id=cid, revision_id="late-revision"
+        ),
+        KbReleaseArtifactRow.__table__.insert().values(
+            release_id=PILOT,
+            object_kind="evidence",
+            object_id="EV-LATE",
+            object_revision_id="EV-LATE@1",
+            content_hash="0" * 64,
+        ),
+        KbReleaseLegacyRow.__table__.insert().values(
+            release_id=PILOT,
+            legacy_k_id="K-LATE",
+            target_kind="claim",
+            target_id=cid,
+            mapping_type="one_to_one",
+            explanation="late",
+            source_version="v1.6.2",
+        ),
+        update(KbReleaseSealRow).values(provenance={}),
+    ]
+    for statement in attempts:
+        with pytest.raises(DBAPIError, match="kb:"):
+            with engine.begin() as db:
+                db.execute(statement)
+    # A direct SQL builder cannot commit a header without atomically completing/sealing it.
+    with pytest.raises(DBAPIError, match="atomically seal"):
+        with engine.begin() as db:
+            db.execute(
+                KbReleaseRow.__table__.insert().values(
+                    release_id="unsealed",
+                    kind="publish",
+                    published_by="fixture",
+                    changelog="negative",
+                    manifest={},
+                    checksum="0" * 64,
+                    validation_report={},
+                    diff_report={},
+                )
+            )
+    with factory() as db:
+        assert KbAdmin(db, "reader").export_release(PILOT) == before
+        assert sha256_hex(before["legacy_map"]) == sha256_hex(
+            KbAdmin(db, "reader").export_release(PILOT)["legacy_map"]
+        )
+
+
+def _revert_revalidates_invalid_historical_compositions(fresh):
+    from jewelai_persistence.knowledge_kb import _composition_of, active_release_id
+
+    _, factory, _ = fresh
+    with factory.begin() as db:
+        admin = KbAdmin(db, "historical-fixture")
+        original = admin.export_release(PILOT)
+        for kind in ("policy", "evidence", "qualification"):
+            composition = _composition_of(db, PILOT)
+            if kind == "evidence":
+                composition.artifacts.pop(("evidence", "EV-GIA-RUBY"))
+            elif kind == "policy":
+                admin.draft_artifact(
+                    "policy",
+                    "invalid-policy",
+                    "historical negative",
+                    permission_code="FACT_DISPLAY_RENDER_HINT",
+                    allowed_status="VERIFIED",
+                    uses=["validate_block"],
+                    forbidden="",
+                    conditions="",
+                    prompt_conditions="",
+                )
+                composition.artifacts[("policy", "FACT_DISPLAY_RENDER_HINT")] = "invalid-policy"
+            else:
+                cid = claim_identity(RUBY, "mohs_hardness", {})
+                payload = copy.deepcopy(next(c for c in original["claims"] if c["claim_id"] == cid))
+                admin.draft_claim(
+                    entity_id=RUBY,
+                    attribute_id="mohs_hardness",
+                    scope={},
+                    revision_id="historical-bad-qualification",
+                    value={"num": "9"},
+                    value_kind="exact",
+                    status="VERIFIED",
+                    permission_code="FACT_DISPLAY_RENDER_HINT",
+                    qualification={"outcome": "no_source", "profile_revision_id": "mohs_ordinal@1"},
+                    reason="historical negative",
+                    evidence=payload["evidence"],
+                )
+                composition.claims[cid] = "historical-bad-qualification"
+            report = admin.validate(composition)
+            assert report["errors"]
+            # Deliberately simulate an old invalid publication via the internal fixture writer;
+            # normal publish/import/revert must all reject it. No shared DB is used.
+            admin._write_release(
+                "historical-" + kind,
+                "negative fixture",
+                composition,
+                report,
+                admin.diff(PILOT, composition),
+                "import",
+            )
+            before = db.scalar(select(func.count()).select_from(KbReleaseRow))
+            with pytest.raises(KbPublishBlocked):
+                admin.revert("historical-" + kind, "refused-" + kind, "must validate")
+            assert db.scalar(select(func.count()).select_from(KbReleaseRow)) == before
+            assert active_release_id(db) == PILOT
+            assert admin.export_release(PILOT) == original
