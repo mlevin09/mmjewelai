@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LlmAdminPage, type LlmAdminSnapshot } from "./LlmAdminPage";
@@ -11,9 +17,27 @@ const initial: LlmAdminSnapshot = {
   active_profile: "qwen17",
   switching: false,
   profiles: [
-    { profile_id: "qwen17", provider: "llama_cpp", model: "Qwen3-1.7B", status: "running", approved: true },
-    { profile_id: "qwen4", provider: "llama_cpp", model: "Qwen3-4B", status: "stopped", approved: true },
-    { profile_id: "blocked", provider: "llama_cpp", model: "Experimental", status: "unavailable", approved: false },
+    {
+      profile_id: "qwen17",
+      provider: "llama_cpp",
+      model: "Qwen3-1.7B",
+      status: "running",
+      approved: true,
+    },
+    {
+      profile_id: "qwen4",
+      provider: "llama_cpp",
+      model: "Qwen3-4B",
+      status: "stopped",
+      approved: true,
+    },
+    {
+      profile_id: "blocked",
+      provider: "llama_cpp",
+      model: "Experimental",
+      status: "unavailable",
+      approved: false,
+    },
   ],
 };
 
@@ -27,25 +51,36 @@ function mount(request: ReturnType<typeof vi.fn>) {
 
 describe("Admin LLM selection", () => {
   it("shows one active profile and requires confirmation before switching", async () => {
-    const request = vi.fn().mockResolvedValueOnce(initial).mockResolvedValueOnce({
-      ...initial,
-      revision: "v2",
-      active_profile: "qwen4",
-    });
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(initial)
+      .mockResolvedValueOnce({
+        ...initial,
+        revision: "v2",
+        active_profile: "qwen4",
+      });
     mount(request);
     expect(await screen.findByText("Qwen3-1.7B")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Activate selected model" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Activate selected model" }),
+    ).toBeDisabled();
     fireEvent.click(screen.getByRole("radio", { name: /Qwen3-4B/ }));
-    expect(screen.getByRole("button", { name: "Activate selected model" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Activate selected model" }),
+    ).toBeDisabled();
     fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Activate selected model" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Activate selected model" }),
+    );
     await waitFor(() =>
       expect(request).toHaveBeenCalledWith("/v1/admin/llm/activate", {
         method: "POST",
         body: JSON.stringify({ profile_id: "qwen4", expected_revision: "v1" }),
       }),
     );
-    expect(await screen.findByText("Active model confirmed by the server.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Active model confirmed by the server."),
+    ).toBeInTheDocument();
     expect(screen.getByText("qwen4")).toBeInTheDocument();
   });
 
@@ -54,14 +89,22 @@ describe("Admin LLM selection", () => {
     mount(request);
     expect(await screen.findByText("Experimental")).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /Experimental/ })).toBeDisabled();
-    expect(screen.getByRole("radio", { name: /Disable conversational LLM/ })).toBeEnabled();
+    expect(
+      screen.getByRole("radio", { name: /Disable conversational LLM/ }),
+    ).toBeEnabled();
     expect(request).toHaveBeenCalledTimes(1);
   });
 
   it("does not reveal configuration when API denies operator authorization", async () => {
-    const request = vi.fn().mockRejectedValue(new ApiError(403, "forbidden", "Forbidden"));
+    const request = vi
+      .fn()
+      .mockRejectedValue(new ApiError(403, "forbidden", "Forbidden"));
     mount(request);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Only authorized platform operators");
-    expect(screen.queryByRole("button", { name: "Activate selected model" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Only authorized platform operators",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Activate selected model" }),
+    ).not.toBeInTheDocument();
   });
 });
