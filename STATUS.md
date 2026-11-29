@@ -1,6 +1,6 @@
 # JewelAI Functional Dispatcher — Live Status
 
-**Updated UTC:** 2026-11-29T13:16:02+00:00
+**Updated UTC:** 2026-11-29T13:21:05+00:00
 **Runner:** macOS launchd, every 5 minutes while Mac online and awake.
 **Source:** approved SHA-pinned local queue; canonical Backlog remains Google Docs.
 **Execution:** one Codex review at a time, read-only, no cloud/merge/deploy.
@@ -11,7 +11,7 @@
 | PR200-REVIEW | REVIEW_READY | a150df8837ff | Local report reports/PR200-REVIEW.txt |
 
 **Current:** none
-**Last event:** PR200-REVIEW: report produced, awaiting coordinator
+**Last event:** idle; no approved pending tasks
 
 REVIEW_READY means a report awaits coordinator review, not merged or deployed.
 Google Cloud DevOps Task is separate and not accessed.
