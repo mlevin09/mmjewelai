@@ -107,4 +107,14 @@ describe("Admin LLM selection", () => {
       screen.queryByRole("button", { name: "Activate selected model" }),
     ).not.toBeInTheDocument();
   });
+  it("shows disabled mode as selected when the server has no active model", async () => {
+    const request = vi.fn().mockResolvedValue({ ...initial, active_profile: null });
+    mount(request);
+    expect(await screen.findByText("Disabled — no active model")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Disable conversational LLM/ })).toBeChecked();
+    expect(screen.queryByText(/Switch new requests to undefined/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Activate selected model" })).toBeDisabled();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
 });
