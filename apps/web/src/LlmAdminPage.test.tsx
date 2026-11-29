@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LlmAdminPage, type LlmAdminSnapshot } from "./LlmAdminPage";
-import type { ApiClient } from "./api";
+import { ApiError, type ApiClient } from "./api";
 
 afterEach(cleanup);
 
@@ -59,9 +59,9 @@ describe("Admin LLM selection", () => {
   });
 
   it("does not reveal configuration when API denies operator authorization", async () => {
-    const request = vi.fn().mockRejectedValue({ status: 403 });
+    const request = vi.fn().mockRejectedValue(new ApiError(403, "forbidden", "Forbidden"));
     mount(request);
-    expect(await screen.findByRole("alert")).toHaveTextContent("unavailable");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Only authorized platform operators");
     expect(screen.queryByRole("button", { name: "Activate selected model" })).not.toBeInTheDocument();
   });
 });
