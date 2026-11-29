@@ -38,7 +38,6 @@ APPEND_ONLY_TABLES = (
     "kb_release_artifact",
     "kb_release_legacy",
     "kb_release_seal",
-    "kb_attribute",
     "kb_release_retirement",
     "kb_active_release_log",
     "kb_legacy_map",
