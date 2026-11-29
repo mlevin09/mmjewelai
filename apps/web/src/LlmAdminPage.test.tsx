@@ -148,6 +148,68 @@ describe("Admin LLM selection", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("clears an obsolete activation notice after refresh", async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(initial)
+      .mockResolvedValueOnce({
+        ...initial,
+        active_profile: null,
+        revision: "v2",
+      })
+      .mockResolvedValueOnce({ ...initial, revision: "v3" });
+    mount(request);
+    expect(await screen.findByText("Qwen3-1.7B")).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("radio", { name: /Disable conversational LLM/ }),
+    );
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Activate selected model" }),
+    );
+    expect(
+      await screen.findByText("Conversational LLM disabled — no active model."),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh status" }));
+    await waitFor(() => expect(screen.getByText("qwen17")).toBeInTheDocument());
+    expect(
+      screen.queryByText("Conversational LLM disabled — no active model."),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("One active profile")).toBeInTheDocument();
+  });
+
+  it("treats lost activation response as unconfirmed and blocks retry until refresh", async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(initial)
+      .mockRejectedValueOnce(new Error("response lost"))
+      .mockResolvedValueOnce({
+        ...initial,
+        revision: "v2",
+        active_profile: "qwen4",
+      });
+    mount(request);
+    expect(await screen.findByText("Qwen3-1.7B")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: /Qwen3-4B/ }));
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Activate selected model" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Switch outcome is unconfirmed. Refresh model status before taking another action.",
+    );
+    expect(
+      screen.getByRole("button", { name: "Activate selected model" }),
+    ).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh status" }));
+    expect(await screen.findByText("qwen4")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Activate selected model" }),
+    ).toBeDisabled();
+    expect(request).toHaveBeenCalledTimes(3);
+  });
+
   it("does not reveal configuration when API denies operator authorization", async () => {
     const request = vi
       .fn()

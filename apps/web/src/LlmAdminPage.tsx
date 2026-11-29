@@ -25,6 +25,7 @@ export function LlmAdminPage({ api }: { api: ApiClient }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [confirm, setConfirm] = useState(false);
+  const [needsRefresh, setNeedsRefresh] = useState(false);
 
   async function reload() {
     setError("");
@@ -32,6 +33,8 @@ export function LlmAdminPage({ api }: { api: ApiClient }) {
     setSnapshot(data);
     setSelected(data.active_profile ?? "disabled");
     setConfirm(false);
+    setNotice("");
+    setNeedsRefresh(false);
   }
 
   useEffect(() => {
@@ -64,6 +67,7 @@ export function LlmAdminPage({ api }: { api: ApiClient }) {
   const maySwitch =
     !busy &&
     !loading &&
+    !needsRefresh &&
     !snapshot?.switching &&
     !unchanged &&
     (selected === "disabled" ||
@@ -104,9 +108,12 @@ export function LlmAdminPage({ api }: { api: ApiClient }) {
           ? "Model configuration changed. Refresh before retrying."
           : e instanceof ApiError && e.status === 403
             ? "You are not authorized to change the active model."
-            : "The model was not switched. Check server status and retry.",
+            : "Switch outcome is unconfirmed. Refresh model status before taking another action.",
       );
       setConfirm(false);
+      if (!(e instanceof ApiError) || (e.status !== 409 && e.status !== 403)) {
+        setNeedsRefresh(true);
+      }
     } finally {
       setBusy(false);
     }
