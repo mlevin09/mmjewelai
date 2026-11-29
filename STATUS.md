@@ -1,6 +1,6 @@
 # JewelAI Functional Dispatcher — Live Status
 
-**Updated UTC:** 2026-11-29T17:01:46+00:00
+**Updated UTC:** 2026-11-29T17:35:46+00:00
 **Runner:** macOS launchd, every 5 minutes while Mac online and awake.
 **Source:** approved SHA-pinned local queue; canonical Backlog remains Google Docs.
 **Execution:** one approved development/review task at a time. Independent acceptance gates Draft PR updates; no auto-merge or deploy.
@@ -14,10 +14,10 @@
 
 | Story / task | Phase | Exact SHA | Result |
 |---|---|---|---|
-| PR193-P1-REMEDIATION | BLOCKED | — | uncommitted work after Codex exited; no automatic publish |
-| PR192-CI-ROUTING-P1 | BLOCKED | — | uncommitted work after Codex exited; no automatic publish |
+| PR193-P1-REMEDIATION | DEV_COMMITTED | 04fb2edb45fe | Rework Codex returned; independent review queued |
+| PR192-CI-ROUTING-P1 | DEV_RUNNING | — | uncommitted work after Codex exited; no automatic publish |
 
-**Current:** none
+**Current:** PR192-CI-ROUTING-P1
 **Last event:** idle; no approved pending tasks
 
 REVIEW_READY means a report awaits coordinator review, not merged or deployed. PUSHED_DRAFT also needs GitHub exact-head CI and coordinator acceptance.
