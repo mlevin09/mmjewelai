@@ -1,9 +1,9 @@
 # JewelAI Functional Dispatcher — Live Status
 
-**Updated UTC:** 2026-11-29T16:09:58+00:00
+**Updated UTC:** 2026-11-29T16:20:03+00:00
 **Runner:** macOS launchd, every 5 minutes while Mac online and awake.
 **Source:** approved SHA-pinned local queue; canonical Backlog remains Google Docs.
-**Execution:** one Codex review at a time, read-only, no cloud/merge/deploy.
+**Execution:** one approved development/review task at a time. Independent acceptance gates Draft PR updates; no auto-merge or deploy.
 
 | Task | Status | Exact SHA | Result |
 |---|---|---|---|
@@ -14,11 +14,11 @@
 
 | Story / task | Phase | Exact SHA | Result |
 |---|---|---|---|
-| PR193-P1-REMEDIATION | DEV_RUNNING | not committe | Codex developing on isolated worktree |
-| PR192-CI-ROUTING-P1 | QUEUED | not committe | Will auto-start after PR193 development/review gate |
+| PR193-P1-REMEDIATION | BLOCKED | — | uncommitted work after Codex exited; no automatic publish |
+| PR192-CI-ROUTING-P1 | QUEUED | — | Will auto-start after PR193 development/review gate |
 
 **Current:** none
 **Last event:** idle; no approved pending tasks
 
-REVIEW_READY means a report awaits coordinator review, not merged or deployed.
+REVIEW_READY means a report awaits coordinator review, not merged or deployed. PUSHED_DRAFT also needs GitHub exact-head CI and coordinator acceptance.
 Google Cloud DevOps Task is separate and not accessed.
