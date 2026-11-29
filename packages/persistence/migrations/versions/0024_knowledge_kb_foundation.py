@@ -627,6 +627,43 @@ CREATE FUNCTION kb_validate_seal() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE release_row kb_release%ROWTYPE; counts jsonb;
 BEGIN
   SELECT * INTO release_row FROM kb_release WHERE release_id = NEW.release_id FOR UPDATE;
+  IF EXISTS (
+    SELECT 1 FROM kb_release_claim m
+    LEFT JOIN kb_claim_revision r ON r.revision_id = m.revision_id AND r.claim_id = m.claim_id
+    WHERE m.release_id = NEW.release_id AND r.rev_state IS DISTINCT FROM 'published'
+  ) THEN
+    RAISE EXCEPTION 'kb: release claim must reference its immutable published revision';
+  END IF;
+  -- Polymorphic artifact membership has no ordinary foreign key. Check both the
+  -- revision and its stable object identity for every kind, including reused revisions.
+  -- Published rows already reject UPDATE/DELETE; a draft can never satisfy this check.
+  IF EXISTS (
+    SELECT 1 FROM kb_release_artifact m LEFT JOIN (
+      SELECT 'evidence' AS kind, ev_id AS object_id, ev_revision_id AS revision_id, rev_state
+        FROM kb_evidence_revision
+      UNION ALL SELECT 'policy', permission_code, policy_revision_id, rev_state
+        FROM kb_policy_revision
+      UNION ALL SELECT 'validation_profile', profile_id, profile_revision_id, rev_state
+        FROM kb_validation_profile_revision
+      UNION ALL SELECT 'term', term_id, term_revision_id, rev_state FROM kb_term_revision
+      UNION ALL SELECT 'term_relation', relation_id, relation_revision_id, rev_state
+        FROM kb_term_relation_revision
+      UNION ALL SELECT 'rule', rule_id, rule_revision_id, rev_state FROM kb_rule_revision
+    ) r ON r.kind = m.object_kind AND r.object_id = m.object_id
+        AND r.revision_id = m.object_revision_id
+    WHERE m.release_id = NEW.release_id AND r.rev_state IS DISTINCT FROM 'published'
+  ) THEN
+    RAISE EXCEPTION 'kb: release artifact must reference its immutable published revision';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM kb_release_claim m JOIN kb_claim_evidence e ON e.revision_id = m.revision_id
+    WHERE m.release_id = NEW.release_id AND NOT EXISTS (
+      SELECT 1 FROM kb_release_artifact a WHERE a.release_id = NEW.release_id
+        AND a.object_kind = 'evidence' AND a.object_revision_id = e.ev_revision_id
+    )
+  ) THEN
+    RAISE EXCEPTION 'kb: claim evidence must belong to the same sealed release';
+  END IF;
   IF (SELECT count(*) FROM kb_release_claim WHERE release_id = NEW.release_id)
        IS DISTINCT FROM (release_row.manifest->>'claims')::integer THEN
     RAISE EXCEPTION 'kb: incomplete release claim membership';

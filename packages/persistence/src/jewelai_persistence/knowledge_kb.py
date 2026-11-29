@@ -289,6 +289,23 @@ def release_legacy(session, release_id):
     ]
 
 
+def _verify_source_audit(audit):
+    """Require the original revision audit; a digest alone does not prove its shape."""
+    if not isinstance(audit, dict) or set(audit) != {"reason", "created_by", "created_at"}:
+        raise ValueError
+    for name in ("reason", "created_by"):
+        if not isinstance(audit[name], str) or not audit[name].strip():
+            raise ValueError
+    if len(audit["created_by"]) > 128:
+        raise ValueError
+    timestamp = audit["created_at"]
+    # Accept existing naive and timezone-aware exports without normalizing their bytes.
+    # fromisoformat alone also accepts a date, which is not a revision creation time.
+    if not isinstance(timestamp, str) or len(timestamp) < 19 or timestamp[10] != "T":
+        raise ValueError
+    datetime.fromisoformat(timestamp)
+
+
 def verify_portable(package):
     """No DB or early replay: validate actual canonical supplied content, not its label."""
     try:
@@ -376,6 +393,12 @@ def verify_portable(package):
                 x["kind"] + ":" + x["payload"]["revision_id"] for x in artifacts
             }:
                 raise ValueError
+            for group in ("claims", "artifacts"):
+                audits = package["provenance"][group]
+                if not isinstance(audits, dict):
+                    raise ValueError
+                for audit in audits.values():
+                    _verify_source_audit(audit)
     except (KeyError, TypeError, ValueError):
         raise KnowledgeKbError("payload_conflict", "portable package integrity failed") from None
 
@@ -1072,22 +1095,16 @@ class KbAdmin:
                 self.session.add(KbAttributeRow(**attribute))
         self.session.flush()
         composition = Composition(base_release_id=None)
-        provenance = package.get("provenance", {})
+        provenance = package["provenance"]
 
         def source_audit(kind, rid):
-            group = (
-                provenance.get("claims", {}) if kind == "claim" else provenance.get("artifacts", {})
-            )
-            item = group.get(rid if kind == "claim" else kind + ":" + rid)
-            return (
-                {
-                    "reason": item["reason"],
-                    "created_by": item["created_by"],
-                    "created_at": datetime.fromisoformat(item["created_at"]),
-                }
-                if item
-                else {"reason": f"legacy package import {release_id}", "created_by": self.actor}
-            )
+            group = provenance["claims" if kind == "claim" else "artifacts"]
+            item = group[rid if kind == "claim" else kind + ":" + rid]
+            return {
+                "reason": item["reason"],
+                "created_by": item["created_by"],
+                "created_at": datetime.fromisoformat(item["created_at"]),
+            }
 
         def check_existing_audit(row, kind, rid):
             expected = source_audit(kind, rid)

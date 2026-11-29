@@ -198,6 +198,175 @@ def test_ac01_published_rows_and_membership_are_immutable_in_postgres(pilot):
     _sealed_release_rejects_late_membership_and_unsealed_commit(pilot)
 
 
+def _seal_requires_published_references_and_local_evidence(pilot, release_id):
+    from jewelai_persistence.kb_models import KbReleaseSealRow
+    from jewelai_persistence.knowledge_kb import ARTIFACTS
+
+    engine, factory, _ = pilot
+    with factory() as session:
+        before = KbAdmin(session, "reader").export_release(release_id)
+    with engine.connect() as db:
+        header = dict(
+            db.execute(select(KbReleaseRow.__table__).where(KbReleaseRow.release_id == release_id))
+            .mappings()
+            .one()
+        )
+        claims = [
+            dict(row)
+            for row in db.execute(
+                select(KbReleaseClaimRow.__table__).where(
+                    KbReleaseClaimRow.release_id == release_id
+                )
+            ).mappings()
+        ]
+        artifacts = [
+            dict(row)
+            for row in db.execute(
+                select(KbReleaseArtifactRow.__table__).where(
+                    KbReleaseArtifactRow.release_id == release_id
+                )
+            ).mappings()
+        ]
+        legacy = before["legacy_map"]
+        db.rollback()
+
+        def seal(claim_members, artifact_members):
+            from jewelai_persistence.kb_models import KbReleaseLegacyRow
+
+            rid = "seal-probe"
+            manifest = {
+                **header["manifest"],
+                "release_id": rid,
+                "claims": len(claim_members),
+                "artifacts": {
+                    kind: sum(a["object_kind"] == kind for a in artifact_members)
+                    for kind in ARTIFACTS
+                },
+            }
+            db.execute(
+                KbReleaseRow.__table__.insert().values(
+                    **{**header, "release_id": rid, "manifest": manifest}
+                )
+            )
+            if claim_members:
+                db.execute(
+                    KbReleaseClaimRow.__table__.insert(),
+                    [{**m, "release_id": rid} for m in claim_members],
+                )
+            if artifact_members:
+                db.execute(
+                    KbReleaseArtifactRow.__table__.insert(),
+                    [{**m, "release_id": rid} for m in artifact_members],
+                )
+            db.execute(
+                KbReleaseLegacyRow.__table__.insert(), [{**m, "release_id": rid} for m in legacy]
+            )
+            provenance = copy.deepcopy(before["provenance"])
+            provenance["release"]["manifest"] = manifest
+            db.execute(
+                KbReleaseSealRow.__table__.insert().values(release_id=rid, provenance=provenance)
+            )
+            db.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+
+        # Reusing immutable revisions across releases is legitimate and keeps the checksum.
+        try:
+            seal(claims, artifacts)
+            assert (
+                db.scalar(
+                    select(KbReleaseRow.checksum).where(KbReleaseRow.release_id == "seal-probe")
+                )
+                == before["checksum"]
+            )
+        finally:
+            db.rollback()
+
+        for kind, (model, revision_column, _, _) in ARTIFACTS.items():
+            member = next(a for a in artifacts if a["object_kind"] == kind)
+            for mutation in ("draft", "missing", "wrong-object"):
+                try:
+                    revised = dict(member)
+                    if mutation == "draft":
+                        row = dict(
+                            db.execute(
+                                select(model.__table__).where(
+                                    getattr(model, revision_column) == member["object_revision_id"]
+                                )
+                            )
+                            .mappings()
+                            .one()
+                        )
+                        row.update({revision_column: "seal-draft", "rev_state": "draft"})
+                        db.execute(model.__table__.insert().values(**row))
+                        revised["object_revision_id"] = "seal-draft"
+                    elif mutation == "missing":
+                        revised["object_revision_id"] = "seal-missing"
+                    else:
+                        revised["object_id"] = "wrong-object"
+                    members = [revised if a == member else a for a in artifacts]
+                    with pytest.raises(DBAPIError, match="artifact must reference.*published"):
+                        seal(claims, members)
+                finally:
+                    db.rollback()
+            # Every referenced artifact is immutable, not only claim revisions.
+            for statement in (update(model).values(reason="changed"), delete(model)):
+                try:
+                    with pytest.raises(DBAPIError, match="published revision is immutable"):
+                        db.execute(
+                            statement.where(
+                                getattr(model, revision_column) == member["object_revision_id"]
+                            )
+                        )
+                finally:
+                    db.rollback()
+
+        try:
+            row = dict(
+                db.execute(
+                    select(KbClaimRevisionRow.__table__).where(
+                        KbClaimRevisionRow.revision_id == claims[0]["revision_id"]
+                    )
+                )
+                .mappings()
+                .one()
+            )
+            row.update(revision_id="seal-draft-claim", rev_state="draft")
+            db.execute(KbClaimRevisionRow.__table__.insert().values(**row))
+            with pytest.raises(DBAPIError, match="claim must reference.*published"):
+                seal([{**claims[0], "revision_id": "seal-draft-claim"}, *claims[1:]], artifacts)
+        finally:
+            db.rollback()
+        try:
+            # The existing composite FK must still reject a revision of another claim.
+            with pytest.raises(DBAPIError, match="fk_kb_release_claim_revision"):
+                seal(
+                    [{**claims[0], "revision_id": claims[1]["revision_id"]}, *claims[1:]], artifacts
+                )
+        finally:
+            db.rollback()
+        try:
+            # An evidence FK can be globally valid yet absent from this release.
+            evidence = db.scalar(
+                select(KbClaimEvidenceRow.ev_revision_id)
+                .where(KbClaimEvidenceRow.revision_id.in_([c["revision_id"] for c in claims]))
+                .limit(1)
+            )
+            with pytest.raises(DBAPIError, match="evidence must belong to the same sealed release"):
+                seal(
+                    claims,
+                    [
+                        a
+                        for a in artifacts
+                        if not (
+                            a["object_kind"] == "evidence" and a["object_revision_id"] == evidence
+                        )
+                    ],
+                )
+        finally:
+            db.rollback()
+    with factory() as session:
+        assert KbAdmin(session, "reader").export_release(release_id) == before
+
+
 def test_ac01_truncate_and_direct_published_insert_are_rejected(pilot):
     engine, _, _ = pilot
     with pytest.raises(DBAPIError, match="append-only"):
@@ -391,6 +560,8 @@ def test_ac08_block_is_disabled_and_rules_are_metadata_only(fresh):
         )
         published = admin.publish("kb-rules", "rule fixture")
         assert any("without expert sign-off" in w for w in published.validation_report["warnings"])
+    # Reuse the existing release with all six artifact kinds, including the synthetic rule.
+    _seal_requires_published_references_and_local_evidence(fresh, "kb-rules")
     api = _api(factory)
     with pytest.raises(KnowledgeKbError) as error:
         api.evaluate_rules({"entities": [RUBY]}, "kb-rules", purpose="validate_block")
@@ -728,6 +899,23 @@ def _revert_revalidates_invalid_historical_compositions(fresh):
                 composition.claims[cid] = "historical-bad-qualification"
             report = admin.validate(composition)
             assert report["errors"]
+            if kind == "evidence" and db.bind.dialect.name == "postgresql":
+                # The stronger seal now prevents creating this malformed historical fixture.
+                # A global evidence FK alone is insufficient: it must be in this release.
+                with pytest.raises(
+                    DBAPIError, match="evidence must belong to the same sealed release"
+                ):
+                    with db.begin_nested():
+                        admin._write_release(
+                            "historical-" + kind,
+                            "negative fixture",
+                            composition,
+                            report,
+                            admin.diff(PILOT, composition),
+                            "import",
+                        )
+                assert admin.export_release(PILOT) == original
+                continue
             # Deliberately simulate an old invalid publication via the internal fixture writer;
             # normal publish/import/revert must all reject it. No shared DB is used.
             admin._write_release(

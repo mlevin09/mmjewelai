@@ -85,3 +85,83 @@ merge and uses migration0025 parent0024. No previously merged migration is alter
 Combined upgrade/check/current and controller CAS/fencing must be verified on PostgreSQL.
 PR200 frontend remains unchanged; independent review, release qualification, shared
 migration, private host driver/TLS route and actual model serving remain separate gates.
+
+## Local PR193 negative-review corrections — 2026-11-29
+
+Starting HEAD `0639d509881966c8f4fbd6bd56f1702a827cd517`, local branch
+`coordinator/pr193-p1-negative-remediation-20261129`. The requested baseline
+`cf702764c53b011c5ac4e828b9e5ecb51736dc61` is the verified merge base. Read-only GitHub
+verification found PR193 still Draft at that starting HEAD and PR192 separately Draft at
+`c1941e8a4f7bb0084e894b68306e258169a2f20d`. Live `jewelai-v2` has advanced to
+`5a6eab430fbfe1b0d50d82c6347a0e966eddf86c` with the parallel infrastructure work; this
+local correction does not merge/rebase that work or change PR192.
+
+- **P1-A implemented, PostgreSQL execution NOT VERIFIED locally.** The seal rejects
+  non-published claim revisions and checks the kind, stable object ID, revision ID and
+  published state of all six artifact kinds. This closes the missing polymorphic-FK
+  protection without changing tables, historical checksums or existing FK definitions.
+  Evidence links must also be members of the same release; a globally valid evidence FK
+  cannot substitute for release-local membership. Already-published revisions can still
+  be shared by multiple releases. The existing unmerged 0024 migration is corrected in
+  source only; no database migration was executed.
+- **P1-B implemented, focused local PASS.** Format2 verification requires a complete
+  revision audit object, nonblank string reason/author, an author that fits the existing
+  column, and a parseable ISO datetime (not a date alone). Both claim and artifact entries
+  are checked before any session access, including savepoint creation, flush and replay
+  lookup. Import has no fallback that manufactures original audit under the local actor.
+  Valid package provenance stays byte-identical under canonical serialization, and the
+  actual imported revision audit retains the original fields. Composition checksums,
+  source strings, original timestamp representations in provenance and v1 identical
+  replay behavior are unchanged.
+- **P2-C unresolved; broad reader grants remain.** ADR0048 requires published-only reads,
+  but published REJECTED records also exist. `KnowledgeApi.evaluate_claim` currently
+  returns their claim/revision IDs, status, scope and `rejected claim` reason while hiding
+  the value. Removing these rows with RLS changes that observable result; simply revoking
+  base-table reads also breaks the current ORM path. The missing contract decision is
+  whether `kb_reader` may receive this sanitized rejection metadata through a restricted
+  SQL projection, or must see the same result as an absent claim. No new reader projection
+  or changed rejection semantics is invented here. This is an open P2 security limitation,
+  not a claim that the current grants satisfy ADR0048.
+
+Focused evidence (local checkout sources explicitly precede installed editable packages):
+
+```sh
+task_pythonpath="$PWD/apps/api/src"
+for source_dir in "$PWD"/packages/*/src; do
+  task_pythonpath="$task_pythonpath:$source_dir"
+done
+export PYTHONPATH="$task_pythonpath"
+python3 -m pytest -q -rs apps/api/tests/test_knowledge_kb_remediation.py \
+  apps/api/tests/test_knowledge_kb_postgres.py::test_ac01_published_rows_and_membership_are_immutable_in_postgres \
+  apps/api/tests/test_knowledge_kb_postgres.py::test_ac01_truncate_and_direct_published_insert_are_rejected
+python3 -m pytest -q -rs \
+  apps/api/tests/test_knowledge_kb_postgres.py::test_ac08_block_is_disabled_and_rules_are_metadata_only \
+  apps/api/tests/test_knowledge_kb_postgres.py::test_revert_creates_a_new_release_and_leaves_history_unchanged
+python3 -m alembic -c packages/persistence/alembic.ini upgrade \
+  0023_initial_conversation_turn:0024_knowledge_kb_foundation --sql
+```
+
+The first command completed **4 PASS, 2 SKIP** (29.69s). The audit-only test was first
+**RED** on the original code (`{}` with a valid digest was accepted), then **GREEN**
+(14.91s); its regression covers 44 malformed claim/artifact audit cases and verifies
+zero session interaction on rejection. The second command is also guarded and locally
+**SKIP**, not PostgreSQL proof. Its all-artifact regression reuses the existing synthetic
+rule release, tests draft/missing/wrong-object references, the composite claim FK,
+cross-release evidence exclusion, legal published-revision reuse and UPDATE/DELETE
+immutability of every artifact kind. The revert fixture now expects the seal to prevent
+creation of an unpinned-evidence historical fixture on PostgreSQL; the other invalid
+historical compositions still exercise revert validation.
+
+Offline Alembic SQL generation **PASS**; changed-Python Ruff check/format and `git diff
+--check` **PASS**. No independently verified disposable PostgreSQL is available in this
+local session (`GITHUB_ACTIONS` and the CI target are unset). The safety gate is unchanged;
+no local PostgreSQL, external database, cloud resource or provider was called. No full
+regression, push, new exact-head CI, independent acceptance, merge or deployment is claimed.
+
+Local commit attempt: `git add` of the five changed files followed by `git commit -m
+'fix(kb): reject mutable seal references and incomplete source audit'` was **BLOCKED**
+before staging. Git could not create
+`/Users/user/.local/share/jewelai-dispatcher/repo/.git/worktrees/PR193-FIX/index.lock`
+(`Operation not permitted`). Git metadata is outside this session's writable roots and
+approval escalation is disabled. The edits remain uncommitted; HEAD is still
+`0639d509881966c8f4fbd6bd56f1702a827cd517`. No attempt was made to bypass the sandbox.

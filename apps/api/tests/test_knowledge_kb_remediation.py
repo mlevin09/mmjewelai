@@ -2,13 +2,14 @@
 
 import copy
 from dataclasses import replace
+from unittest.mock import Mock
 from uuid import UUID
 
 import pytest
-from jewelai_domain.kb_contract import KnowledgeKbError, sha256_hex
+from jewelai_domain.kb_contract import KnowledgeKbError, canonical_json, sha256_hex
 from jewelai_persistence import Base, create_database_engine, create_session_factory
 from jewelai_persistence.kb_models import KbChangeLogRow
-from jewelai_persistence.knowledge_kb import KbAdmin, KbPublishBlocked
+from jewelai_persistence.knowledge_kb import KbAdmin, KbPublishBlocked, verify_portable
 from jewelai_persistence.knowledge_kb_pilot import load_seed, read_seed
 from sqlalchemy import event, func, select
 
@@ -53,10 +54,45 @@ def test_portable_complete_provenance_replay_and_tamper_rollback(local):
     target_engine, target = local("target")
     package, _ = publish(source)
     assert package["legacy_map"] and package["package_version"] == "2.0.0"
+    _invalid_source_audit_is_rejected_before_session_access(package)
     with target.begin() as db:
         admin = KbAdmin(db, "different-importer")
         admin.import_release(package)
         assert admin.export_release("test-release") == package
+        assert canonical_json(admin.export_release("test-release")["provenance"]) == canonical_json(
+            package["provenance"]
+        )
+        # The persisted revision audit, not only the seal copy, retains the source author.
+        from jewelai_persistence.kb_models import KbClaimRevisionRow
+        from jewelai_persistence.knowledge_kb import ARTIFACTS
+
+        for group, rows in (
+            (
+                "claims",
+                [
+                    (KbClaimRevisionRow, c["revision_id"], c["revision_id"])
+                    for c in package["claims"]
+                ],
+            ),
+            (
+                "artifacts",
+                [
+                    (
+                        ARTIFACTS[a["kind"]][0],
+                        a["payload"]["revision_id"],
+                        a["kind"] + ":" + a["payload"]["revision_id"],
+                    )
+                    for a in package["artifacts"]
+                ],
+            ),
+        ):
+            for model, rid, key in rows:
+                revision = db.get(model, rid)
+                assert {
+                    "reason": revision.reason,
+                    "created_by": revision.created_by,
+                    "created_at": revision.created_at.isoformat(),
+                } == package["provenance"][group][key]
         admin.import_release(copy.deepcopy(package))
         from jewelai_persistence.knowledge_kb import PORTABLE_V1_KEYS
 
@@ -86,6 +122,33 @@ def test_portable_complete_provenance_replay_and_tamper_rollback(local):
                 assert KbAdmin(db, "reader").export_release("test-release") == package
     with target_engine.connect() as db:
         assert db.scalar(select(func.count()).select_from(KbChangeLogRow)) > 0
+
+
+def _invalid_source_audit_is_rejected_before_session_access(package):
+    for group in ("claims", "artifacts"):
+        key = next(iter(package["provenance"][group]))
+        original = package["provenance"][group][key]
+        malformed = [{}, None, [], "invented-audit"]
+        malformed.extend({k: v for k, v in original.items() if k != field} for field in original)
+        for field, values in {
+            "reason": (None, 7, "", " "),
+            "created_by": (None, [], "", " ", "x" * 129),
+            "created_at": (None, 123, "", "not-a-time", "2026-11-29", "2026-02-30T12:00:00"),
+        }.items():
+            malformed.extend({**original, field: value} for value in values)
+        for invalid in malformed:
+            bad = copy.deepcopy(package)
+            bad["provenance"][group][key] = invalid
+            bad["package_digest"] = sha256_hex(
+                {k: v for k, v in bad.items() if k != "package_digest"}
+            )
+            # A valid digest must not substitute for the required original audit structure.
+            with pytest.raises(KnowledgeKbError, match="portable package integrity failed"):
+                verify_portable(bad)
+            session = Mock()
+            with pytest.raises(KnowledgeKbError, match="portable package integrity failed"):
+                KbAdmin(session, "must-not-become-source-author").import_release(bad)
+            assert session.mock_calls == []  # not even a savepoint/flush or replay lookup
 
 
 def test_revert_observes_validation_before_new_publication(local, monkeypatch):
