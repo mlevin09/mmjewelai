@@ -591,7 +591,10 @@ def test_downgrade_refuses_to_destroy_published_releases(pilot):
     os.environ["DATABASE_URL"] = url
     try:
         with pytest.raises(RuntimeError, match="kb downgrade refused"):
-            command.downgrade(Config(str(ROOT / "packages/persistence/alembic.ini")), "0023_initial_conversation_turn")
+            command.downgrade(
+                Config(str(ROOT / "packages/persistence/alembic.ini")),
+                "0023_initial_conversation_turn",
+            )
     finally:
         if previous is None:
             os.environ.pop("DATABASE_URL", None)
