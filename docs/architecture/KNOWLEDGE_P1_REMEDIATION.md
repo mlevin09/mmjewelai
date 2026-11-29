@@ -113,7 +113,7 @@ local correction does not merge/rebase that work or change PR192.
   actual imported revision audit retains the original fields. Composition checksums,
   source strings, original timestamp representations in provenance and v1 identical
   replay behavior are unchanged.
-- **P2-C unresolved; broad reader grants remain.** ADR0048 requires published-only reads,
+- **P2-C unresolved at that checkpoint; superseded by the follow-up below.** ADR0048 requires published-only reads,
   but published REJECTED records also exist. `KnowledgeApi.evaluate_claim` currently
   returns their claim/revision IDs, status, scope and `rejected claim` reason while hiding
   the value. Removing these rows with RLS changes that observable result; simply revoking
@@ -165,3 +165,71 @@ before staging. Git could not create
 (`Operation not permitted`). Git metadata is outside this session's writable roots and
 approval escalation is disabled. The edits remain uncommitted; HEAD is still
 `0639d509881966c8f4fbd6bd56f1702a827cd517`. No attempt was made to bypass the sandbox.
+
+## PR193 release-audit and reader follow-up — 2026-11-29
+
+Starting exact HEAD: `04fb2edb45feecc294a41ca48d48a53d8ff804ed`. Read-only live verification:
+PR193 is Draft at `0639d509881966c8f4fbd6bd56f1702a827cd517`; PR192 is Draft at
+`c1941e8a4f7bb0084e894b68306e258169a2f20d`; `jewelai-v2` is
+`5a6eab430fbfe1b0d50d82c6347a0e966eddf86c`. Merge base remains
+`cf702764c53b011c5ac4e828b9e5ecb51736dc61`. The current working protocol, single backlog
+and Boundary Contract were read from their authoritative linked documents.
+
+The requested local commit uses branch `fix/pr193-complete-audit-published-reader` in the
+independent clone `/private/tmp/jewelai-pr193-audit-reader-fix`. Its Git metadata is inside
+the writable directory; the original dispatcher checkout and its shared metadata are untouched.
+No remote is configured on the clone. This follows the explicit local-only assignment;
+no PR write, push, merge, cloud/shared database operation or deployment is part of this task.
+
+- **Mutable seals:** retain the preceding fix and focused negative cases for claims and all
+  six artifact kinds, exact stable object/revision identity, release-local evidence and
+  legal reuse of published revisions. PostgreSQL execution is still NOT VERIFIED locally.
+- **Complete source audit:** format2 now requires the exact existing release audit fields,
+  original publisher/time, publication kind, parent, changelog, checksum, manifest, validation
+  report and diff report. Report shapes and publication counts are checked. Missing, empty,
+  malformed or internally inconsistent audit fails with `payload_conflict` before any session
+  interaction, even after recalculating the digest. Source revision checks remain intact.
+  Valid source provenance round-trips unchanged; importer identity is separate. A reverted
+  release can retain a source parent and a different diff baseline absent from the target DB.
+  Original timestamp spellings, composition checksums and identical v1 replay are preserved.
+- **Published-only reader:** the earlier claimed REJECTED-policy blocker was unnecessary.
+  Publication state and qualification status are independent. RLS hides drafts and their
+  metadata while retaining published REJECTED records and existing API behavior. All 22 KB
+  tables have explicit reader/admin policies; draft mappings to already-published objects
+  and draft change-log entries are hidden too. Existing admin publication/immutability remains.
+  The existing unmerged migration 0024 is corrected, with policy teardown on downgrade;
+  no new migration, tables, schema version, dependency or professional catalog is introduced.
+
+Focused evidence uses this clone's package source paths ahead of installed editable packages:
+
+```sh
+task_pythonpath="$PWD/apps/api/src"
+for source_dir in "$PWD"/packages/*/src; do
+  task_pythonpath="$task_pythonpath:$source_dir"
+done
+export PYTHONPATH="$task_pythonpath"
+python3 -m pytest -c apps/api/pyproject.toml -q -rs apps/api/tests/test_knowledge_kb_remediation.py
+python3 -m pytest -c packages/domain/pyproject.toml -q packages/domain/tests/test_knowledge_kb_contract.py
+python3 -m pytest -c apps/api/pyproject.toml -q -rs apps/api/tests/test_knowledge_kb_postgres.py -k \
+  'ac08_block or ac01_published_rows or ac01_truncate or revert_creates or release_package_moves or downgrade_refuses'
+python3 -m alembic -c packages/persistence/alembic.ini upgrade \
+  0023_initial_conversation_turn:0024_knowledge_kb_foundation --sql
+```
+
+The added missing-publisher/time negative was observed RED on the starting implementation,
+then GREEN after the validator change. SQLite service tests cover real import/re-export,
+replay/tamper rollback, rejected audit before session access and revert import without parents.
+Actual focused run: **16 PASS / 6 SKIP / 1 FAIL** (75.45s). The failure was a test-runner
+namespace collision from collecting API and Domain roots together: the HTTP fixture imported
+Domain's `conftest`. Re-running only that HTTP case with `-c apps/api/pyproject.toml` gave
+**1 PASS** (14.50s). Total covered cases: **17 PASS / 6 SKIP**, with no remaining observed
+test failure. Commands above keep the two test roots separate for reproduction.
+The new guarded role assertions reuse the existing all-artifact release fixture: actual
+`SET ROLE`, direct SQL draft visibility, all-table reader write denial, admin draft editing,
+published API/export equivalence and admin publication. This does not expand CI selectors or caps.
+
+Offline SQL generation, single Alembic head, all 22 policy pairs, retained seal guards, Ruff
+and diff checks PASS. PostgreSQL upgrade/check, triggers, RLS execution and PR192 combined
+migration compatibility remain NOT VERIFIED: the unchanged independent disposable gate skips
+locally. No full regression or fresh exact-head GitHub CI is claimed. Separate independent
+Codex review and coordinator acceptance are still required before integration.

@@ -55,6 +55,7 @@ def test_portable_complete_provenance_replay_and_tamper_rollback(local):
     package, _ = publish(source)
     assert package["legacy_map"] and package["package_version"] == "2.0.0"
     _invalid_source_audit_is_rejected_before_session_access(package)
+    _invalid_release_audit_is_rejected_before_session_access(package)
     with target.begin() as db:
         admin = KbAdmin(db, "different-importer")
         admin.import_release(package)
@@ -151,6 +152,77 @@ def _invalid_source_audit_is_rejected_before_session_access(package):
             assert session.mock_calls == []  # not even a savepoint/flush or replay lookup
 
 
+def _invalid_release_audit_is_rejected_before_session_access(package):
+    original = package["provenance"]["release"]
+    for timestamp in (
+        "2026-11-29T12:00:00",
+        "2026-11-29T12:00:00.123456+02:00",
+        "2026-11-29T10:00:00Z",
+    ):
+        valid = copy.deepcopy(package)
+        valid["provenance"]["release"]["published_at"] = timestamp
+        valid["package_digest"] = sha256_hex(
+            {k: v for k, v in valid.items() if k != "package_digest"}
+        )
+        verify_portable(valid)
+        assert valid["provenance"]["release"]["published_at"] == timestamp
+    malformed = [{k: v for k, v in original.items() if k not in {"published_by", "published_at"}}]
+    malformed.extend([{}, None, [], "invented-audit"])
+    malformed.extend({k: v for k, v in original.items() if k != field} for field in original)
+    malformed.append({**original, "invented": "audit"})
+    for field, values in {
+        "published_by": (None, [], "", " ", "x" * 129),
+        "published_at": (None, 123, "", "not-a-time", "2026-11-29", "2026-02-30T12:00:00"),
+        "kind": (None, [], "", "draft"),
+        "base_release_id": ([], 1, "", " ", "x" * 81, "different-parent"),
+        "changelog": (None, [], "", " ", "different changelog"),
+        "checksum": (None, [], "", "0" * 64),
+        "manifest": (None, [], {}),
+        "validation_report": (None, [], {}, {"errors": [], "warnings": []}),
+        "diff_report": (None, [], {}, {"base_release_id": None}),
+    }.items():
+        malformed.extend({**original, field: value} for value in values)
+    for field in ("errors", "warnings", "counts"):
+        report = original["validation_report"]
+        malformed.append(
+            {**original, "validation_report": {k: v for k, v in report.items() if k != field}}
+        )
+        malformed.append({**original, "validation_report": {**report, field: "invalid"}})
+    for field in original["diff_report"]:
+        report = original["diff_report"]
+        malformed.append(
+            {**original, "diff_report": {k: v for k, v in report.items() if k != field}}
+        )
+        malformed.append({**original, "diff_report": {**report, field: 7}})
+    malformed.extend(
+        {**original, "validation_report": {**original["validation_report"], **change}}
+        for change in ({"errors": ["publication failed"]}, {"warnings": [7]}, {"counts": {}})
+    )
+    malformed.extend(
+        {
+            **original,
+            "diff_report": {**original["diff_report"], "status_or_permission_changes": change},
+        }
+        for change in ([{}], [{"claim_id": "x", "from": [], "to": ["VERIFIED", "p"]}])
+    )
+    bad_provenance = [{**package["provenance"], "release": audit} for audit in malformed]
+    bad_provenance.extend([{}, None, [], "invented-provenance"])
+    bad_provenance.extend(
+        {k: v for k, v in package["provenance"].items() if k != field}
+        for field in package["provenance"]
+    )
+    for provenance in bad_provenance:
+        bad = copy.deepcopy(package)
+        bad["provenance"] = provenance
+        bad["package_digest"] = sha256_hex({k: v for k, v in bad.items() if k != "package_digest"})
+        with pytest.raises(KnowledgeKbError, match="portable package integrity failed"):
+            verify_portable(bad)
+        session = Mock()
+        with pytest.raises(KnowledgeKbError, match="portable package integrity failed"):
+            KbAdmin(session, "must-not-become-source-publisher").import_release(bad)
+        assert session.mock_calls == []
+
+
 def test_revert_observes_validation_before_new_publication(local, monkeypatch):
     engine, factory = local("revert")
     original, _ = publish(factory)
@@ -170,6 +242,16 @@ def test_revert_observes_validation_before_new_publication(local, monkeypatch):
         reverted = admin.revert("test-release", "good", "approved local rollback")
         assert reverted.checksum == original["checksum"]
         assert admin.export_release("good")["legacy_map"] == original["legacy_map"]
+        reverted_package = admin.export_release("good")
+        # Revert composition parent differs from its comparison baseline, and
+        # neither parent needs to exist in an independent import deployment.
+        assert reverted_package["provenance"]["release"]["base_release_id"] == "test-release"
+        assert reverted_package["provenance"]["release"]["diff_report"]["base_release_id"] is None
+    _, independent = local("revert-import")
+    with independent.begin() as db:
+        admin = KbAdmin(db, "different-importer")
+        admin.import_release(reverted_package)
+        assert admin.export_release("good") == reverted_package
     import test_knowledge_kb_postgres as pg_cases
 
     with factory.begin() as db:

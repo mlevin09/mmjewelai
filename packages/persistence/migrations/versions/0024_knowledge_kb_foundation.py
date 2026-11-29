@@ -51,6 +51,45 @@ ALL_TABLES = (
     "kb_caller",
 )
 
+# ADR0048 §11: content is readable only once published. Related identities,
+# draft discovery mappings and audit logs must not provide a side door to drafts.
+# Subqueries use the caller's RLS policies; the dependency graph is acyclic.
+READER_POLICIES = {
+    **{table: "rev_state = 'published'" for table in REVISION_TABLES},
+    **{
+        table: f"EXISTS (SELECT 1 FROM kb_release_seal s WHERE s.release_id = {table}.release_id)"
+        for table in (
+            "kb_release",
+            "kb_release_claim",
+            "kb_release_artifact",
+            "kb_release_legacy",
+            "kb_release_retirement",
+            "kb_active_release",
+            "kb_active_release_log",
+            "kb_change_log",
+        )
+    },
+    "kb_claim": "EXISTS (SELECT 1 FROM kb_claim_revision r WHERE r.claim_id = kb_claim.claim_id)",
+    "kb_entity": """EXISTS (SELECT 1 FROM kb_claim c WHERE c.entity_id = kb_entity.entity_id)
+        OR EXISTS (SELECT 1 FROM kb_term_revision t WHERE t.entity_id = kb_entity.entity_id)""",
+    "kb_attribute": """EXISTS (SELECT 1 FROM kb_claim c
+        WHERE c.attribute_id = kb_attribute.attribute_id)""",
+    "kb_claim_evidence": """EXISTS (SELECT 1 FROM kb_claim_revision r
+        WHERE r.revision_id = kb_claim_evidence.revision_id)
+        AND EXISTS (SELECT 1 FROM kb_evidence_revision e
+        WHERE e.ev_revision_id = kb_claim_evidence.ev_revision_id)""",
+    "kb_legacy_map": """EXISTS (SELECT 1 FROM kb_release_legacy l
+        WHERE l.legacy_k_id = kb_legacy_map.legacy_k_id
+          AND l.target_kind = kb_legacy_map.target_kind AND l.target_id = kb_legacy_map.target_id
+          AND l.mapping_type = kb_legacy_map.mapping_type
+          AND l.explanation = kb_legacy_map.explanation
+          AND l.source_version = kb_legacy_map.source_version)""",
+    # Seals contain the immutable original publication audit; caller configuration
+    # is needed by the read-only Knowledge API and has no draft lifecycle.
+    "kb_release_seal": "true",
+    "kb_caller": "true",
+}
+
 TRIGGER_SQL = """
 CREATE FUNCTION kb_forbid_published_revision_change() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -725,6 +764,14 @@ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION kb_require_seal();
     for table in ALL_TABLES:
         op.execute(f"GRANT SELECT ON {table} TO kb_reader")
         op.execute(f"GRANT SELECT, INSERT, UPDATE, DELETE ON {table} TO kb_admin")
+        op.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
+        op.execute(
+            f"CREATE POLICY kb_published_read ON {table} FOR SELECT TO kb_reader "
+            f"USING ({READER_POLICIES[table]})"
+        )
+        op.execute(
+            f"CREATE POLICY kb_admin_write ON {table} TO kb_admin USING (true) WITH CHECK (true)"
+        )
     op.execute(
         "GRANT USAGE ON SEQUENCE kb_change_log_change_id_seq, "
         "kb_active_release_log_log_id_seq TO kb_admin"
@@ -737,6 +784,10 @@ def downgrade() -> None:
     if bind.execute(sa.text("SELECT EXISTS (SELECT 1 FROM kb_release)")).scalar():
         # Published releases are history pinned by sessions; never destroy them here.
         raise RuntimeError("kb downgrade refused: published releases exist; needs retention plan")
+    # Remove cross-table policy dependencies before dropping their referenced tables.
+    for table in ALL_TABLES:
+        op.execute(f"DROP POLICY kb_published_read ON {table}")
+        op.execute(f"DROP POLICY kb_admin_write ON {table}")
     # Cluster-wide roles kb_reader/kb_admin are kept: other schemas may still use them.
     op.drop_table("kb_release_seal")
     op.drop_table("kb_release_legacy")

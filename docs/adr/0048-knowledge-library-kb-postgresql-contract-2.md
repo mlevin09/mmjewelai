@@ -180,3 +180,26 @@ release membership, immutable release-specific K-ID provenance, portable format2
 separate from the unchanged composition checksum, explicit service-principal grants,
 full evidence-level qualification and bounded PostgreSQL search. `context` evidence is
 non-supporting. No shared migration, professional activation or deployment is authorized.
+
+### Published-only reader enforcement — 2026-11-29
+
+Context: unrestricted table SELECT exposed drafts, contrary to decision 11. The correction
+uses PostgreSQL row-level security in the existing, unmerged 0024 migration. `kb_reader`
+sees published revisions, their claim/entity/attribute identities and evidence links,
+sealed releases and their membership/audit, and legacy mappings already pinned by a release.
+Unpublished discovery mappings and draft change-log entries are hidden. Caller configuration
+remains readable for existing API authorization. `kb_admin` retains draft editing and
+publication rights; immutability triggers remain authoritative for both roles.
+
+Publication state is independent of qualification status: published REJECTED records remain
+readable at the database boundary. Existing API filtering and rejection metadata are unchanged.
+Restricting only API queries would leave direct SQL exposed; replacing tables with views would
+change ORM access. RLS preserves the existing tables and consumer queries without new contracts.
+Policies are removed before table teardown to avoid cross-table downgrade dependencies.
+
+Consequence: reader connections must use a role without owner, superuser, BYPASSRLS or inherited
+admin privileges. These are PostgreSQL's [role-policy semantics](https://www.postgresql.org/docs/16/ddl-rowsecurity.html),
+not a new application role system. Guarded tests exercise actual `SET ROLE`, all revision kinds,
+draft-related metadata, read-only privileges, published API equivalence and admin publication.
+Local SQLite or offline SQL does not verify PostgreSQL execution; independent exact-head CI and
+review remain required. No shared migration or runtime credential change is authorized here.

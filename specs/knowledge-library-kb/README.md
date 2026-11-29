@@ -18,7 +18,11 @@ Alembic check and per-schema disposable-PostgreSQL isolation apply unchanged.
   `kb_release_artifact` (one revision per object per kind). Releases, membership, legacy map,
   change log, retirement records and the active-pointer log are append-only; TRUNCATE is refused.
 - `kb_active_release` is the only switchable row; every switch is logged by a trigger.
-- Roles `kb_reader` (SELECT) and `kb_admin` (draft writes) are created if missing.
+- Roles `kb_reader` (SELECT with published-only row policies) and `kb_admin` (draft writes)
+  are created if missing. Reader policies hide draft revisions, their private identities,
+  evidence links, discovery mappings and draft audit entries. Published REJECTED records
+  retain existing API semantics. Reader connections must not inherit admin/owner/BYPASSRLS
+  privileges; see [ADR 0048](../../docs/adr/0048-knowledge-library-kb-postgresql-contract-2.md).
 
 ## Lifecycle (`jewelai_persistence.knowledge_kb.KbAdmin`)
 
@@ -27,6 +31,10 @@ Alembic check and per-schema disposable-PostgreSQL isolation apply unchanged.
 drafts returns the existing release; pending drafts under an existing ID are `payload_conflict`.
 `revert` writes a new release with an earlier membership. `export_release`/`import_release`
 move a release between independent deployments with an identical checksum.
+Format-2 imports validate complete original release and revision audit before session access,
+even when an attacker recalculates the package digest. Original publisher/time, reports and
+parent provenance are preserved separately from the local import audit. Missing original
+provenance requires a fresh export from the source; the importer never invents it.
 
 ## Knowledge API (`KnowledgeApi`)
 

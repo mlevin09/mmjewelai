@@ -289,21 +289,103 @@ def release_legacy(session, release_id):
     ]
 
 
-def _verify_source_audit(audit):
-    """Require the original revision audit; a digest alone does not prove its shape."""
-    if not isinstance(audit, dict) or set(audit) != {"reason", "created_by", "created_at"}:
+def _verify_audit_text(value, max_length=None):
+    if not isinstance(value, str) or not value.strip():
         raise ValueError
-    for name in ("reason", "created_by"):
-        if not isinstance(audit[name], str) or not audit[name].strip():
-            raise ValueError
-    if len(audit["created_by"]) > 128:
+    if max_length is not None and len(value) > max_length:
         raise ValueError
-    timestamp = audit["created_at"]
+
+
+def _verify_audit_timestamp(timestamp):
     # Accept existing naive and timezone-aware exports without normalizing their bytes.
     # fromisoformat alone also accepts a date, which is not a revision creation time.
     if not isinstance(timestamp, str) or len(timestamp) < 19 or timestamp[10] != "T":
         raise ValueError
     datetime.fromisoformat(timestamp)
+
+
+def _verify_source_audit(audit):
+    """Require the original revision audit; a digest alone does not prove its shape."""
+    if not isinstance(audit, dict) or set(audit) != {"reason", "created_by", "created_at"}:
+        raise ValueError
+    _verify_audit_text(audit["reason"])
+    _verify_audit_text(audit["created_by"], 128)
+    _verify_audit_timestamp(audit["created_at"])
+
+
+def _verify_release_audit(audit, package):
+    """Validate the existing source-release record without replacing it with local audit."""
+    if not isinstance(audit, dict) or set(audit) != set(RELEASE_COLUMNS):
+        raise ValueError
+    _verify_audit_text(audit["published_by"], 128)
+    _verify_audit_timestamp(audit["published_at"])
+    _verify_audit_text(audit["changelog"])
+    if audit["kind"] not in ("publish", "revert", "import"):
+        raise ValueError
+    if audit["base_release_id"] is not None:
+        _verify_audit_text(audit["base_release_id"], 80)
+    manifest = package["manifest"]
+    if (
+        audit["manifest"] != manifest
+        or audit["checksum"] != package["checksum"]
+        or audit["changelog"] != package["changelog"]
+        or audit["base_release_id"] != manifest["base_release_id"]
+    ):
+        raise ValueError
+
+    def text_list(value):
+        if not isinstance(value, list):
+            raise ValueError
+        for item in value:
+            _verify_audit_text(item)
+
+    report = audit["validation_report"]
+    if not isinstance(report, dict) or set(report) != {"errors", "warnings", "counts"}:
+        raise ValueError
+    text_list(report["errors"])
+    text_list(report["warnings"])
+    if report["errors"]:
+        raise ValueError
+    expected_counts = {
+        "claims": manifest["claims"],
+        "artifacts": sum(manifest["artifacts"].values()),
+        "status": manifest["status"],
+    }
+    if report["counts"] != expected_counts:
+        raise ValueError
+    # bool equals 0/1 in Python, but is not a valid publication count.
+    counts = report["counts"]
+    if any(
+        type(n) is not int or n < 0
+        for n in (counts["claims"], counts["artifacts"], *counts["status"].values())
+    ):
+        raise ValueError
+    diff = audit["diff_report"]
+    if not isinstance(diff, dict) or set(diff) != {
+        "base_release_id",
+        "claims_added",
+        "claims_changed",
+        "status_or_permission_changes",
+        "artifacts_added_or_changed",
+    }:
+        raise ValueError
+    # Reverts compare against the active release, which can differ from the
+    # restored composition's parent. Neither history must exist in the target DB.
+    if diff["base_release_id"] is not None:
+        _verify_audit_text(diff["base_release_id"], 80)
+    for name in ("claims_added", "claims_changed", "artifacts_added_or_changed"):
+        text_list(diff[name])
+    changes = diff["status_or_permission_changes"]
+    if not isinstance(changes, list):
+        raise ValueError
+    for change in changes:
+        if not isinstance(change, dict) or set(change) != {"claim_id", "from", "to"}:
+            raise ValueError
+        _verify_audit_text(change["claim_id"])
+        for name in ("from", "to"):
+            text_list(change[name])
+            if len(change[name]) != 2 or change[name][0] not in STATUSES:
+                raise ValueError
 
 
 def verify_portable(package):
@@ -385,8 +467,14 @@ def verify_portable(package):
                     or item["target_id"] not in targets[item["target_kind"]]
                 ):
                     raise ValueError
-            if package["provenance"]["release"]["manifest"] != package["manifest"]:
+            provenance = package["provenance"]
+            if not isinstance(provenance, dict) or set(provenance) != {
+                "release",
+                "claims",
+                "artifacts",
+            }:
                 raise ValueError
+            _verify_release_audit(provenance["release"], package)
             if set(package["provenance"]["claims"]) != {c["revision_id"] for c in claims}:
                 raise ValueError
             if set(package["provenance"]["artifacts"]) != {

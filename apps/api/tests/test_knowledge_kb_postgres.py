@@ -562,6 +562,7 @@ def test_ac08_block_is_disabled_and_rules_are_metadata_only(fresh):
         assert any("without expert sign-off" in w for w in published.validation_report["warnings"])
     # Reuse the existing release with all six artifact kinds, including the synthetic rule.
     _seal_requires_published_references_and_local_evidence(fresh, "kb-rules")
+    _reader_role_excludes_drafts_and_preserves_published_api(fresh, "kb-rules")
     api = _api(factory)
     with pytest.raises(KnowledgeKbError) as error:
         api.evaluate_rules({"entities": [RUBY]}, "kb-rules", purpose="validate_block")
@@ -569,6 +570,220 @@ def test_ac08_block_is_disabled_and_rules_are_metadata_only(fresh):
     for preview in (True, False):
         rules = api.evaluate_rules({"entities": [RUBY]}, "kb-rules", preview=preview)
         assert [r.severity for r in rules] == ["block"] and not rules[0].enforced
+
+
+def _reader_role_excludes_drafts_and_preserves_published_api(pilot, release_id):
+    from jewelai_persistence import Base
+    from jewelai_persistence.kb_models import KbAttributeRow, KbClaimRow, KbEntityRow
+    from jewelai_persistence.knowledge_kb import ARTIFACTS
+    from sqlalchemy import event
+
+    engine, factory, _ = pilot
+    revisions = [("claim", KbClaimRevisionRow, "revision_id")] + [
+        (kind, model, rid) for kind, (model, rid, _, _) in ARTIFACTS.items()
+    ]
+    tables = sorted(t.name for t in Base.metadata.tables.values() if t.name.startswith("kb_"))
+    with engine.connect() as db:
+        try:
+            db.execute(text("SET LOCAL ROLE kb_reader"))
+            assert db.scalar(text("SELECT current_user")) == "kb_reader"
+            assert not db.scalar(text("SELECT pg_has_role('kb_reader', 'kb_admin', 'USAGE')"))
+            assert not db.scalar(
+                text("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user")
+            )
+            before = {t: db.scalar(text(f"SELECT count(*) FROM {t}")) for t in tables}
+            assert all(before[model.__tablename__] > 0 for _, model, _ in revisions)
+            assert (
+                db.scalar(text("SELECT count(*) FROM kb_claim_revision WHERE status = 'REJECTED'"))
+                > 0
+            )
+            assert (
+                db.scalar(text("SELECT count(*) FROM kb_change_log WHERE release_id IS NULL")) == 0
+            )
+            for table in tables:
+                for privilege in ("INSERT", "UPDATE", "DELETE", "TRUNCATE"):
+                    assert not db.scalar(
+                        text("SELECT has_table_privilege(current_user, :table, :privilege)"),
+                        {"table": table, "privilege": privilege},
+                    )
+            db.execute(text("SET LOCAL ROLE kb_admin"))
+            for kind, model, rid in revisions:
+                row = dict(db.execute(select(model.__table__).limit(1)).mappings().one())
+                row.update({rid: "reader-draft-" + kind, "rev_state": "draft"})
+                db.execute(model.__table__.insert().values(**row))
+                # Admin still reads and edits drafts under its own RLS policy.
+                assert (
+                    db.execute(
+                        update(model)
+                        .where(getattr(model, rid) == row[rid])
+                        .values(reason="draft-private")
+                    ).rowcount
+                    == 1
+                )
+            claim = dict(db.execute(select(KbClaimRow.__table__).limit(1)).mappings().one())
+            entity = dict(
+                db.execute(
+                    select(KbEntityRow.__table__).where(KbEntityRow.entity_id == claim["entity_id"])
+                )
+                .mappings()
+                .one()
+            )
+            attribute = dict(
+                db.execute(
+                    select(KbAttributeRow.__table__).where(
+                        KbAttributeRow.attribute_id == claim["attribute_id"]
+                    )
+                )
+                .mappings()
+                .one()
+            )
+            db.execute(
+                KbEntityRow.__table__.insert().values(
+                    **{**entity, "entity_id": "draft-only-entity"}
+                )
+            )
+            db.execute(
+                KbAttributeRow.__table__.insert().values(
+                    **{**attribute, "attribute_id": "draft-only-attribute"}
+                )
+            )
+            db.execute(
+                KbClaimRow.__table__.insert().values(
+                    **{
+                        **claim,
+                        "claim_id": "draft-only-claim",
+                        "entity_id": "draft-only-entity",
+                        "attribute_id": "draft-only-attribute",
+                    }
+                )
+            )
+            revision = dict(
+                db.execute(
+                    select(KbClaimRevisionRow.__table__).where(
+                        KbClaimRevisionRow.revision_id == "reader-draft-claim"
+                    )
+                )
+                .mappings()
+                .one()
+            )
+            db.execute(
+                KbClaimRevisionRow.__table__.insert().values(
+                    **{
+                        **revision,
+                        "revision_id": "draft-only-revision",
+                        "claim_id": "draft-only-claim",
+                    }
+                )
+            )
+            link = dict(db.execute(select(KbClaimEvidenceRow.__table__).limit(1)).mappings().one())
+            db.execute(
+                KbClaimEvidenceRow.__table__.insert().values(
+                    **{
+                        **link,
+                        "revision_id": "draft-only-revision",
+                        "ev_revision_id": "reader-draft-evidence",
+                    }
+                )
+            )
+            mapping = dict(db.execute(select(KbLegacyMapRow.__table__).limit(1)).mappings().one())
+            # A new mapping to an already published object is still draft discovery.
+            db.execute(
+                KbLegacyMapRow.__table__.insert().values(**{**mapping, "legacy_k_id": "K-DRAFT"})
+            )
+            db.execute(
+                text(
+                    "INSERT INTO kb_change_log (object_kind, object_id, action, reason, actor) "
+                    "VALUES ('claim', 'draft-only-claim', 'draft', 'draft-private', 'test')"
+                )
+            )
+            db.execute(text("SET LOCAL ROLE kb_reader"))
+            after = {t: db.scalar(text(f"SELECT count(*) FROM {t}")) for t in tables}
+            assert after == before
+            for sql in (
+                "UPDATE kb_claim_revision SET reason = 'forbidden'",
+                "DELETE FROM kb_claim_revision",
+                "INSERT INTO kb_entity(entity_id, entity_type) VALUES ('forbidden', 'gem')",
+            ):
+                with pytest.raises(DBAPIError, match="permission denied"):
+                    with db.begin_nested():
+                        db.execute(text(sql))
+            db.execute(text("SET LOCAL ROLE kb_admin"))
+            db.execute(
+                delete(KbClaimEvidenceRow).where(
+                    KbClaimEvidenceRow.revision_id == "draft-only-revision"
+                )
+            )
+            for kind, model, rid in revisions:
+                assert (
+                    db.execute(
+                        delete(model).where(getattr(model, rid) == "reader-draft-" + kind)
+                    ).rowcount
+                    == 1
+                )
+        finally:
+            db.rollback()
+
+    reader_factory = create_session_factory(engine)
+
+    @event.listens_for(reader_factory, "after_begin")
+    def reader_role(session, transaction, connection):
+        connection.execute(text("SET LOCAL ROLE kb_reader"))
+
+    # Real ORM/API reads under kb_reader retain published REJECTED semantics,
+    # pinned policy/evidence/terms and byte-identical portable source provenance.
+    with factory() as session, reader_factory() as reader:
+        assert KbAdmin(reader, "reader").export_release(release_id) == KbAdmin(
+            session, "owner"
+        ).export_release(release_id)
+    for purpose in ("display", "prompt"):
+        assert _api(reader_factory).get_claims(RUBY, purpose, release_id) == _api(
+            factory
+        ).get_claims(RUBY, purpose, release_id)
+    assert _api(reader_factory).resolve_terms("рубин", release_id) == _api(factory).resolve_terms(
+        "рубин", release_id
+    )
+    assert _api(reader_factory).evaluate_claim(
+        "gem.corundum", "legacy_reference", {"text_ru": "test"}, release_id
+    ) == _api(factory).evaluate_claim(
+        "gem.corundum", "legacy_reference", {"text_ru": "test"}, release_id
+    )
+    assert _api(reader_factory, "consultant").search_knowledge("рубин", release_id) == _api(
+        factory, "consultant"
+    ).search_knowledge("рубин", release_id)
+    with factory() as session:
+        session.execute(text("SET LOCAL ROLE kb_admin"))
+        admin = KbAdmin(session, "admin-role-test")
+        admin.draft_artifact(
+            "evidence",
+            "reader-role-source@1",
+            "test source",
+            ev_id="reader-role-source",
+            org="test",
+            title="test",
+            fragment="synthetic source",
+            tier="Q3",
+        )
+        admin.publish("reader-role-release", "role publication test", release_id)
+        # Admin publication and seal triggers also execute with RLS enabled.
+        session.execute(text("SET LOCAL ROLE kb_reader"))
+        assert (
+            session.scalar(
+                text(
+                    "SELECT rev_state FROM kb_evidence_revision "
+                    "WHERE ev_revision_id = 'reader-role-source@1'"
+                )
+            )
+            == "published"
+        )
+        assert (
+            session.scalar(
+                text(
+                    "SELECT count(*) FROM kb_release_seal WHERE release_id = 'reader-role-release'"
+                )
+            )
+            == 1
+        )
+        session.rollback()
 
 
 def test_ac08_knowledge_api_is_read_only_and_never_touches_product_state(pilot):
