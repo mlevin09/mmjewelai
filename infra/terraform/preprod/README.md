@@ -13,6 +13,10 @@ resources are never reused.
 
 Cloud SQL explicitly uses the `ENTERPRISE` edition because the reviewed `db-custom-*` tier is not
 valid for PostgreSQL 16's default `ENTERPRISE_PLUS` edition.
+The measured development baseline is ZONAL `db-custom-1-3840`; maintenance schedules use the
+cost limits in [ADR 0050](../../../docs/adr/0050-preprod-cost-baseline.md). See the
+[cost operations runbook](../../../docs/operations/preprod-cost-controls.md) for validation,
+budget notifications and rollback. Security and durability settings retain the reviewed topology.
 The API load-balancer backend uses the serverless NEG default timeout; Google Cloud rejects an
 explicit non-default backend timeout for this backend type.
 

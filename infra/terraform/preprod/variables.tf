@@ -130,13 +130,13 @@ variable "artifact_registry_repository" {
 
 variable "database_tier" {
   type        = string
-  default     = "db-custom-2-7680"
-  description = "Explicit Cloud SQL machine tier."
+  default     = "db-custom-1-3840"
+  description = "Measured preprod baseline: smallest dedicated tier; see ADR 0050."
 }
 
 variable "database_availability_type" {
   type    = string
-  default = "REGIONAL"
+  default = "ZONAL"
   validation {
     condition     = contains(["REGIONAL", "ZONAL"], var.database_availability_type)
     error_message = "database_availability_type must be REGIONAL or ZONAL."
@@ -286,18 +286,21 @@ variable "task_max_concurrent_dispatches" {
 }
 
 variable "outbox_schedule" {
-  type    = string
-  default = "* * * * *"
+  type        = string
+  default     = "*/5 * * * *"
+  description = "Fallback publication within five minutes; immediate API publication is unchanged."
 }
 
 variable "stale_recovery_schedule" {
-  type    = string
-  default = "*/5 * * * *"
+  type        = string
+  default     = "2,17,32,47 * * * *"
+  description = "Scan every 15 minutes; the 1800-second stale eligibility cutoff is unchanged."
 }
 
 variable "asset_reconciliation_schedule" {
-  type    = string
-  default = "*/5 * * * *"
+  type        = string
+  default     = "7,37 * * * *"
+  description = "Reconcile every 30 minutes, offset from redrive and recovery to limit SQL peaks."
 }
 
 variable "orphan_cleanup_schedule" {

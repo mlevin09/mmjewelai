@@ -16,8 +16,8 @@ api_image    = "europe-west1-docker.pkg.dev/mmjewellai-preprod/jewelai-preprod/j
 worker_image = "europe-west1-docker.pkg.dev/mmjewellai-preprod/jewelai-preprod/jewelai-generation-worker@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 web_image    = "europe-west1-docker.pkg.dev/mmjewellai-preprod/jewelai-preprod/jewelai-web@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
 
-database_tier                     = "db-custom-2-7680"
-database_availability_type        = "REGIONAL"
+database_tier                     = "db-custom-1-3840"
+database_availability_type        = "ZONAL"
 database_disk_size_gb             = 20
 database_disk_autoresize_limit_gb = 100
 database_max_connections          = 100
@@ -43,3 +43,8 @@ task_max_dispatches_per_second = 1
 task_max_concurrent_dispatches = 2
 
 notification_channel_ids = []
+
+# Cost-qualified preprod maintenance cadence (ADR 0050).
+outbox_schedule               = "*/5 * * * *"
+stale_recovery_schedule       = "2,17,32,47 * * * *"
+asset_reconciliation_schedule = "7,37 * * * *"
