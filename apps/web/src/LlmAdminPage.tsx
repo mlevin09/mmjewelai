@@ -41,7 +41,7 @@ export function LlmAdminPage({ api }: { api: ApiClient }) {
       .then((data) => {
         if (!active) return;
         setSnapshot(data);
-        setSelected(data.active_profile ?? "");
+        setSelected(data.active_profile ?? "disabled");
       })
       .catch((e: unknown) => {
         if (!active) return;
@@ -125,7 +125,7 @@ export function LlmAdminPage({ api }: { api: ApiClient }) {
           <div className="list-row">
             <div>
               <h2>Active model</h2>
-              <p>{snapshot.active_profile || "No active model"}</p>
+              <p>{snapshot.active_profile || "Disabled — no active model"}</p>
             </div>
             <span className="badge">
               {snapshot.switching ? "Switching" : "One active profile"}
@@ -192,7 +192,9 @@ export function LlmAdminPage({ api }: { api: ApiClient }) {
               />
               {selected === "disabled"
                 ? "Disable conversational inference."
-                : `Switch new requests to ${candidate?.model}.`}{" "}
+                : candidate
+                  ? `Switch new requests to ${candidate.model}.`
+                  : "Selected model is not available."}{" "}
               Existing pending requests will retain their original model
               identity.
             </label>
