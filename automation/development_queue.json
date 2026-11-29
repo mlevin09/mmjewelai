@@ -1,0 +1,35 @@
+{
+  "tasks": [
+    {
+      "id": "PR193-P1-REMEDIATION",
+      "story": "ST-01/ST-03 Knowledge dependency",
+      "worktree": "PR193-FIX",
+      "baseline_sha": "0639d509881966c8f4fbd6bd56f1702a827cd517",
+      "branch": "feat/kb-contract-2-adr",
+      "allowed_paths": [
+        "packages/persistence/",
+        "apps/api/tests/",
+        "docs/adr/",
+        "docs/architecture/"
+      ],
+      "development_prompt": "JEWELAI V2 PR #193 P1 remediation on approved existing Knowledge Library contract. Implement two P1 fixes: sealing must reject mutable draft revisions; portable format-2 audit must require complete original source audit provenance and reject empty/malformed audit despite valid recalculated digest. Also handle P2 kb_reader published-only role access according to ADR0048 where safely possible. Reuse existing tests and implement focused negative cases. No shared DB, cloud, secrets, new schemas outside existing approved ADR. Run only risk-based tests, commit on isolated local branch. No self-merge, cloud deploy, or direct PR push; independent separate Codex reviewer required.",
+      "review_prompt": "Review fixes for independent PR193 P1 audit findings: immutability of sealed releases' referenced published revision contents, portable format-2 audit provenance preservation with digest-valid malformed-audit negative, and published-only kb_reader access. Verify focused tests, changes against ADR0048, migration compatibility, tenant isolation, and no cloud/shared DB mutation. CHANGES REQUIRED if any P1 remains or tests lack credible evidence."
+    },
+  {
+      "id": "PR192-CI-ROUTING-P1",
+      "story": "ST-01 backend integration enabler",
+      "worktree": "PR192-CI-FIX",
+      "local_branch": "coordinator/pr192-risk-routing-repair-20261129",
+      "baseline_sha": "c1941e8a4f7bb0084e894b68306e258169a2f20d",
+      "branch": "codex/us01-runtime-profiles-stt",
+      "allowed_paths": [
+          "tools/ci/",
+          ".github/workflows/",
+          "apps/api/tests/",
+          "docs/architecture/"
+      ],
+      "development_prompt": "JewelAI US-01 PR #192 CI risk-selector remediation. The exact PR head at assignment is c1941e8a4f7bb0084e894b68306e258169a2f20d. The Runtime API PR route selects 851 cases against MAX_AUTOMATIC_PR_CASES=800; supported 677 product-risk cases plus 174 broad tooling checks. Diagnose and implement smallest principled targeted risk-based suite routing fix preserving required Domain/Infrastructure/Runtime/Web and tooling-change test coverage. Do not raise cap, bypass required checks, skip essential cases, weaken regression gates or run full regression. Preserve tenant isolation, CAS/fencing, Knowledge migration dependencies. Use the existing selector and focused tests, add negative tests showing failure when required risk is omitted. Complete approved P1 CI-blocker fix as one integrated task. Commit locally on assigned branch, no push/merge/deploy/cloud. Scope only CI tooling and impacted tests or workflow, no changes to model/provider/runtime contracts.",
+      "review_prompt": "Independently review exact new commit versus PR192 head for CI selection of 851 over cap 800. Confirm principled risk routing preserves required feature and CI tooling coverage, no cap increase or bypass, negative cases, local targeted tests, no unsafe changes to 0023/0024/0025 migration or cross-stream code. If coverage reduced or evidence lacking, CHANGES REQUIRED."
+  }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "tasks": [
+    {
+      "id": "PR193-ACCEPT",
+      "mode": "read-only",
+      "repo": "mlevin09/mmjewelai",
+      "sha": "0639d509881966c8f4fbd6bd56f1702a827cd517",
+      "prompt": "Bounded independent review for JewelAI V2 PR #193 Knowledge Library PostgreSQL at exact SHA. Inspect relevant KB contract, migration, persistence, tests and existing evidence. Focus on negative PostgreSQL tenant isolation, provenance, rollback, immutable release, verified qualification counts and linear 0023->0024->0025. No full regression. Distinguish evidence from gaps; give precise integration blocker checklist; do not self-certify final acceptance."
+    },
+    {
+      "id": "PR200-REVIEW",
+      "mode": "read-only",
+      "repo": "mlevin09/mmjewelai",
+      "sha": "a150df8837ffb69557388f6e344fdc6af2f177ce",
+      "prompt": "Independent read-only review for JewelAI PR #200 at exact SHA. Inspect only LlmAdminPage UI and tests. Verify null active_profile response, mismatch server active model response, disabled state badge, security boundaries, regressions and edge cases. Existing focused tests 6 PASS and GitHub Runtime/Web CI succeeded; validate actual code and report any blockers without claiming deployment."
+    }
+  ]
+}
