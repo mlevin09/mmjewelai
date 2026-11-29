@@ -1179,3 +1179,68 @@ nav {
     width: 100%;
   }
 }
+
+/* Platform-only model selector; authorization remains enforced by the API. */
+.llm-admin-page {
+  max-width: 880px;
+  margin-inline: auto;
+}
+
+.llm-admin-page fieldset {
+  border: 0;
+  padding: 0;
+  margin: 1.25rem 0;
+  min-width: 0;
+}
+
+.llm-admin-page legend {
+  font-weight: 650;
+  margin-bottom: 0.75rem;
+}
+
+.llm-admin-option {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 1rem;
+  margin-block: 0.5rem;
+  border: 1px solid var(--border-color, #d0d7dc);
+  border-radius: 0.75rem;
+  cursor: pointer;
+}
+
+.llm-admin-option:has(input:checked) {
+  border-color: #3477aa;
+  background: rgba(52, 119, 170, 0.07);
+}
+
+.llm-admin-option:has(input:disabled) {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+.llm-admin-option > span:nth-of-type(1) {
+  display: grid;
+  gap: 0.25rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.llm-admin-option small {
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.llm-admin-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-block: 1rem;
+  line-height: 1.5;
+}
+
+.llm-admin-option input,
+.llm-admin-confirm input {
+  width: auto;
+  flex: 0 0 auto;
+}
