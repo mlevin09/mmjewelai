@@ -1,6 +1,6 @@
 # JewelAI Functional Dispatcher — Live Status
 
-**Updated UTC:** 2026-11-29T16:01:37+00:00
+**Updated UTC:** 2026-11-29T16:09:08+00:00
 **Runner:** macOS launchd, every 5 minutes while Mac online and awake.
 **Source:** approved SHA-pinned local queue; canonical Backlog remains Google Docs.
 **Execution:** one Codex review at a time, read-only, no cloud/merge/deploy.
@@ -9,6 +9,12 @@
 |---|---|---|---|
 | PR193-ACCEPT | REVIEW_READY | 0639d5098819 | Local report reports/PR193-ACCEPT.txt |
 | PR200-REVIEW | REVIEW_READY | a150df8837ff | Local report reports/PR200-REVIEW.txt |
+
+## Functional development and review pipeline
+
+| Story / task | Phase | Exact SHA | Result |
+|---|---|---|---|
+| PR193-P1-REMEDIATION | DEV_RUNNING | not committe | Codex developing on isolated worktree |
 
 **Current:** none
 **Last event:** idle; no approved pending tasks
