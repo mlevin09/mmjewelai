@@ -390,6 +390,7 @@ def checked_reply(
     locale=None,
     observations=(),
     expected_model=None,
+    new_delivery=False,
 ):
     """Critical fact checking, not a neutral-word vocabulary or template selector.
 
@@ -554,7 +555,64 @@ def checked_reply(
         r"\?|\b(?:unresolved|unclear|уточн\w*|не определ\w*)\b", draft.text, re.I
     ):
         raise ValueError("Reply omitted consequential source uncertainty")
+    if new_delivery:
+        stone_ids = {
+            c.concept_id for c in runtime.domain_knowledge if c.kind == "gemstone_material"
+        }
+        check_new_reply_claims(
+            draft.text,
+            stone_phrases=tuple(
+                c.evidence.text
+                for c in parsed.candidates
+                if stone_ids.intersection(c.normalized_values)
+            ),
+        )
     return draft
+
+
+def check_new_reply_claims(text, *, stone_phrases=()):
+    """Close generic-entity/pronoun gaps in the lexical jewelry fact checker.
+
+    In ST-01 only type/body metal/color can be committed. A generic reference
+    ("the stones", "they") must not smuggle in placement/origin/measurement
+    assertions that a Dictionary-based parser cannot bind to a gemstone ID.
+    Apply at delivery only: a stricter authoring check cannot invalidate an
+    immutable historical reply. This remains a bounded check, not a general
+    professional-knowledge or linguistic truth oracle.
+    """
+    generic = re.compile(r"\b(?:stones?|gems?|камн\w*|камень|самоцвет\w*)\b", re.I)
+    pronoun = re.compile(r"\b(?:they|their|они|их|у\s+них)\b", re.I)
+    property_claim = re.compile(
+        r"\b(?:origin|dimensions?|size|length|width|height|depth|weight|carats?|"
+        r"colou?r|shape|treatment|natural|synthetic|heated|sit|lie|placed|position\w*|"
+        r"along|around|from|come|measure\w*|weigh\w*|tiny|small|large|"
+        r"происхожд\w*|размер\w*|длин\w*|ширин\w*|высот\w*|глубин\w*|вес\w*|"
+        r"карат\w*|цвет\w*|форм\w*|обработ\w*|натуральн\w*|синтетическ\w*|"
+        r"добы\w*|размещ\w*|располож\w*|вдоль|вокруг|из|небольш\w*)\b",
+        re.I,
+    )
+    # Split independent assertions before evaluating uncertainty. An unrelated
+    # question/negative in the same response cannot qualify a positive claim.
+    clauses = re.split(r"(?<=[.!?;])\s+|\n|,|\b(?:but|however|но|однако)\b", text, flags=re.I)
+    uncertainty = re.compile(
+        r"\b(?:unresolved|unspecified|unclear|unknown|unconfirmed|"
+        r"not\s+(?:yet\s+)?(?:set|specified|determined|assigned|allocated|saved|accepted)|"
+        r"не\s+(?:определ\w*|указан\w*|извест\w*|задан\w*|сохран\w*|принят\w*)|"
+        r"неизвест\w*|требу\w*\s+уточнен\w*)\b",
+        re.I,
+    )
+    for clause in clauses:
+        named_stone = any(phrase.casefold() in clause.casefold() for phrase in stone_phrases)
+        if (
+            (
+                generic.search(clause)
+                or (pronoun.search(clause) or named_stone)
+                and property_claim.search(clause)
+            )
+            and "?" not in clause
+            and not uncertainty.search(clause)
+        ):
+            raise ValueError("Reply asserts an uncommitted generic stone property")
 
 
 class NaturalTurnRead(StrictEvidenceModel):
@@ -676,31 +734,41 @@ def _evaluate_record(service, repo, sid, oid, record):
         if [o.model_dump(mode="json") for o in observed] != p["observations"]:
             raise ValueError("Source meaning evidence mismatch")
         meaning = SemanticProposal.model_validate(p["meaning"])
-        decisions = arbitrate(
-            meaning,
-            text=request.original_text,
-            parsed=parsed,
-            revision=parent,
-            dictionary=service.artifacts.dictionary,
-            runtime=verified.compiled_runtime,
-            locale=session.locale,
-            selections=request.selections,
-        )
-        facts = decided_facts(meaning, decisions)
-        if [f.model_dump(mode="json") for f in facts] != p["eligible_facts"]:
-            raise ValueError("SO arbitration or source authority mismatch")
         source = MessageSource(
             message_id=str(message.message_id),
             recorded_at=message.created_at.replace(tzinfo=UTC)
             if message.created_at.tzinfo is None
             else message.created_at,
         )
-        design, matrix = matrix_transition(service, parent, source, facts, verified)
-        decisions = matrix_arbitration(decisions, matrix)
-        if [d.model_dump(mode="json") for d in decisions] != p["arbitration"]:
-            raise ValueError("Final SO/Matrix decision mismatch")
-        if design != result.design or p["matrix"] != matrix.model_dump(mode="json"):
-            raise ValueError("Matrix/State mismatch")
+        # Historical receipts keep the exact conservative pilot decisions.
+        # Both proof paths must reproduce the WHOLE retained arbitration,
+        # Matrix and State, never just a hash or an ACCEPT subset. No new
+        # payload fields, schema versions or historical rewrites are needed.
+        for legacy in (False, True):
+            decisions = arbitrate(
+                meaning,
+                text=request.original_text,
+                parsed=parsed,
+                revision=parent,
+                dictionary=service.artifacts.dictionary,
+                runtime=verified.compiled_runtime,
+                locale=session.locale,
+                selections=request.selections,
+                _legacy_source_proof=legacy,
+            )
+            facts = decided_facts(meaning, decisions)
+            if [f.model_dump(mode="json") for f in facts] != p["eligible_facts"]:
+                continue
+            design, matrix = matrix_transition(service, parent, source, facts, verified)
+            decisions = matrix_arbitration(decisions, matrix)
+            if (
+                [d.model_dump(mode="json") for d in decisions] == p["arbitration"]
+                and design == result.design
+                and p["matrix"] == matrix.model_dump(mode="json")
+            ):
+                break
+        else:
+            raise ValueError("SO/Matrix/State proof mismatch")
         if result.revision_id != parent.revision_id and (
             result.parent_revision_id != parent.revision_id or result.event.source != source
         ):
@@ -1014,6 +1082,10 @@ def deliver_pending(service, sid, oid, request, model, *, created):
     )
     origin, failure, provider, model_id, text = "model", None, "qwen", None, None
     try:
+        if p["meaning_origin"] != "model":
+            # No successful semantic interpretation means the first turn is
+            # degraded even if a later wording call could produce fluent text.
+            raise ConversationProviderError(p["meaning_failure_code"] or "invalid_semantics")
         if model is None:
             raise ConversationProviderError("not_configured")
         draft = checked_reply(
@@ -1025,6 +1097,7 @@ def deliver_pending(service, sid, oid, request, model, *, created):
             locale=session.locale,
             observations=observed,
             expected_model=model_runtime["model"],
+            new_delivery=True,
         )
         model_id, text = draft.model, draft.text
     except (ConversationProviderError, ValueError) as exc:

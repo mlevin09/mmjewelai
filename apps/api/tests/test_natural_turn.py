@@ -177,6 +177,195 @@ def get(client, sid, oid):
     )
 
 
+@pytest.mark.parametrize("locale,text", [("en", EN), ("ru", RU)])
+@pytest.mark.parametrize(
+    "form,selected",
+    [("full", None), ("full", "earrings"), ("nominal", None), ("attributes", "earrings")],
+)
+def test_st01_full_idea_and_optional_type_have_identical_committed_facts(
+    engine, real_config, locale, text, form, selected
+):
+    if form == "nominal":
+        text = (
+            "White gold earrings with two sapphires."
+            if locale == "en"
+            else ("Серьги из белого золота с двумя сапфирами.")
+        )
+    elif form == "attributes":
+        text = (
+            "white gold with two sapphires"
+            if locale == "en"
+            else ("белое золото с двумя сапфирами")
+        )
+    text = " \t\n" + text + "\r\n "
+    model = Model()
+    with real_client(engine, real_config, conversation_model=model) as (client, app, _):
+        sid, oid, _, request = prepare(client, app, locale, text, selected=selected)
+        response = post(client, sid, oid, request)
+        assert response.status_code == 201, response.json()
+        body = response.json()
+        design = body["current_revision"]["design"]
+        assert design["jewelry_type"]["value"] == "earrings"
+        assert design["metal"]["material"]["value"] == "gold"
+        assert design["metal"]["color"]["value"] == "white"
+        assert design["center_stone"]["material"] is None and design["side_stones"] == []
+        assert body["delivered_reply"]["origin"] == "model"
+        assert body["evidence"]["request"] == request
+        assert all(
+            o["attachment"] is None and o["quantity_scope"] is None
+            for o in body["evidence"]["observations"]
+        )
+        assert any(
+            o["kind"] == "stone" and o["normalized_values"] == ["sapphire"]
+            for o in body["evidence"]["observations"]
+        )
+        assert any(
+            o["kind"] == "count" and o["count"] == 2 for o in body["evidence"]["observations"]
+        )
+        assert get(client, sid, oid).json() == body
+    with real_client(engine, real_config, conversation_model=None) as (client, _, _):
+        assert get(client, sid, oid).json() == body
+    assert len(model.calls) == 2
+
+
+@pytest.mark.parametrize(
+    "locale,claim",
+    [
+        (
+            "en",
+            "Your white gold earrings are saved. The mentioned sapphires are from Kashmir. "
+            "Are the two sapphires for the pair or for each earring?",
+        ),
+        (
+            "ru",
+            "Сохранены серьги из белого золота. Упомянутые сапфиры добыты в Кашмире. "
+            "Два упомянутых сапфира на пару или на каждую серьгу?",
+        ),
+        (
+            "en",
+            "Your white gold earrings are saved. The sapphires are from Kashmir. "
+            "Are the two sapphires for the pair or for each earring?",
+        ),
+        (
+            "en",
+            "Your white gold earrings are saved. The stones sit along the rim. "
+            "Are the two mentioned sapphires for the pair or for each earring?",
+        ),
+        (
+            "ru",
+            "Сохранены серьги из белого золота. Сапфиры добыты в Кашмире. "
+            "Два упомянутых сапфира на пару или на каждую серьгу?",
+        ),
+    ],
+)
+def test_st01_uncommitted_stone_properties_are_not_displayed(engine, real_config, locale, claim):
+    model = Model(reply=claim)
+    with real_client(engine, real_config, conversation_model=model) as (client, app, _):
+        sid, oid, _, request = prepare(client, app, locale, RU if locale == "ru" else EN)
+        response = post(client, sid, oid, request)
+        assert response.status_code == 201, response.json()
+        body = response.json()
+        assert body["delivered_reply"]["origin"] == "fallback"
+        assert body["delivered_reply"]["failure_code"] == "invalid_reply"
+        assert claim not in body["delivered_reply"]["text"]
+        assert get(client, sid, oid).json() == body
+
+
+@pytest.mark.parametrize("locale,text", [("en", EN), ("ru", RU)])
+def test_st01_old_mixed_decisions_and_reply_bytes_survive_new_reader(
+    engine, real_config, monkeypatch, locale, text
+):
+    from jewelai_api import natural_turn
+
+    original = natural_turn.arbitrate
+
+    def pilot_proof(*args, **kwargs):
+        kwargs["_legacy_source_proof"] = True
+        return original(*args, **kwargs)
+
+    with real_client(engine, real_config, conversation_model=Model()) as (client, app, _):
+        sid, oid, _, request = prepare(client, app, locale, text, selected="earrings")
+        with monkeypatch.context() as patch:
+            patch.setattr(natural_turn, "arbitrate", pilot_proof)
+            response = post(client, sid, oid, request)
+            assert response.status_code == 201, response.json()
+            body = response.json()
+        assert body["current_revision"]["design"]["metal"]["material"] is None
+        repo = app.state.prompt_enrichment_service.repository
+        before = repo.get_initial_conversation_turn(sid, oid)
+        source_before = repo.get_message(sid, UUID(before["input"]["message_id"]), oid).content
+        assert get(client, sid, oid).json() == body
+    with real_client(engine, real_config, conversation_model=None) as (client, app, _):
+        assert get(client, sid, oid).json() == body
+        repo = app.state.prompt_enrichment_service.repository
+        assert repo.get_initial_conversation_turn(sid, oid) == before
+        assert (
+            repo.get_message(sid, UUID(before["input"]["message_id"]), oid).content == source_before
+        )
+
+
+def test_st01_failed_primary_interpretation_never_gets_model_success_label(engine, real_config):
+    from jewelai_api.conversation_qwen import ConversationProviderError
+
+    class FailedMeaning(Model):
+        def interpret(self, context):
+            self.calls.append(("meaning", context))
+            raise ConversationProviderError("upstream_timeout")
+
+        def draft_reply(self, context):
+            pytest.fail("Failed primary understanding must remain an explicit fallback")
+
+    model = FailedMeaning()
+    with real_client(engine, real_config, conversation_model=model) as (client, app, _):
+        sid, oid, parent, request = prepare(client, app, "en", EN)
+        response = post(client, sid, oid, request)
+        assert response.status_code == 201, response.json()
+        body = response.json()
+        assert body["evidence"]["meaning_origin"] == "unavailable"
+        assert body["current_revision"]["revision_id"] == str(parent.revision_id)
+        assert body["delivered_reply"]["origin"] == "fallback"
+        assert body["delivered_reply"]["failure_code"] == "upstream_timeout"
+        assert body["evidence"]["request"]["original_text"] == EN
+        assert get(client, sid, oid).json() == body
+        assert [phase for phase, _ in model.calls] == ["meaning"]
+
+
+@pytest.mark.parametrize(
+    "claim",
+    [
+        "The stones sit along the rim.",
+        "They come from Sri Lanka.",
+        "Their dimensions are tiny.",
+        "Камни размещены вдоль края.",
+        "Они добыты в Кашмире.",
+        "Их размеры небольшие.",
+        "They sit at the tips; their quantity is unknown.",
+        "The stones sit at the tips. Is their quantity unclear?",
+    ],
+)
+def test_st01_generic_stone_claims_cannot_hide_behind_other_uncertainty(claim):
+    from jewelai_api.natural_turn import check_new_reply_claims
+
+    with pytest.raises(ValueError, match="uncommitted"):
+        check_new_reply_claims(claim)
+
+
+@pytest.mark.parametrize(
+    "wording",
+    [
+        "The stones' placement is unresolved.",
+        "Their origin is unknown.",
+        "How should the stones be distributed?",
+        "Расположение камней не определено.",
+        "Как распределить камни?",
+    ],
+)
+def test_st01_generic_uncertainty_is_a_truthful_reply(wording):
+    from jewelai_api.natural_turn import check_new_reply_claims
+
+    check_new_reply_claims(wording)
+
+
 @pytest.mark.parametrize("locale", ["ru", "en"])
 @pytest.mark.parametrize("mode", ["text", "dropdown", "mixed", "transcript"])
 def test_all_inputs_share_so_matrix_commit_reply_and_disk_restart(

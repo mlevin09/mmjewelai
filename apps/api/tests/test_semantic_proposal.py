@@ -173,3 +173,156 @@ def test_same_metal_at_different_sources_cannot_borrow_product_ownership(context
     decisions = {d.proposal_id: d for d in arbitrate(proposal, **args)}
     assert decisions[material.proposal_id].outcome == "ACCEPT"
     assert decisions[alien.proposal_id].outcome != "ACCEPT"
+
+
+@pytest.mark.parametrize(
+    "locale,text",
+    [
+        ("en", "White gold earrings with two sapphires."),
+        ("ru", "Серьги из белого золота с двумя сапфирами."),
+    ],
+)
+def test_st01_nominal_design_idea_requires_no_desire_verb(context_inputs, locale, text):
+    proposal, args = inputs(context_inputs, text, locale)
+    assert [d.outcome for d in arbitrate(proposal, **args)] == [
+        "ACCEPT",
+        "ACCEPT",
+        "ACCEPT",
+        "CLARIFY",
+        "CLARIFY",
+    ]
+    # Exact old decisions remain available to verify already-retained history.
+    assert all(
+        d.outcome != "ACCEPT" for d in arbitrate(proposal, **args, _legacy_source_proof=True)
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Information about white gold earrings.",
+        "White gold earrings?",
+        "Maybe white gold earrings.",
+        "White gold earrings or a ring.",
+        "Не серьги из белого золота.",
+        "Серьги из белого золота обсудить.",
+    ],
+)
+def test_st01_nominal_verifier_does_not_promote_questions_or_information(context_inputs, text):
+    proposal, args = inputs(context_inputs, text, "ru" if "серьги" in text.lower() else "en")
+    assert all(d.outcome != "ACCEPT" for d in arbitrate(proposal, **args))
+
+
+def test_st01_matching_widget_and_raw_product_proposals_share_source_ownership(context_inputs):
+    from jewelai_api.natural_turn import ProductSelection
+
+    proposal, args = inputs(context_inputs, "I want white gold earrings with two sapphires.")
+    typed = proposal.changes[0].model_copy(
+        update={"proposal_id": "typed", "source": None, "selection_index": 0}
+    )
+    proposal = proposal.model_copy(update={"changes": (*proposal.changes, typed)})
+    args["selections"] = (ProductSelection(value="earrings"),)
+    decisions = arbitrate(proposal, **args)
+    assert [d.outcome for d in decisions] == [
+        "ACCEPT",
+        "ACCEPT",
+        "ACCEPT",
+        "CLARIFY",
+        "CLARIFY",
+        "ACCEPT",
+    ]
+    assert decisions[0].source_span is not None and decisions[-1].source_span is None
+
+
+def test_st01_widget_cannot_erase_unqualified_text_to_authorize_material(context_inputs):
+    from jewelai_api.natural_turn import ProductSelection
+    from jewelai_api.semantic_proposal import SourceSpan
+
+    text = "Tell me about white gold"
+    proposal, args = inputs(context_inputs, text)
+    template = proposal.changes[0]
+    typed = template.model_copy(
+        update={
+            "proposal_id": "typed",
+            "target": "jewelry_type",
+            "value": "earrings",
+            "component": "product",
+            "source": None,
+            "selection_index": 0,
+        }
+    )
+    fake_modifier = template.model_copy(
+        update={
+            "proposal_id": "erasure",
+            "target": "metal.material",
+            "value": "gold",
+            "source": SourceSpan(start=0, end=13, text="Tell me about"),
+        }
+    )
+    # A malicious model may call the information predicate a metal span. It
+    # cannot erase that predicate to turn the actual gold mention into consent.
+    proposal = proposal.model_copy(update={"changes": (typed, *proposal.changes, fake_modifier)})
+    decisions = arbitrate(proposal, **args, selections=(ProductSelection(value="earrings"),))
+    assert decisions[0].outcome == "ACCEPT"  # Only the actual separate widget.
+    assert all(d.outcome != "ACCEPT" for d in decisions[1:])
+
+
+def test_st01_source_span_cannot_overrun_original_text(context_inputs):
+    from jewelai_api.natural_turn import ProductSelection
+
+    proposal, args = inputs(context_inputs, "gold")
+    material = proposal.changes[0]
+    typed = material.model_copy(
+        update={
+            "proposal_id": "typed",
+            "target": "jewelry_type",
+            "value": "earrings",
+            "component": "product",
+            "source": None,
+            "selection_index": 0,
+        }
+    )
+    material = material.model_copy(
+        update={
+            "source": material.source.model_copy(update={"end": 1000}),
+        }
+    )
+    proposal = proposal.model_copy(update={"changes": (typed, material)})
+    decisions = arbitrate(proposal, **args, selections=(ProductSelection(value="earrings"),))
+    assert decisions[0].outcome == "ACCEPT"
+    assert decisions[1].outcome == "NO_COMMIT" and decisions[1].reason == "source_mismatch"
+    assert decisions[1].source_span is None
+
+
+@pytest.mark.parametrize(
+    "text,product,metal,color",
+    [
+        ("Please make a platinum pendant.", "pendant", "platinum", None),
+        ("I would like a yellow gold ring.", "ring", "gold", "yellow"),
+    ],
+)
+def test_st01_source_proof_uses_artifacts_beyond_the_earrings_example(
+    context_inputs, text, product, metal, color
+):
+    from jewelai_api.semantic_proposal import SemanticChange, SourceSpan
+
+    proposal, args = inputs(context_inputs, text)
+    values = [("jewelry_type", product, "product"), ("metal.material", metal, "product_body")]
+    if color:
+        values.append(("metal.color", color, "product_body"))
+    changes = tuple(
+        SemanticChange(
+            proposal_id=f"model_{i}",
+            target=target,
+            value=value,
+            component=component,
+            disposition="selection",
+            source=SourceSpan(
+                start=text.index(value), end=text.index(value) + len(value), text=value
+            ),
+        )
+        for i, (target, value, component) in enumerate(values)
+    )
+    proposal = proposal.model_copy(update={"changes": changes})
+    decisions = arbitrate(proposal, **args)
+    assert all(d.outcome == "ACCEPT" and d.mapping_ids for d in decisions)

@@ -119,3 +119,41 @@ Compact quoted proposals retain the original LLM evidence. SO derives a span onl
 from one exact occurrence; repeated/missing quotes require clarification. Component
 ownership is checked for each source occurrence, including repeated equal values.
 Source-only mentions cannot justify false claims that unresolved facts were saved.
+
+## ST-01 backend followthrough, 29 November 2026
+
+Context: the approved full-ST-01 assignment at `cf702764c53b011c5ac4e828b9e5ecb51736dc61`
+exposed inconsistent source ownership when an optional product widget accompanied
+the complete original description. The pilot also required a desire/creation verb
+for nominal design ideas and let generic stone statements escape lexical checking.
+
+Decision: keep the existing schema2 command, receipt, semantic proposal, State and
+model interface. SO can verify the same product in raw text and a typed selection;
+the raw occurrence proves body ownership without replacing either original source.
+Nominal initial ideas reuse the complete nominal grammar, with question punctuation
+explicitly excluded. A typed product plus a body-metal phrase uses that phrase's
+exact qualified spans; a following stone adjunct stays unresolved and cannot borrow
+body ownership. Questions, alternatives, unsupported actions, conflicting values,
+LOCK/confirmation and Matrix remain independent checks. No new writable target,
+professional fact, default, recommendation acceptance or component allocation is added.
+
+Historical compatibility uses exact proof matching: the reader must reproduce all
+retained eligible facts, arbitration, Matrix and resulting State using either the
+current source proof or the unchanged conservative pilot proof. It never combines
+parts of the proofs or recalculates a new decision into historical bytes. Existing
+Parser, receipt/source hashes, schema1 readers and reply-context hashes are unchanged.
+An internal authoring-only reply check covers generic stone references and sourced
+gem names with uncommitted property claims. The historical reply verifier remains
+unchanged. Failed primary interpretation yields an explicitly degraded reply, without
+a second model call or a model-success label.
+
+Alternatives: rewriting historical decisions or upgrading schema1 is rejected;
+adding a receipt version/migration for this implementation correction is unnecessary;
+trusting typed input to erase arbitrary raw spans would bypass source authority.
+
+Consequences: no new public/durable contract, dependency, migration, deployment or
+model activation. The lexical/nominal validators remain bounded; arbitrary natural
+language and professional prose are not generally qualified by these tests. Local
+fakes/SQLite prove backend behavior only. Studio browser evidence, independently
+gated PostgreSQL, and approved real-model quality/latency qualification remain open.
+See the [delivery evidence and UI handoff](../operations/st01-backend-followthrough-2026-11-29.md).
