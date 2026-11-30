@@ -1,6 +1,6 @@
 # JewelAI Functional Dispatcher — Live Status
 
-**Updated UTC:** 2026-11-30T07:12:04+00:00
+**Updated UTC:** 2026-11-30T07:18:12+00:00
 **Runner:** macOS launchd, every 5 minutes while Mac online and awake.
 **Source:** approved SHA-pinned local queue; canonical Backlog remains Google Docs.
 **Execution:** one approved development/review task at a time. Independent acceptance gates Draft PR updates; no auto-merge or deploy.
@@ -16,9 +16,10 @@
 |---|---|---|---|
 | PR193-P1-REMEDIATION | BLOCKED | 04fb2edb45fe | Independent reviewer still requires changes after bounded rework |
 | PR192-CI-ROUTING-P1 | BLOCKED | 4280b3c80be6 | dirty implementation worktree after commit |
-| ST01-BACKEND | BLOCKED | 9de012e2463d | Command '['/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex', 'exec', '-s', 'read-only', '-C', '/Users/user/.local/share/jewelai-dispatcher/worktrees/ST01-BACKEND-REVIEW-9de012e246', '-o', '/Users/user/.local/share/jewelai-dispatcher/report |
+| ST01-BACKEND | BLOCKED | 9de012e2463d | Independent reviewer still requires changes after bounded rework |
+| ST01-KNOWLEDGE | DEV_RUNNING | — | Codex developing on isolated worktree |
 
-**Current:** none
+**Current:** ST01-KNOWLEDGE
 **Last event:** idle; no approved pending tasks
 
 REVIEW_READY means a report awaits coordinator review, not merged or deployed. PUSHED_DRAFT also needs GitHub exact-head CI and coordinator acceptance.
