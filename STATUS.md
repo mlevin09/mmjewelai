@@ -1,6 +1,6 @@
 # JewelAI Functional Dispatcher — Live Status
 
-**Updated UTC:** 2026-11-30T10:13:37+00:00
+**Updated UTC:** 2026-11-30T10:18:40+00:00
 **Runner:** macOS launchd, every 5 minutes while Mac online and awake.
 **Source:** approved SHA-pinned local queue; canonical Backlog remains Google Docs.
 **Execution:** independent ST-01 backend and PostgreSQL KB2 lanes run concurrently in isolated worktrees. Draft PR updates require exact-SHA review; no auto-merge or deploy.
@@ -16,10 +16,10 @@
 |---|---|---|---|
 | PR193-P1-REMEDIATION | BLOCKED | 04fb2edb45fe | Independent reviewer still requires changes after bounded rework |
 | PR192-CI-ROUTING-P1 | BLOCKED | 4280b3c80be6 | dirty implementation worktree after commit |
-| ST01-BACKEND | DEV_COMMITTED | 75853d0db3d6 | Rework Codex returned; independent review queued |
-| ST01-KB2 | SUPERSEDED | c96caab76647 | Historical/versioning contract deferred to GitHub issue #204; positive flow has a separate isolated worktree |
+| ST01-BACKEND | BLOCKED | 75853d0db3d6 | dirty implementation worktree after commit |
+| ST01-POSITIVE-KB2 | REWORK_RUNNING | 6edd2ff0b49d | Independent reviewer found changes required |
 
-**Current:** none
+**Current:** ST01-POSITIVE-KB2
 **Last event:** idle; no approved pending tasks
 
 REVIEW_READY means a report awaits coordinator review, not merged or deployed. PUSHED_DRAFT also needs GitHub exact-head CI and coordinator acceptance.
