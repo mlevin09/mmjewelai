@@ -627,6 +627,32 @@ def check_new_reply_claims(
         r"неизвест\w*|требу\w*\s+уточнен\w*)\b",
         re.I,
     )
+    # Uncertainty qualifies a property phrase, not its entire clause. Restrict
+    # the complement to property nouns: "unknown origin" must leave "sit along
+    # the rim" visible, and "расположение неизвестно" must not mask "расположены".
+    property_noun = (
+        r"\b(?:origin|placements?|positions?|dimensions?|size|length|width|height|"
+        r"depth|weight|carats?|colou?r|shape|treatment|quantity|count|"
+        r"происхождени\w*|расположени\w*|размещени\w*|размер\w*|длин[аыуеой]+|"
+        r"ширин\w*|высот\w*|глубин\w*|вес[а-яё]*|карат\w*|цвет\w*|форм\w*|"
+        r"обработк\w*|количеств\w*)\b"
+    )
+    property_list = property_noun + (
+        rf"(?:\s+(?:and|or|и|или)\s+(?:(?:their|их)\s+)?{property_noun})*"
+    )
+    stone_owner = (
+        "(?:"
+        + "|".join(
+            [generic.pattern] + [r"(?<!\w)" + re.escape(p) + r"(?!\w)" for p in stone_phrases]
+        )
+        + ")"
+    )
+    uncertain_properties = re.compile(
+        rf"(?:{uncertainty.pattern})\s+{property_list}|"
+        rf"{property_list}(?:\s+(?:of\s+)?(?:the\s+)?{stone_owner})?"
+        rf"\s+(?:(?:is|are|remains?)\s+)?(?:{uncertainty.pattern})",
+        re.I,
+    )
 
     def first_mention(phrases, clause):
         matches = (re.search(r"(?<!\w)" + re.escape(p) + r"(?!\w)", clause, re.I) for p in phrases)
@@ -644,16 +670,20 @@ def check_new_reply_claims(
         # a fresh pronoun/predicate, including omitted subjects ("and sit ...").
         clauses = []
         start = 0
+        uncertain_spans = tuple(m.span() for m in uncertain_properties.finditer(sentence))
         for join in re.finditer(
             r"[,:;]|\b(?:and|or|but|however|although|though|whereas|"
             r"и|или|но|однако|хотя|несмотря\s+на\s+то\s+что|тогда\s+как)\b",
             sentence,
             re.I,
         ):
+            if any(a <= join.start() < join.end() <= b for a, b in uncertain_spans):
+                continue  # A property list shares its own uncertainty modifier.
             left, right = sentence[start : join.start()], sentence[join.end() :]
             if (
                 join.group().casefold() not in {"and", "or", "и", "или"}
                 or uncertainty.search(left)
+                or pronoun.match(right.lstrip())
                 or re.search(
                     r"\b(?:is|are|sit|lie|come|placed|measure\w*|weigh\w*|"
                     r"along|around|вдоль|вокруг|размещены|расположены|добыты)\b",
@@ -695,10 +725,12 @@ def check_new_reply_claims(
                     checked_clause = re.sub(
                         r"\b(?:colou?r|цвет\w*)\b", " ", checked_clause, flags=re.I
                     )
-            if (
-                (generic.search(clause) or entity_context and property_claim.search(checked_clause))
-                and "?" not in clause
+            checked_clause = uncertain_properties.sub(" ", checked_clause)
+            if "?" not in clause and (
+                generic.search(clause)
                 and not uncertainty.search(clause)
+                or entity_context
+                and property_claim.search(checked_clause)
             ):
                 raise ValueError("Reply asserts an uncommitted generic stone property")
 

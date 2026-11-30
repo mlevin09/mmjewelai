@@ -1134,6 +1134,50 @@ def test_coordinated_truthful_uncertainty_is_preserved(wording):
 
 
 @pytest.mark.parametrize(
+    "wording,valid",
+    [
+        ("The stones of unknown origin sit along the rim.", False),
+        ("Камни неизвестного происхождения расположены вдоль края.", False),
+        ("The stones of unspecified size come from Sri Lanka.", False),
+        ("Камни не определённого размера добыты в Кашмире.", False),
+        ("The stones sit along the rim with unknown origin.", False),
+        ("Камни расположены вдоль края с неизвестным происхождением.", False),
+        ("The sapphires of unknown origin sit along the rim.", False),
+        ("Сапфиры неизвестного происхождения расположены вдоль края.", False),
+        ("Their unknown origin implies a small size.", False),
+        ("Их неизвестное происхождение подразумевает небольшой размер.", False),
+        ("The stones of unknown origin have a round shape.", False),
+        ("Камни неизвестного происхождения имеют круглую форму.", False),
+        ("The stones of unknown origin расположены вдоль края.", False),
+        ("Камни неизвестного происхождения sit along the rim.", False),
+        ("The stones have unknown origin.", True),
+        ("Камни неизвестного происхождения.", True),
+        ("The stones have unknown origin and size.", True),
+        ("Камни неизвестного происхождения и размера.", True),
+        ("Their origin and their size are unknown.", True),
+        ("Их происхождение и их размер неизвестны.", True),
+        ("The sapphires have unknown origin.", True),
+        ("Сапфиры неизвестного происхождения.", True),
+        ("The origin of the stones is unknown.", True),
+        ("Происхождение камней неизвестно.", True),
+        ("How should the stones of unknown origin be placed?", True),
+        ("Как разместить камни неизвестного происхождения?", True),
+    ],
+)
+def test_uncertainty_qualifies_only_its_property(wording, valid):
+    from jewelai_api.natural_turn import check_new_reply_claims
+
+    def check():
+        check_new_reply_claims(wording, stone_phrases=("sapphires", "сапфиры"))
+
+    if valid:
+        check()
+    else:
+        with pytest.raises(ValueError, match="uncommitted"):
+            check()
+
+
+@pytest.mark.parametrize(
     "locale,text,conflict",
     [
         ("en", "White gold earrings. No gold.", True),
@@ -1216,9 +1260,9 @@ def test_coordinated_unsupported_reply_http_reload(engine, real_config, locale, 
         ("ru", "Серьги из белого золота. Не золото."),
     ],
 )
-@pytest.mark.parametrize("colon", [False, True])
+@pytest.mark.parametrize("form", ["coordinate", "colon", "attributive"])
 def test_pre_correction_nominal_receipt_and_reply_hashes_survive(
-    engine, real_config, monkeypatch, locale, text, colon
+    engine, real_config, monkeypatch, locale, text, form
 ):
     from jewelai_api import natural_turn
 
@@ -1235,8 +1279,16 @@ def test_pre_correction_nominal_receipt_and_reply_hashes_survive(
         else "Your white gold earrings are saved. "
         "Their origin is unknown and they sit along the rim."
     )
-    if colon:
+    if form == "colon":
         claim = claim.replace(" и ", ": ").replace(" and ", ": ")
+    elif form == "attributive":
+        claim = (
+            "Сохранены серьги из белого золота. "
+            "Камни неизвестного происхождения расположены вдоль края."
+            if locale == "ru"
+            else "Your white gold earrings are saved. "
+            "The stones of unknown origin sit along the rim."
+        )
     with real_client(engine, real_config, conversation_model=Model(reply=claim)) as (
         client,
         app,
@@ -1555,7 +1607,8 @@ def test_punctuated_assertions_cannot_share_uncertainty(separator, placement, un
 
 @pytest.mark.parametrize("locale", ["en", "ru"])
 @pytest.mark.parametrize("accepted", [False, True])
-def test_colon_reply_truth_and_immutable_reload(engine, real_config, locale, accepted):
+@pytest.mark.parametrize("form", ["colon", "attributive", "named_attributive"])
+def test_colon_reply_truth_and_immutable_reload(engine, real_config, locale, accepted, form):
     ru = locale == "ru"
     prefix = "Сохранены серьги из белого золота. " if ru else "Your white gold earrings are saved. "
     claim = (
@@ -1569,6 +1622,16 @@ def test_colon_reply_truth_and_immutable_reload(engine, real_config, locale, acc
             if ru
             else "The stones sit along the rim: their origin is unknown."
         )
+    if form != "colon":
+        entity = (
+            ("Упомянутые сапфиры" if ru else "The mentioned sapphires")
+            if form == "named_attributive"
+            else ("Камни" if ru else "The stones")
+        )
+        claim = entity + (" неизвестного происхождения" if ru else " of unknown origin")
+        if not accepted:
+            claim += " расположены вдоль края" if ru else " sit along the rim"
+        claim += "."
     question = (
         " Два упомянутых сапфира на пару или на каждую серьгу?"
         if ru

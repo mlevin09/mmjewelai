@@ -590,3 +590,109 @@ No push, merge, deployment, provider call or cloud/shared-DB mutation occurred.
 RU: повторный local commit **BLOCKED** тем же запретом создания `index.lock`;
 HEAD не изменён, staging/commit нет. Обновлённый patch указан выше. Push, merge,
 deploy, provider calls и изменения cloud/shared DB не выполнялись.
+
+### Property-specific uncertainty correction — 30 November 2026
+
+EN MASTER. Scope: the independent P1 finding at reviewed PR203 HEAD
+`75853d0db3d6804c14050952c489a577b18f0c22`, on the existing
+`coordinator/story-st01-full-dod-20261129` branch. The starting worktree was clean.
+Read-only GitHub checks verified live `jewelai-v2` at
+`5a6eab430fbfe1b0d50d82c6347a0e966eddf86c`; the branch retains its original
+`cf702764c53b011c5ac4e828b9e5ecb51736dc61` fork point. PR203 remains Draft/open.
+Dependency HEADs: PR192 `c1941e8a4f7bb0084e894b68306e258169a2f20d`, PR193
+`8705701aef0dd3b50a6249b7a3ac5bbe81b65502`; neither was integrated in this fix.
+The current Working Protocol v2.0, live Backlog, Boundary and Live Handoff were
+read. Shell remote DNS failed; connected GitHub supplied live verification.
+[Runtime API](https://github.com/mlevin09/mmjewelai/actions/runs/46395806734) and
+[Web](https://github.com/mlevin09/mmjewelai/actions/runs/46395806624) passed on the
+reviewed starting HEAD, not on this new local correction.
+
+The only production edit is the existing authoring-only `check_new_reply_claims`
+in [natural_turn.py](../../apps/api/src/jewelai_api/natural_turn.py). It recognizes
+bounded uncertainty/property-noun phrases, including shared property lists, and
+checks the remaining property assertions independently. An attributive modifier
+such as `unknown origin` or `неизвестного происхождения` cannot exempt placement,
+shape, size or other checked claims. A fresh pronoun separates an independent
+clause even when Russian omits a copula. Truthful uncertainty and verified product
+composition remain valid. Historical reply verification, source/receipt/context
+hashes, Parser/Matrix/State, model calls and contracts are unchanged. This is an
+implementation correction within ADR0047, with no architectural change.
+
+RED: baseline validator accepted both reported counterexamples in a direct AST
+execution. The baseline already imported by the focused pytest process also
+persisted both generic RU/EN replies with `origin=model`. Initial reproduction:
+**20 FAIL / 12 PASS**, 32 cases, 248.005s, no incomplete cases or diagnostics.
+Fourteen unit failures were escaped assertions, two were truthful attributive
+property lists rejected by the prior clause splitter, and two HTTP failures were
+the reported escaped assertions. The remaining two failures were named-source
+positive fixtures lacking the existing Parser's `mentioned`/`упомянутые` cue;
+those fixtures were corrected without changing the historical Parser checker.
+Receipt: `/tmp/st01-property-red/{timings.json,junit.xml}`.
+
+Focused GREEN result is recorded below. Tests use the existing fake conversation
+model and per-test file-backed SQLite. New HTTP variants assert fallback versus
+model text, exact raw Message/request, approved white-gold earring State, unresolved
+sapphire attachment/quantity, unchanged parent revision, idempotent POST, GET,
+reopen without a model, identical retained receipt and exactly two model calls.
+Historical variants retain the earlier unsafe reply byte-for-byte under the
+unchanged reader. No full regression, PostgreSQL, Studio browser, live qualified
+Knowledge integration or real-model quality/latency test was run. These remain
+separate gates; developer verification is not independent acceptance or Story DONE.
+
+Reproduce with the checkout-root/package PYTHONPATH setup above:
+
+```sh
+python3 tools/ci/api_timings.py --output /tmp/st01-property-green \
+  --timeout-seconds 900 -- -c apps/api/pyproject.toml \
+  apps/api/tests/test_natural_turn.py \
+  -k 'uncertainty_qualifies_only or generic_stone or generic_uncertainty or coordinated_stone_assertions or coordinated_truthful_uncertainty or product_pronoun_requires or punctuated_assertions or colon_reply_truth or (pre_correction_nominal and attributive) or failed_primary_interpretation' \
+  -p no:cacheprovider
+```
+
+RU TRANSLATION. Исправляется только независимый P1 на указанном HEAD PR203.
+Рабочее дерево изначально чистое; live target, PR и зависимости проверены через
+GitHub, действующие документы прочитаны. Исходный CI PASS не является CI нового
+локального изменения. Неопределённость относится к ограниченной фразе свойства,
+а не ко всему предложению: неизвестное происхождение больше не оправдывает
+выдуманное расположение, форму или размер. Списки неопределённых свойств,
+корректные местоименные ссылки на металл изделия и RU без связки сохраняются.
+Меняется только authoring-check; исторические reader/bytes/hashes,
+Parser/Matrix/State и контракты не меняются. Новых архитектурных решений нет.
+
+RED: оба примера воспроизведены через AST и HTTP с `origin=model`.
+Первый прогон: **20 FAIL / 12 PASS**, 32 случая, 248.005s, без incomplete/diagnostics.
+Это 14 пропущенных утверждений, 2 ошибочно отклонённых списка неопределённости,
+2 неверных HTTP ответа и 2 положительные named-source фикстуры без необходимого
+`mentioned`/`упомянутые`. Последние исправлены в тестах; Parser-check не изменён.
+GREEN и его точное число приведены ниже. Проверяются raw input, сохранённый ответ,
+State, неразрешённые attachment/quantity сапфиров, idempotency, reload и неизменность
+старых receipts. Только fake model/SQLite; Full Regression, PostgreSQL, browser,
+live Knowledge и real-model quality/latency не запускались. Это developer evidence,
+не независимая приёмка и не завершение Story.
+
+Final GREEN: **118 PASS / 0 FAIL / 0 SKIP**, 152.117s, zero incomplete cases and
+diagnostics (`/tmp/st01-property-green/{timings.json,junit.xml}`). Ruff lint/format,
+new local evidence links and `git diff --check`: PASS. Tested source SHA-256:
+`3be2cf177ecbedc9b9ab7d1421d215b47b6e071d1d314cf67e641eb58d576376`;
+test SHA-256: `eddcb9689b897b306d50b6214bc7e6682f0f1b05e7e2213be39332ee369bbf33`.
+No new exact-head GitHub CI was requested because this task prohibits pushing.
+
+Original-worktree staging failed: its Git metadata resides outside the writable
+sandbox, and creating `repo/.git/worktrees/ST01-FULL/index.lock` returned
+`Operation not permitted`. The safe local delivery checkout is
+`/private/tmp/st01-property-local-commit-75853d0`, cloned locally at the same exact
+parent with independent Git metadata. Only these three scoped files are copied
+there for the local commit; the original worktree retains their edits and its
+branch stays at `75853d0db3d6804c14050952c489a577b18f0c22`. No protected Git
+metadata is changed. No push, merge, deployment, provider call or cloud/shared-DB
+mutation occurred. Independent exact-commit review remains pending.
+
+RU: итоговый GREEN — **118 PASS / 0 FAIL / 0 SKIP**, 152.117s, без incomplete и
+diagnostics. Ruff, новые локальные ссылки и diff — PASS; SHA-256 исходника/тестов
+приведены выше. Новый GitHub CI не запускался: push запрещён текущим заданием.
+Staging исходного worktree запрещён sandbox из-за внешнего `index.lock`.
+Для local commit используется отдельный разрешённый checkout в `/private/tmp`
+на том же parent, с собственными Git metadata и только тремя целевыми файлами.
+Исходная ветка остаётся на `75853d0`, изменения файлов сохранены. Защищённые
+metadata не меняются. Push/merge/deploy, provider calls и изменения cloud/shared DB
+не выполнялись; независимая проверка итогового commit ещё требуется.
