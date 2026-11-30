@@ -1676,3 +1676,108 @@ def test_colon_reply_truth_and_immutable_reload(engine, real_config, locale, acc
         assert repo.get_message(sid, message_id, oid).content == raw
         assert repo.get_revision(sid, parent.revision_id, oid) == parent
     assert len(model.calls) == 2
+
+
+@pytest.mark.parametrize("spacing", ["", " ", "\t", "\n"])
+@pytest.mark.parametrize("statement_end", [".", "!"])
+@pytest.mark.parametrize("question_first", [False, True])
+@pytest.mark.parametrize(
+    "statement,question",
+    [
+        ("They sit along the rim", "Is their origin unknown?"),
+        ("Они расположены вдоль края", "Их происхождение неизвестно?"),
+        ("The stones come from Sri Lanka", "Is their size unspecified?"),
+        ("Их размеры небольшие", "Is their origin unknown?"),
+    ],
+)
+def test_adjacent_question_cannot_hide_assertion(
+    spacing, statement_end, question_first, statement, question
+):
+    from jewelai_api.natural_turn import check_new_reply_claims
+
+    sentences = [statement + statement_end, question]
+    if question_first:
+        sentences.reverse()
+    with pytest.raises(ValueError, match="uncommitted"):
+        check_new_reply_claims(spacing.join(sentences))
+
+
+@pytest.mark.parametrize(
+    "wording",
+    [
+        "Their origin is unknown.How should they be placed?",
+        "Их происхождение неизвестно.Как разместить камни?",
+        "How should the stones be placed?Is their origin unknown?",
+        "Как разместить камни?Их происхождение неизвестно?",
+        "Should their size be 1.5 mm?Is their origin unknown?",
+        "Их размеры 1.5 мм?Их происхождение неизвестно?",
+    ],
+)
+def test_adjacent_truthful_questions_remain_valid(wording):
+    from jewelai_api.natural_turn import check_new_reply_claims
+
+    check_new_reply_claims(wording)
+
+
+@pytest.mark.parametrize("locale", ["en", "ru"])
+@pytest.mark.parametrize("mode", ["invalid", "truthful", "historical"])
+def test_adjacent_question_reply_http_history(engine, real_config, monkeypatch, locale, mode):
+    from jewelai_api import natural_turn
+
+    ru = locale == "ru"
+    prefix = "Сохранены серьги из белого золота. " if ru else "Your white gold earrings are saved. "
+    statement = "Они расположены вдоль края." if ru else "They sit along the rim."
+    if mode == "truthful":
+        statement = "Их происхождение неизвестно." if ru else "Their origin is unknown."
+    question = "Их происхождение неизвестно?" if ru else "Is their origin unknown?"
+    scope_question = (
+        " Два упомянутых сапфира на пару или на каждую серьгу?"
+        if ru
+        else " Are the two mentioned sapphires for the pair or for each earring?"
+    )
+    model = Model(reply=prefix + statement + question + scope_question)
+    raw = " \t\n" + (RU if ru else EN) + "\r\n "
+    with real_client(engine, real_config, conversation_model=model) as (client, app, _):
+        sid, oid, parent, request = prepare(client, app, locale, raw, selected="earrings")
+        with monkeypatch.context() as patch:
+            if mode == "historical":
+                # Simulate the prior writer's escaped assertion. The current
+                # reader must preserve that delivered reply, including its hashes.
+                patch.setattr(natural_turn, "check_new_reply_claims", lambda *a, **kw: None)
+            response = post(client, sid, oid, request)
+        assert response.status_code == 201, response.json()
+        body = response.json()
+        reply = body["delivered_reply"]
+        retained_model = mode != "invalid"
+        assert reply["origin"] == ("model" if retained_model else "fallback")
+        assert reply["failure_code"] == (None if retained_model else "invalid_reply")
+        if retained_model:
+            assert reply["text"] == model.reply
+        else:
+            assert statement not in reply["text"]
+        design = body["current_revision"]["design"]
+        assert design["jewelry_type"]["value"] == "earrings"
+        assert design["metal"]["material"]["value"] == "gold"
+        assert design["metal"]["color"]["value"] == "white"
+        assert design["center_stone"]["material"] is None and design["side_stones"] == []
+        assert body["evidence"]["request"] == request
+        assert all(
+            o["attachment"] is None and o["quantity_scope"] is None
+            for o in body["evidence"]["observations"]
+        )
+        repo = app.state.prompt_enrichment_service.repository
+        receipt = repo.get_initial_conversation_turn(sid, oid)
+        message_id = UUID(receipt["input"]["message_id"])
+        assert repo.get_message(sid, message_id, oid).content == raw
+        assert repo.get_revision(sid, parent.revision_id, oid) == parent
+        assert post(client, sid, oid, request).json() == body
+        assert get(client, sid, oid).json() == body
+    engine.dispose()
+    with real_client(engine, real_config, conversation_model=None) as (client, app, _):
+        assert get(client, sid, oid).json() == body
+        assert post(client, sid, oid, request).json() == body
+        repo = app.state.prompt_enrichment_service.repository
+        assert repo.get_initial_conversation_turn(sid, oid) == receipt
+        assert repo.get_message(sid, message_id, oid).content == raw
+        assert repo.get_revision(sid, parent.revision_id, oid) == parent
+    assert [phase for phase, _ in model.calls] == ["meaning", "reply"]

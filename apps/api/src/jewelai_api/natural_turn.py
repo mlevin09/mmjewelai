@@ -659,7 +659,10 @@ def check_new_reply_claims(
         return min((m for m in matches if m is not None), key=lambda m: m.start(), default=None)
 
     antecedent = None
-    for sentence in re.split(r"(?<=[.!?;])\s+|\n", text):
+    # Punctuation bounds question scope even without following whitespace.
+    # Keep a dot between digits inside its sentence (e.g. a decimal in a question).
+    sentence_boundary = r"(?<=[.!?;])(?<!\d\.)\s*|(?<=\.)(?!\d)\s*|\n"
+    for sentence in re.split(sentence_boundary, text):
         # Entity scope survives coordination/ellipsis, but uncertainty does not.
         # Keep shared-predicate lists ("origin and placement are unknown") whole.
         # Concessive clauses also carry independent assertions: "although their

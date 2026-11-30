@@ -696,3 +696,84 @@ Staging исходного worktree запрещён sandbox из-за внеш�
 Исходная ветка остаётся на `75853d0`, изменения файлов сохранены. Защищённые
 metadata не меняются. Push/merge/deploy, provider calls и изменения cloud/shared DB
 не выполнялись; независимая проверка итогового commit ещё требуется.
+
+## Adjacent-question reviewer correction — 30 November 2026
+
+Scope: only the independent finding on clean PR203 HEAD
+`3008061fdb89b5c02f692987aef456cb39914b88`: a question without intervening
+whitespace could shield an unsupported placement assertion. Existing branch
+`coordinator/story-st01-full-dod-20261129` is retained. Read-only GitHub checks
+confirmed that PR203 remains Draft at that HEAD, targeting `jewelai-v2` at
+`5a6eab430fbfe1b0d50d82c6347a0e966eddf86c`. Related Draft PR192 remains at
+`c1941e8a4f7bb0084e894b68306e258169a2f20d`, PR193 at
+`8705701aef0dd3b50a6249b7a3ac5bbe81b65502`; neither is imported or changed.
+Current working protocol, single backlog and approved Boundary were retrieved;
+AGENTS, development skill, architecture/audit, prompt contracts and ADR0046/0047
+were read. No cloud writes or shared-database access occurred.
+
+The [delivery-only validator](../../apps/api/src/jewelai_api/natural_turn.py)
+now bounds question scope at sentence punctuation regardless of whitespace.
+Dots between digits remain inside their sentence, preserving decimal questions.
+This corrects the existing assertion boundary under ADR0047; it introduces no
+architectural decision, public/durable contract, artifact version or dependency.
+Parser/Matrix/State arbitration, eligible Knowledge pins and historical readers
+are unchanged. No new gemstone fact or scope is inferred.
+
+Before: `They sit along the rim.Is their origin unknown?` and
+`Они расположены вдоль края.Их происхождение неизвестно?` passed the validator
+and were delivered through HTTP with `origin=model`. After: both produce a retained
+`origin=fallback`, `failure_code=invalid_reply`. Genuine adjacent questions and
+truthful uncertainty remain eligible for unchanged model delivery.
+
+[Focused regressions](../../apps/api/tests/test_natural_turn.py) cover RU/EN/mixed
+placement, origin and size assertions; period/exclamation boundaries; both sentence
+orders; absent/space/tab/newline separation; truthful and decimal questions.
+Six real persisted HTTP/SQLite cases cover invalid, truthful and simulated historical
+replies in RU/EN. They verify exact raw Message/request, approved white-gold earring
+State, unresolved stone attachment/quantity, unchanged parent revision, idempotent
+POST/GET, reopen and retry without a model, identical retained receipts/hashes and
+exactly one interpretation plus one reply call. Historical cases disable only the
+new-reply check during initial delivery to reproduce the old writer; all later reads
+use the unchanged current verifier and preserve the old response byte-for-byte.
+
+RED on the unchanged baseline implementation: **18 FAIL / 58 PASS / 0 SKIP**,
+76 cases, 283.581s. Sixteen no-whitespace validator bypasses and both invalid HTTP
+cases failed; all truthful/historical controls passed. GREEN after the fix:
+**179 PASS / 0 FAIL / 0 SKIP**, 90.263s. Both runs have zero diagnostics and zero
+incomplete cases. Receipts: `/private/tmp/st01-adjacent-question-{red,green}/`
+(`timings.json`, `junit.xml`, `collection.json`, `summary.md`).
+
+Reproduce with the existing checkout/package PYTHONPATH setup above, including
+the checkout root, and `PYTHONDONTWRITEBYTECODE=1`:
+
+```sh
+python3 tools/ci/api_timings.py --output /private/tmp/st01-adjacent-question-green \
+  --timeout-seconds 900 -- -c apps/api/pyproject.toml \
+  apps/api/tests/test_natural_turn.py \
+  -k 'adjacent_question or adjacent_truthful or uncertainty_qualifies_only or generic_stone or generic_uncertainty or coordinated_stone_assertions or coordinated_truthful_uncertainty or product_pronoun_requires or punctuated_assertions' \
+  -p no:cacheprovider
+```
+
+The RED selection was `adjacent_question or adjacent_truthful`, with timeout 600.
+Ruff lint/format, new local links and `git diff --check`: PASS. Tested SHA-256:
+source `c17e9bdb4434a495b20618e45c8632067bad08c8151e29396dc6669c9c9287ab`;
+tests `6ed8e8e6080acee524e204f6d3d955af4ed52d7d2fd3b36d57629ed473e3ea20`.
+
+Local delivery checkout: `/private/tmp/st01-adjacent-question-local-3008061`,
+cloned locally at the exact reviewed parent with independent Git metadata.
+The original worktree's Git metadata is outside the writable sandbox; its branch
+remains at `3008061fdb89b5c02f692987aef456cb39914b88` and retains the same three
+file edits. Only validator, focused tests and this appended evidence are committed
+in the delivery checkout. No history is rewritten. No push, PR update, merge,
+deployment, provider call, catalog activation or cloud/shared-DB mutation.
+New exact-head GitHub CI, independent acceptance, full regression, PostgreSQL,
+browser E2E, live Knowledge integration and real-model quality/latency: NOT TESTED.
+This is developer verification of the bounded fix, not Story completion.
+
+RU: исправлен только обход проверки через соседний вопрос без пробела. Новые
+RU/EN утверждения о расположении камней отклоняются; вопросы с дробными числами,
+подтверждённые поля изделия и неразрешённая область сапфиров сохранены. Исторические
+ответы/receipts/hashes не переписываются. RED: 18 FAIL / 58 PASS; GREEN: 179 PASS,
+без FAIL/SKIP/incomplete/diagnostics. Commit только в локальном разрешённом clone;
+push/merge/deploy и изменения cloud/shared DB не выполнялись. Независимая приёмка
+точного итогового commit и Story DoD остаются отдельными открытыми gates.
