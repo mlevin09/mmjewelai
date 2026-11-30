@@ -399,3 +399,29 @@ def test_cross_span_alternative_cannot_be_omitted_by_model(context_inputs, local
         for c in args["parsed"].candidates
     )
     assert args["parsed"].model_dump_json() == before
+
+
+@pytest.mark.parametrize(
+    "locale,text",
+    [
+        ("ru", "Хочу серьги из белого золота с двумя сапфирами"),
+        ("en", "I want white gold earrings with two sapphires"),
+    ],
+)
+def test_stone_source_contradiction_is_not_reported_as_allocation(context_inputs, locale, text):
+    proposal, args = inputs(context_inputs, text, locale)
+    proposal = proposal.model_copy(
+        update={
+            "changes": tuple(
+                c.model_copy(update={"value": "emerald"}) if c.target == "stone.material" else c
+                for c in proposal.changes
+            )
+        }
+    )
+    decisions = arbitrate(proposal, **args)
+    stone = next(
+        d for c, d in zip(proposal.changes, decisions, strict=True) if c.target == "stone.material"
+    )
+    assert stone.outcome == "CLARIFY"
+    assert stone.reason == "interpreter_disagreement"
+    assert stone.parser_candidate_ids

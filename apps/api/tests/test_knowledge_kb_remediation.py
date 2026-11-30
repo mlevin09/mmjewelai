@@ -12,6 +12,8 @@ from jewelai_persistence.kb_models import KbChangeLogRow
 from jewelai_persistence.knowledge_kb import KbAdmin, KbPublishBlocked, verify_portable
 from jewelai_persistence.knowledge_kb_pilot import load_seed, read_seed
 from sqlalchemy import event, func, select
+from test_conversation_model import context_inputs as context_inputs
+from test_professional_knowledge_http import real_config as real_config
 
 
 @pytest.fixture
@@ -379,3 +381,77 @@ def test_real_http_requires_explicit_service_principal_not_tenant_role(local):
             assert db.scalar(select(func.count()).select_from(KbChangeLogRow)) == before
     with _client(engine, KnowledgeHttpConfig()) as disabled:
         assert disabled.get("/knowledge/releases/test-release").status_code == 404
+
+
+@pytest.mark.parametrize(
+    "locale,text_value",
+    [
+        ("ru", "Хочу элегантные серьги из белого золота с двумя сапфирами"),
+        ("en", "I want elegant white gold earrings with two sapphires"),
+    ],
+)
+def test_first_turn_kb2_published_read_and_no_source_substitution(
+    local, context_inputs, locale, text_value
+):
+    from jewelai_persistence.knowledge_kb import KnowledgeApi
+    from test_semantic_proposal import inputs
+
+    from jewelai_api.first_turn_knowledge import read_first_turn_knowledge
+
+    engine, factory = local("first-turn-kb2")
+    package, _ = publish(factory)
+    proposal, args = inputs(context_inputs, text_value, locale)
+    api = KnowledgeApi(factory, "semantic_orchestrator")
+    kwargs = {k: args[k] for k in ("text", "parsed", "dictionary", "locale")}
+    release, evidence = read_first_turn_knowledge(api, "test-release", proposal, **kwargs)
+    assert release["checksum"] == package["checksum"]
+    stone = next(
+        e for c, e in zip(proposal.changes, evidence, strict=True) if c.target == "stone.material"
+    )
+    assert stone.outcome == "qualified_read"
+    assert {t.entity_id for t in stone.terms.candidates} == {"gem.corundum.sapphire"}
+    assert stone.claims.claims
+    assert all(
+        c.release_id == "test-release" and "prompt" in c.allowed_uses for c in stone.claims.claims
+    )
+    # Existing authenticated HTTP clients read the same published KB2 source.
+    from test_knowledge_kb_http_postgres import _client
+
+    from jewelai_api.knowledge_routes import KnowledgeHttpConfig
+
+    config = KnowledgeHttpConfig(enabled=True, caller_id="semantic_orchestrator")
+    with _client(engine, config) as client:
+        principal = UUID(client.get("/me").json()["principal_id"])
+    config = replace(config, service_principal_ids=(principal,))
+    route = "/knowledge/releases/test-release/entities/gem.corundum.sapphire/claims"
+    with _client(engine, config) as client:
+        response = client.get(route, params={"purpose": "prompt"})
+        assert response.status_code == 200, response.json()
+        retained = response.json()
+        assert retained["claims"] and retained["release_id"] == "test-release"
+        assert client.get("/knowledge/releases/unpublished").status_code == 404
+    with _client(engine, config) as client:
+        assert client.get(route, params={"purpose": "prompt"}).json() == retained
+
+    # Reopen the real persisted source, with no reliance on an active pointer.
+    reopened = KnowledgeApi(factory, "semantic_orchestrator")
+    assert read_first_turn_knowledge(reopened, "test-release", proposal, **kwargs) == (
+        release,
+        evidence,
+    )
+    changed = proposal.model_copy(
+        update={
+            "changes": tuple(
+                c.model_copy(update={"value": "emerald"}) if c.target == "stone.material" else c
+                for c in proposal.changes
+            )
+        }
+    )
+    _, rejected = read_first_turn_knowledge(api, "test-release", changed, **kwargs)
+    stone = next(
+        e for c, e in zip(changed.changes, rejected, strict=True) if c.target == "stone.material"
+    )
+    assert stone.outcome == "source_unresolved" and stone.claims is None
+    for unavailable in ("unpublished", "active"):
+        with pytest.raises(KnowledgeKbError, match="release_not_found"):
+            read_first_turn_knowledge(api, unavailable, proposal, **kwargs)

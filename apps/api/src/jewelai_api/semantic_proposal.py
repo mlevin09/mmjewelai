@@ -102,6 +102,14 @@ _BINDINGS = {
 }
 
 
+def source_target_matches(model_target, parser_target):
+    """Compare lexical gemstone evidence without adopting Parser attachment hints."""
+    return model_target == parser_target or (
+        model_target == "stone.material"
+        and parser_target in {"center_stone.material", "side_stones.{group_id}.stones.material"}
+    )
+
+
 def _qualified_mapping(change, dictionary, runtime, locale):
     """A DIRECT release mapping or existing Dictionary supplies lexical meaning.
 
@@ -258,6 +266,7 @@ def arbitrate(
     selections=(),
     _legacy_source_proof=False,
     _cross_span_checks=True,
+    _source_value_checks=True,
 ):
     """Compare actual independent evidence; agreement is not consent or authority.
 
@@ -273,6 +282,10 @@ def arbitrate(
         _direct_creation_subject,
         creation_body_ownership,
     )
+
+    # Historical modes reproduce a complete historical proof, never a hybrid
+    # with current gemstone peer mapping. These switches are read-only internals.
+    _source_value_checks = _source_value_checks and _cross_span_checks and not _legacy_source_proof
 
     # Offsets are SO evidence, not model arithmetic. A compact model may quote
     # a phrase; only a UNIQUE exact occurrence can establish its source span.
@@ -449,7 +462,11 @@ def arbitrate(
                 if c.source is not None
                 and p.evidence.start < c.source.end
                 and c.source.start < p.evidence.end
-                and p.target == c.target
+                and (
+                    source_target_matches(c.target, p.target)
+                    if _source_value_checks
+                    else p.target == c.target
+                )
             )
             if parsed
             else ()
@@ -511,6 +528,14 @@ def arbitrate(
             p.classification not in {"requirement", "preference"} or p.certainty != "explicit"
             for p in peers
         ):
+            outcome, reason = "CLARIFY", "interpreter_disagreement"
+        elif (
+            _source_value_checks
+            and c.target not in _BINDINGS
+            and any(p.normalized_values and str(c.value) not in p.normalized_values for p in peers)
+        ):
+            # Unallocated is not synonymous with source-backed. Preserve the
+            # model proposal, but identify a contradictory gemstone explicitly.
             outcome, reason = "CLARIFY", "interpreter_disagreement"
         elif c.target not in _BINDINGS:
             outcome, reason = (

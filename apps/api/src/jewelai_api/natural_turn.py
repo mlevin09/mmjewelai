@@ -1015,7 +1015,12 @@ def _evaluate_record(service, repo, sid, oid, record):
         # Retain the pre-correction ST-01 proof as well as the original pilot.
         # These fallbacks verify historical bytes only; writers always check
         # contradictions across the complete source.
-        for legacy, cross_span in ((False, True), (False, False), (True, False)):
+        for legacy, cross_span, source_values in (
+            (False, True, True),
+            (False, True, False),
+            (False, False, False),
+            (True, False, False),
+        ):
             decisions = arbitrate(
                 meaning,
                 text=request.original_text,
@@ -1027,6 +1032,7 @@ def _evaluate_record(service, repo, sid, oid, record):
                 selections=request.selections,
                 _legacy_source_proof=legacy,
                 _cross_span_checks=cross_span,
+                _source_value_checks=source_values,
             )
             facts = decided_facts(meaning, decisions)
             if [f.model_dump(mode="json") for f in facts] != p["eligible_facts"]:
@@ -1200,25 +1206,32 @@ def execute(service, sid, oid, request, model):
             "turn_id": str(request.turn_id),
         },
     )
-    meaning_origin, failure = "model", None
-    try:
-        if model is None:
-            raise ConversationProviderError("not_configured")
-        meaning = SemanticProposal.model_validate(model.interpret(interpretation_context))
-    except (ConversationProviderError, ValueError) as exc:
-        meaning_origin, failure = "unavailable", getattr(exc, "code", "invalid_semantics")
-        # No Parser-as-primary fallback: failed interpretation cannot authorize values.
-        meaning = SemanticProposal(based_on_revision=parent.revision_id, intent="uncertain")
-    parsed = (
-        parse_full_message(
-            request.original_text,
-            locale=session.locale,
-            dictionary=service.artifacts.dictionary,
-            knowledge_runtime=verified.compiled_runtime,
+    # Only the pure independent Parser runs in a worker. Model admission,
+    # controller fencing and all database work stay on the request thread.
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="st01-parser") as pool:
+        parsed_future = (
+            pool.submit(
+                parse_full_message,
+                request.original_text,
+                locale=session.locale,
+                dictionary=service.artifacts.dictionary,
+                knowledge_runtime=verified.compiled_runtime,
+            )
+            if request.original_text.strip()
+            else None
         )
-        if request.original_text.strip()
-        else None
-    )
+        meaning_origin, failure = "model", None
+        try:
+            if model is None:
+                raise ConversationProviderError("not_configured")
+            meaning = SemanticProposal.model_validate(model.interpret(interpretation_context))
+        except (ConversationProviderError, ValueError) as exc:
+            meaning_origin, failure = "unavailable", getattr(exc, "code", "invalid_semantics")
+            # No Parser-as-primary fallback: failed interpretation cannot authorize values.
+            meaning = SemanticProposal(based_on_revision=parent.revision_id, intent="uncertain")
+        parsed = parsed_future.result() if parsed_future is not None else None
     observed = source_evidence(request, parsed, verified.compiled_runtime, session.locale)
     decisions = arbitrate(
         meaning,
