@@ -636,11 +636,18 @@ def check_new_reply_claims(
     for sentence in re.split(r"(?<=[.!?;])\s+|\n", text):
         # Entity scope survives coordination/ellipsis, but uncertainty does not.
         # Keep shared-predicate lists ("origin and placement are unknown") whole.
+        # Concessive clauses also carry independent assertions: "although their
+        # origin is unknown" cannot qualify an earlier placement assertion.
         # Split a conjunction after a completed uncertainty predicate or before
         # a fresh pronoun/predicate, including omitted subjects ("and sit ...").
         clauses = []
         start = 0
-        for join in re.finditer(r",|\b(?:and|or|but|however|и|или|но|однако)\b", sentence, re.I):
+        for join in re.finditer(
+            r",|\b(?:and|or|but|however|although|though|whereas|"
+            r"и|или|но|однако|хотя|несмотря\s+на\s+то\s+что|тогда\s+как)\b",
+            sentence,
+            re.I,
+        ):
             left, right = sentence[start : join.start()], sentence[join.end() :]
             if (
                 join.group().casefold() not in {"and", "or", "и", "или"}

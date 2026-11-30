@@ -1456,3 +1456,74 @@ def test_product_pronoun_requires_antecedent_and_verified_metal_only(wording, va
     else:
         with pytest.raises(ValueError, match="uncommitted"):
             check()
+
+
+@pytest.mark.parametrize("locale", ["en", "ru"])
+@pytest.mark.parametrize(
+    "wording,accepted",
+    [
+        ("placement", False),
+        ("concessive", False),
+        ("extended_concessive", False),
+        ("coordinate", False),
+        ("independent_uncertainty", True),
+        ("shared_uncertainty", True),
+    ],
+)
+def test_assertion_uncertainty_scope_http_reload(engine, real_config, locale, wording, accepted):
+    ru = locale == "ru"
+    prefix = "Сохранено кольцо из белого золота. " if ru else "Your white gold ring is saved. "
+    placement = "Они расположены вдоль края" if ru else "They sit along the rim"
+    origin = "их происхождение неизвестно" if ru else "their origin is unknown"
+    claim = {
+        "placement": placement,
+        "concessive": placement + (" хотя " if ru else " although ") + origin,
+        "extended_concessive": placement
+        + (" несмотря на то что " if ru else " even though ")
+        + origin,
+        "coordinate": placement + (" и " if ru else " and ") + origin,
+        "independent_uncertainty": (
+            "Их расположение не определено хотя их происхождение неизвестно"
+            if ru
+            else "Their placement is unspecified although their origin is unknown"
+        ),
+        "shared_uncertainty": (
+            "Их происхождение и расположение неизвестны"
+            if ru
+            else "Their origin and placement are unknown"
+        ),
+    }[wording]
+    reply = prefix + claim + "."
+    with real_client(engine, real_config, conversation_model=Model(reply=reply)) as (
+        client,
+        app,
+        _,
+    ):
+        sid, oid, _, request = prepare(
+            client,
+            app,
+            locale,
+            "Кольцо из белого золота." if ru else "White gold ring.",
+            selected="ring",
+        )
+        response = post(client, sid, oid, request)
+        assert response.status_code == 201, response.json()
+        body = response.json()
+        delivered = body["delivered_reply"]
+        assert delivered["origin"] == ("model" if accepted else "fallback")
+        if accepted:
+            assert delivered["text"] == reply
+        else:
+            assert delivered["failure_code"] == "invalid_reply"
+            assert claim not in delivered["text"]
+        design = body["current_revision"]["design"]
+        assert design["jewelry_type"]["value"] == "ring"
+        assert design["metal"]["material"]["value"] == "gold"
+        assert design["metal"]["color"]["value"] == "white"
+        assert design["center_stone"]["material"] is None
+        assert design["side_stones"] == []
+        assert body["evidence"]["request"] == request
+        assert post(client, sid, oid, request).json() == body
+    engine.dispose()
+    with real_client(engine, real_config, conversation_model=None) as (client, _, _):
+        assert get(client, sid, oid).json() == body
