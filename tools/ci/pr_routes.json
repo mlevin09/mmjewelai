@@ -793,6 +793,15 @@
         "evidence": "Complete new platform control scope: actual HTTP immutable-principal authorization, sanitized snapshots, pinned RU/EN model-double routing and readback, shared CAS/admission/fencing, A-B-A/disabled, controller failure/recovery, configuration/storage denial and internal workload authentication. PostgreSQL uses unchanged disposable gate and actual all-migration upgrade/check, append-only audit, retention refusal, row-lock competing admins and network-outside-lock proof. No live model quality/activation claim. Existing bootstrap, authorization, US01 and Full obligations remain mandatory.",
         "postgres": true,
         "release": true
+      },
+      "role_composition": {
+        "tests": [
+          "apps/api/tests/test_current_roles.py",
+          "apps/api/tests/test_current_roles_postgres.py"
+        ],
+        "evidence": "Exact source-pinned app/settings integration adds KB2 HTTP, single-active LLM control, Qwen profiles and STT telemetry; it does not change role selection, catalogs, question policy or rule algorithms. Retain complete role HTTP/catalog/restart/CAS and PostgreSQL integration checks. Direct role/question/rule source changes still select their complete existing owners; any shared source-pair drift blocks for review.",
+        "postgres": true,
+        "release": true
       }
     },
     "sources": [
@@ -845,7 +854,7 @@
           "create_app"
         ],
         "components": [
-          "roles",
+          "role_composition",
           "bootstrap",
           "authorization",
           "st01_first_turn",
@@ -884,7 +893,7 @@
           "RuntimeSettings.__post_init__"
         ],
         "components": [
-          "roles",
+          "role_composition",
           "bootstrap",
           "us01_semantic_turn",
           "llm_control"

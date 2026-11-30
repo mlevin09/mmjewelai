@@ -327,3 +327,50 @@ def test_current_shared_source_pairs_remain_exact_and_owned():
         assert len(contracts) == 1
         assert contracts[0]["source_pair"][1] == pr_impact.ast_hash((ROOT / path).read_text())
         assert "st01_first_turn" in contracts[0]["components"]
+
+
+def test_integrated_composition_keeps_runtime_contracts_without_unchanged_role_algorithms():
+    # Immutable failing PR206 source: current configuration must own its complete
+    # merge-base diff, not just the final integration commit or a sampled test set.
+    head = "e67cc0b7324e6c1289fd284026d04f8966d3e122"
+    base, paths = pr_selection.git_changes(ROOT, "5a6eab430fbfe1b0d50d82c6347a0e966eddf86c", head)
+    before = json.loads(
+        subprocess.check_output(
+            ["git", "show", head + ":tools/ci/pr_routes.json"], cwd=ROOT, text=True
+        )
+    )
+    original = pr_selection.build_selection(ROOT, paths, before, source_sha=head, merge_base=base)
+    current = pr_selection.build_selection(ROOT, paths, CONFIG, source_sha=head, merge_base=base)
+    original_targets = {t for group in original["suites"].values() for t in group["targets"]}
+    current_targets = {t for group in current["suites"].values() for t in group["targets"]}
+    unchanged_algorithms = {
+        "packages/domain/tests/test_roles.py",
+        "packages/domain/tests/test_questions.py",
+        "packages/domain/tests/test_questions_v2.py",
+        "packages/domain/tests/test_rules.py",
+        "packages/domain/tests/test_rules_v2.py",
+    }
+    assert not current["blocked_reasons"]
+    assert current["needs_database"] and current["full_regression_required"]
+    assert current_targets == original_targets - unchanged_algorithms
+    assert "apps/api/tests/test_current_roles.py" in current_targets
+    assert "apps/api/tests/test_current_roles_postgres.py" in current_targets
+
+
+def test_composition_registration_does_not_cover_future_role_setting_changes(monkeypatch):
+    head = "e67cc0b7324e6c1289fd284026d04f8966d3e122"
+    base = "cf702764c53b011c5ac4e828b9e5ecb51736dc61"
+    path = "apps/api/src/jewelai_api/settings.py"
+    native_blob = pr_impact.blob
+
+    def changed_setting(root, revision, filename):
+        source = native_blob(root, revision, filename)
+        if revision == head and filename == path:
+            source = source.replace(
+                "len(self.studio_role_ids) != 9", "len(self.studio_role_ids) != 8"
+            )
+        return source
+
+    monkeypatch.setattr(pr_impact, "blob", changed_setting)
+    result = pr_selection.build_selection(ROOT, [path], CONFIG, source_sha=head, merge_base=base)
+    assert "shared_declaration_contract_changed:" + path in result["blocked_reasons"]
