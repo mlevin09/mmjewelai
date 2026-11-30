@@ -1,6 +1,6 @@
 # JewelAI Functional Dispatcher — Live Status
 
-**Updated UTC:** 2026-11-30T09:15:19+00:00
+**Updated UTC:** 2026-11-30T10:13:37+00:00
 **Runner:** macOS launchd, every 5 minutes while Mac online and awake.
 **Source:** approved SHA-pinned local queue; canonical Backlog remains Google Docs.
 **Execution:** independent ST-01 backend and PostgreSQL KB2 lanes run concurrently in isolated worktrees. Draft PR updates require exact-SHA review; no auto-merge or deploy.
@@ -16,8 +16,8 @@
 |---|---|---|---|
 | PR193-P1-REMEDIATION | BLOCKED | 04fb2edb45fe | Independent reviewer still requires changes after bounded rework |
 | PR192-CI-ROUTING-P1 | BLOCKED | 4280b3c80be6 | dirty implementation worktree after commit |
-| ST01-BACKEND | BLOCKED | 15b32f669d5d | dirty implementation worktree after commit |
-| ST01-KB2 | BLOCKED | c96caab76647 | dirty implementation worktree after commit |
+| ST01-BACKEND | DEV_COMMITTED | 75853d0db3d6 | Rework Codex returned; independent review queued |
+| ST01-KB2 | SUPERSEDED | c96caab76647 | Historical/versioning contract deferred to GitHub issue #204; positive flow has a separate isolated worktree |
 
 **Current:** none
 **Last event:** idle; no approved pending tasks
