@@ -1,6 +1,6 @@
 # JewelAI Functional Dispatcher — Live Status
 
-**Updated UTC:** 2026-11-30T19:39:05+00:00
+**Updated UTC:** 2026-11-30T20:04:12+00:00
 **Runner:** macOS launchd, every 5 minutes while Mac online and awake.
 **Source:** approved SHA-pinned local queue; canonical Backlog remains Google Docs.
 **Execution:** independent ST-01 backend and PostgreSQL KB2 lanes run concurrently in isolated worktrees. Draft PR updates require exact-SHA review; no auto-merge or deploy.
@@ -19,6 +19,14 @@
 | ST01-BACKEND | CI_PASS | 9f780476b336 | Both exact-head Runtime API and Web CI passed; Story E2E/merge/deploy still pending |
 | ST01-INTEGRATED | REVIEW_BLOCKED | 7793352c4d3d | Repeated independent rejection: bounded autonomous review requires new diagnosis; other lanes continue |
 | ST01-POSITIVE-KB2 | REVIEW_BLOCKED | 8f5bfb262d17 | Repeated independent rejection: bounded autonomous review requires new diagnosis; other lanes continue |
+
+## ST-01 user-outcome gate (verified evidence only)
+
+**Delivery:** NOT_DONE
+**Evidence-backed coverage:** 0/100
+**Missing:** real_ru_first_turn, real_en_first_turn, qualified_kb2, durable_state_reply_reload, tenant_and_state_protection, exact_head_required_ci, merged_sha, preprod_deployed_sha, preprod_authenticated_https_e2e, owner_acceptance
+
+Score is evidence coverage, not completion by CI or developer claim.
 
 **Current:** none
 **Last event:** idle; no approved pending tasks
