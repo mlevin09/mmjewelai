@@ -180,7 +180,9 @@ def test_active_profiles_a_b_a_route_and_read_actual_receipts_unchanged(
         assert result["evidence"]["meaning_origin"] == "unavailable"
         assert result["current_revision"]["revision_id"] == str(before.revision_id)
         assert post(client, other_sid, other_oid, request).json() == result
-    assert [len(endpoints[r["endpoint"]].calls) for r in rows] == [4, 4]
+    # A failed primary interpretation must not invoke a second model reply.
+    # Otherwise the test would require violating D3 fail-closed semantics.
+    assert [len(endpoints[r["endpoint"]].calls) for r in rows] == [4, 3]
 
 
 @pytest.mark.parametrize(
