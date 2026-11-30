@@ -189,25 +189,25 @@ _require(
     'default     = "jewelai-preprod-google-generative-language-api-key"',
     "exact existing preprod Google secret ID",
 )
-_require(
+_forbid(
     preprod_services,
-    'TEXT_UNDERSTANDING_PROVIDER               = "google"',
-    "explicit preprod text-understanding provider",
+    'TEXT_UNDERSTANDING_PROVIDER',
+    "no Google Text Understanding in the preprod conversational API",
 )
-_require(
+_forbid(
     preprod_services,
-    'GOOGLE_TEXT_UNDERSTANDING_MODEL           = "gemini-3.1-flash-lite"',
-    "explicit preprod text-understanding model",
+    'GOOGLE_TEXT_UNDERSTANDING_MODEL',
+    "no Google Text Understanding model in the preprod conversational API",
 )
 _require(
     preprod_services,
     'name = "GOOGLE_GENERATIVE_LANGUAGE_API_KEY"',
-    "API receives the existing Google secret through Secret Manager",
+    "Google image worker keeps its separate generation credential",
 )
 _require(
     preprod_iam,
-    'toset(["api", "worker"])',
-    "Google secret access is limited to the API and generation worker",
+    'for_each  = local.google_generation_enabled ? toset(["worker"]) : toset([])',
+    "Google generation secret belongs to worker, not the conversational API",
 )
 _require(
     preprod_database,
@@ -721,8 +721,8 @@ preprod_google_access = _resource(
 )
 _require(
     preprod_google_access,
-    'toset(["api", "worker"])',
-    "preprod Google secret limited to API text intake and generation worker",
+    'toset(["worker"])',
+    "preprod Google generation secret limited to image worker",
 )
 _require(
     preprod_google_access,

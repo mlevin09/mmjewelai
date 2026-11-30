@@ -86,7 +86,7 @@ resource "google_secret_manager_secret_iam_member" "openai_key" {
 }
 
 resource "google_secret_manager_secret_iam_member" "google_generative_language_key" {
-  for_each  = local.google_generation_enabled ? toset(["api", "worker"]) : toset([])
+  for_each  = local.google_generation_enabled ? toset(["worker"]) : toset([])
   project   = var.project_id
   secret_id = local.google_generative_language_secret_resource_id
   role      = "roles/secretmanager.secretAccessor"

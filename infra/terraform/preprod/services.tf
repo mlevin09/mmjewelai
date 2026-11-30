@@ -18,11 +18,7 @@ locals {
     GENERATION_TASK_OIDC_AUDIENCE         = google_cloud_run_v2_service.worker.uri
     GENERATION_PROFILES_JSON              = var.generation_profiles_json
     STT_SERVICE_URL                       = local.stt_enabled ? google_cloud_run_v2_service.stt[0].uri : ""
-    }, local.google_generation_enabled ? {
-    TEXT_UNDERSTANDING_PROVIDER               = "google"
-    GOOGLE_TEXT_UNDERSTANDING_MODEL           = "gemini-3.1-flash-lite"
-    GOOGLE_TEXT_UNDERSTANDING_TIMEOUT_SECONDS = "30"
-    } : {}, var.prompt_enrichment_release_json != "" ? {
+    }, var.prompt_enrichment_release_json != "" ? {
     PROMPT_ENRICHMENT_ENABLED                        = "true"
     PROMPT_ENRICHMENT_KNOWLEDGE_ARTIFACT_ROOT        = "/app/knowledge-release/knowledge"
     PROMPT_ENRICHMENT_KNOWLEDGE_PACKAGE_ID           = local.enrichment_release.package_id
@@ -124,18 +120,6 @@ resource "google_cloud_run_v2_service" "api" {
         }
       }
 
-      dynamic "env" {
-        for_each = local.google_generation_enabled ? [1] : []
-        content {
-          name = "GOOGLE_GENERATIVE_LANGUAGE_API_KEY"
-          value_source {
-            secret_key_ref {
-              secret  = local.google_generative_language_secret_resource_id
-              version = "latest"
-            }
-          }
-        }
-      }
 
       volume_mounts {
         name       = "cloudsql"

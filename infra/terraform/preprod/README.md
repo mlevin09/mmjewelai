@@ -103,4 +103,4 @@ inference service. Model pins, measured capacity and private connectivity must b
 verified first. Preserve the STT caller network when enabled. See the
 [unapplied connectivity plan and evidence](../../../docs/operations/qwen-private-runtime.md)
 for the 60s request budget, real-inference gates and remaining blockers. Legacy
-Google Text Intake is separate and remains available for historical consumers.
+Google Text Intake remains legacy code only, not wired into preprod API or Prompt Enrichment. Its text-understanding environment settings and Google API credential are removed from preprod API. Google image generation remains available through the separate worker and its own credential.
