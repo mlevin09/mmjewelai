@@ -278,3 +278,110 @@ sapphire→emerald не PASS; direct lab bypass не использовался.
 IAM/VPC, shared DB, migration, activation, deployment, push и merge не выполнялись.
 Final-head hosted CI **NOT RUN**; будущий CI_PASS остаётся **NOT DELIVERED**, пока
 реальный journey не принят.
+
+## Исправление reviewer setup после `f384d92a`
+
+Перевод последнего раздела EN MASTER. Он обновляет local verification, но не закрывает
+US-01. Начальный SHA `f384d92af09c3ecdf03e9ba2bcc80b2395e896c4`, дерево чистое.
+Повторные live connector reads: `jewelai-v2` — `5a6eab430fbfe1b0d50d82c6347a0e966eddf86c`,
+Draft PR206 — `e67cc0b7324e6c1289fd284026d04f8966d3e122`. PR203/205/193/192/200
+сохраняют указанные выше heads, Draft/unmerged. Git DNS недоступен в sandbox;
+live evidence получено GitHub connector. Для локального starting SHA PR workflow runs
+отсутствуют. Текущее задание запрещает push и cloud/shared changes, поэтому hosted CI
+на final local HEAD в нём не получить.
+
+Прочитаны canonical Protocol2.0, Architecture0.5/D3, одобренные решения Boundary1.1,
+US-01, Backlog/Handoff, issue204 и фактические merged/local исходники. Deployed SHA,
+live migrations и real Qwen/Studio — NOT VERIFIED.
+
+### Инвариант и контрпример до выбора исправления
+
+Для утверждения о HTTP verification должны выполниться fixtures и assertions на
+reviewed source. В предоставленном reviewer log один PASS и три **setup errors**:
+Python не смог создать временный файл ни в одной candidate directory. SQLite fixture
+и product assertion не исполнились. Изменение SO/Knowledge/runner/cap/assertions не
+исправляет execution environment.
+
+Минимальная коррекция — [документированная команда review](../../tools/ci/README.md#local-review-with-read-only-source):
+уже разрешённый writable scratch с проверкой create/write/read/delete, `TMPDIR`,
+запрет bytecode/cache writes и точные source paths API/packages/worker. Команда требует
+чистое дерево и неизменный HEAD до/после выполнения, останавливается при ошибке `mktemp`
+или пустом пути. Она не предоставляет sandbox-права; полностью read-only sandbox
+по-прежнему BLOCKED. Исходники приложения не изменяются. Product/tests/runner/ownership/
+cap/contracts для этой коррекции не менялись.
+
+До: предоставленные reviewer **1 passed / 3 setup errors**, не новый product RED.
+После: те же четыре native cases **4 passed за57.78s**, exit0; RU/EN HTTP и A→B→A
+assertions реально выполнены. Это исправление harness, не product RED/GREEN.
+
+### Свежие ограниченные доказательства
+
+- Оба полных hosted failure logs получены заново; SHA256 совпадают с указанными выше:
+  Runtime142355 bytes, Terraform12388 bytes. Runtime collected1210, bodies0;
+  Terraform fmt упал до validate. Старый migration PASS не квалифицирует local PG tests.
+- Native collection на `f384d92a`: API697 + Auth19 + Domain13 + CI61 = **790**.
+  Все39 targets имеют ownership; прежняя функция cap800 принимает число. PostgreSQL и
+  отдельная Full obligation сохранены. Collection не означает790 прошедших тестов.
+- Recursive Terraform fmt и существующие safety invariants PASS; plan/apply не было.
+- Отдельный platform-admin HTTP test: **1 passed за20.04s**. Synthetic receipt сохраняет
+  disabled→A, stale activation409, A→B после drain, EN наA и RU наB, прежний replay после
+  смены модели и restart. Tenant roles без platform principal grant получают403,
+  unauthenticated —401.
+- PostgreSQL safety gate отклоняет среду до connection/DDL:
+  `B2 PostgreSQL target is not independently verified disposable storage`.
+  PostgreSQL assertions **NOT EXECUTED**. Первый отдельный probe не имел package imports;
+  после точных checkout source paths получен реальный safety refusal. Import error —
+  дефект локальной команды, не результат БД.
+
+Фактический synthetic HTTP input→output:
+
+| Ввод | Committed State и ответ |
+|---|---|
+| `I want elegant white gold earrings with two sapphires` | `earrings`, `gold`, `white`, explicit/unconfirmed; ответ уточняет два упомянутых сапфира на пару или на каждую серьгу. |
+| `Хочу элегантные серьги из белого золота с двумя сапфирами` | Те же три accepted values; RU ответ уточняет распределение упомянутых сапфиров. |
+
+В обоих случаях ACCEPT×3, CLARIFY×2. Stone group, origin, shape и quantity distribution
+не записаны. Хеши исходного текста:
+`abff4e89fe0fd2bce7d132381c535bb032710652e9cb7a29873ada73c36c655b` (EN),
+`a8ea525bc997434cdaa9f86c9a3d36e5b20f76efd9d5ea11c83e65108d879201` (RU).
+SHA256 admin receipt:
+`fbd1f4c2fddc408c30d9b7fcf11ff8c65be5ac565c653fd076fae68445fc41c1`.
+`origin=model` в DTO описывает injected fixture output: SQLite/test auth/Knowledge1.1/
+model+driver doubles, не real inference. Compact-wire test вызывает реальный Qwen adapter
+с controlled HTTP responses, проверяет zero Google text calls, exact source/reply,
+duplicate POST и restarted GET без новой inference.
+
+Отдельный read-only reviewer независимо выполнил **12 passed за88.09s**, без skips/setup
+errors, на том же product SHA: compact-wire RU/EN, A→B→A, Admin HTTP/restart,
+source/CAS/tenant rejection, LOCK, rollback/delivery honesty, четыре rehashed tamper cases
+и failed-primary fallback. Два дополнительных независимых RU/EN HTTP probes подали
+`emerald` с точным sapphire source и ложный emerald-saved reply: записались только
+earrings/gold/white, stone/count остались CLARIFY, delivery — `fallback / invalid_reply`.
+Duplicate POST, GET и new-app replay совпали, Google text calls0. Это fail-closed proof
+на специально неверном model output, не улучшенное качество Qwen. SHA256 независимого
+synthetic receipt: `3bda0e0a0c1ed31ead5987521275bfeae24d13bc4330abd24ed173f2deeaa703`.
+
+### Оставшиеся product gates и точное решение
+
+Reviewer прав относительно KB2: `natural_turn.execute`, `_evaluate_record`,
+`deliver_pending` связывают и читают artifact1.x; `KnowledgeContractVersion` допускает
+только1.0/1.1. KB2 HTTP API не является источником turn commit/replay. Формальный
+посторонний retrieval ради заявления об интеграции не добавлен. Решения3–6 ADR0048
+оставляют version dispatch/binding/Rules integration отдельно одобряемой phaseC;
+issue204 откладывает durable binding, разрешая лишь ограниченное read demo.
+
+Нужно конкретно одобрить additive versioned session/turn binding и reader с KB2 release ID,
+sealed manifest/checksum, policy revision, exact retrieved term/claim/evidence revisions
+и источником Matrix policy. Старый1.x decoder/proof/hash path сохраняется для истории;
+новые KB2 turns не переходят скрыто на1.x и не выдумывают mappings. Возможно использовать
+существующий JSON storage; необходимость SQL migration не предполагается. Это decision
+package, не implemented/approved schema. Development skill требует: “For undefined
+semantics, stop the affected work and present the smallest concrete Owner decision;
+do not invent it.” [Точный skill](../../.agents/skills/jewelai-functional-development/SKILL.md).
+
+Для real delivery также нужен reviewed private API/controller/inference route и bounded
+host driver по ADR0049, затем actual RU/EN Qwen и authenticated Studio reload. Прежние
+74.68s/sapphire→emerald остаются FAIL; direct lab bypass не использовался. Нет Google text
+replacement, удаления historical API, model activation, shared migration, network/IAM,
+deployment/push/merge. Статус: **LOCAL HARNESS VERIFIED / HOSTED CI NOT RUN /
+US-01 NOT DELIVERED**.

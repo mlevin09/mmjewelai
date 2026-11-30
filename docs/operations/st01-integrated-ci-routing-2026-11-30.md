@@ -1,7 +1,7 @@
 # ST-01 integrated CI routing correction (EN MASTER)
 
 Status: local executable routing repair; **HOSTED CI NOT RUN / STORY NOT DELIVERED**.
-The final section records the escalated repair; earlier sections retain prior evidence.
+The final section records the reviewer-harness correction; earlier sections retain prior evidence.
 Independent review and final-head hosted CI remain pending. No push, merge,
 deployment, shared database operation or model invocation is part of this repair.
 [RU translation](st01-integrated-ci-routing-2026-11-30.ru.md).
@@ -287,3 +287,114 @@ The reported74.68s sapphire→emerald failure is not a PASS and was not re-probe
 a direct lab bypass. No public ingress, IAM/VPC, shared DB, migration, activation,
 deployment, push or merge was performed. Hosted final-head CI is **NOT RUN**;
 even later CI_PASS must remain **NOT DELIVERED** until the real journey is accepted.
+
+## Reviewer setup-error follow-through from `f384d92a`
+
+This section supersedes the local verification status above. It does not close US-01.
+Starting source: `f384d92af09c3ecdf03e9ba2bcc80b2395e896c4`, clean working tree.
+Fresh connector reads again show `jewelai-v2` at `5a6eab430fbfe1b0d50d82c6347a0e966eddf86c`
+and Draft PR206 at `e67cc0b7324e6c1289fd284026d04f8966d3e122`. Dependency PRs203/205/193/192/200
+retain the heads listed above and remain Draft/unmerged. Git network DNS is unavailable
+in this sandbox; the GitHub connector supplied the live evidence. No PR workflow runs
+exist for the starting local SHA. The assignment explicitly prohibits push and cloud/shared
+changes, so hosted final-head CI cannot be obtained in this task.
+
+Current canonical Protocol2.0, Architecture0.5/D3, approved Boundary1.1 decisions, US-01,
+Backlog/Handoff and issue204 were read, alongside the exact merged and local source.
+Deployed SHA, live migration state and real Qwen/Studio remain NOT VERIFIED.
+
+### Invariant and counterexample before choosing a change
+
+An HTTP verification claim requires its fixtures and assertions to execute against the
+reviewed source. The supplied reviewer log has one pass and three **setup errors**:
+Python could not create a temporary file in any candidate directory. Neither SQLite
+fixture nor the affected product assertion ran. Changing SO, Knowledge, the runner,
+budget or assertions cannot repair that execution environment.
+
+The smallest correction is the [documented local review invocation](../../tools/ci/README.md#local-review-with-read-only-source):
+use already permitted writable scratch, prove create/write/read/delete, set `TMPDIR`,
+disable bytecode/cache writes and pin `PYTHONPATH` to this checkout's API, packages and
+worker sources. This does not grant sandbox rights. A fully read-only execution sandbox
+must still report BLOCKED. Application source remains read-only during verification.
+No product, test, CI runner, ownership, cap or contract was changed for this correction.
+
+Observed before: reviewer **1 passed / 3 setup errors**, supplied evidence, not a new
+product RED. Observed after: the same four native cases **4 passed in57.78s**, exit0;
+the positive RU/EN API assertions and A→B→A assertions actually executed. This is a
+harness correction, not an executable product RED/GREEN claim.
+
+### Fresh bounded evidence
+
+- Both complete hosted failure logs were fetched again. Their bytes match the SHA256
+  values recorded above: Runtime142355 bytes and Terraform12388 bytes. Runtime collected
+  1210 and executed zero bodies; Terraform formatting failed before validation. The
+  older successful migration step does not qualify the local candidate's PostgreSQL tests.
+- Fresh native collection at `f384d92a`: API697 + Auth19 + Domain13 + CI61 = **790**.
+  All39 target reasons remain mapped; the unchanged800-case function accepts that count.
+  PostgreSQL and separate Full obligations remain set. Collection is not790 passing tests.
+- Recursive Terraform formatting and existing safety invariants PASS. No plan/apply.
+- The separate platform-admin HTTP test PASS, **1 passed in20.04s**. Its retained synthetic
+  receipt shows disabled→A, stale activation409, A→B after drain, EN onA and RU onB,
+  unchanged old replay after selection change and process restart. Tenant roles without
+  a platform principal grant receive403; unauthenticated requests receive401.
+- Disposable PostgreSQL gate refuses this environment before connection/DDL:
+  `B2 PostgreSQL target is not independently verified disposable storage`.
+  PostgreSQL assertions are **NOT EXECUTED**, not PASS. An initial standalone gate probe
+  lacked package imports; rerunning with exact-checkout sources reached this real safety
+  refusal. The import error was a local command defect, not a database result.
+
+Actual synthetic HTTP input→output, retained in that admin test:
+
+| Input | Committed State and reply |
+|---|---|
+| `I want elegant white gold earrings with two sapphires` | `earrings`, `gold`, `white`, explicit and unconfirmed; reply asks whether the two mentioned sapphires are for the pair or each earring. |
+| `Хочу элегантные серьги из белого золота с двумя сапфирами` | Same three accepted values; RU reply asks how the mentioned sapphires should be distributed. |
+
+Both inputs yield ACCEPT×3 and CLARIFY×2. No stone group, origin, shape or quantity
+distribution is committed. Original source hashes are
+`abff4e89fe0fd2bce7d132381c535bb032710652e9cb7a29873ada73c36c655b` (EN) and
+`a8ea525bc997434cdaa9f86c9a3d36e5b20f76efd9d5ea11c83e65108d879201` (RU).
+The admin receipt's SHA256 is
+`fbd1f4c2fddc408c30d9b7fcf11ff8c65be5ac565c653fd076fae68445fc41c1`.
+The schema's `origin=model` describes the injected fixture output; these runs use
+SQLite, test authentication, Knowledge1.1 and model/driver doubles, not real inference.
+The compact-wire test exercises the actual Qwen adapter with controlled HTTP responses
+and asserts zero legacy Google text-understanding calls. It preserves exact source,
+reply, duplicate POST and restarted GET without another model invocation.
+
+A separate read-only reviewer independently executed **12 passed in88.09s**, no skips
+or setup errors, on the same product SHA: compact-wire RU/EN, A→B→A, Admin HTTP/restart,
+source/CAS/tenant rejection, LOCK, rollback/delivery honesty, four rehashed tamper cases
+and failed-primary fallback. Two additional independent RU/EN HTTP probes proposed
+`emerald` from the exact sapphire source and attempted a false emerald-saved reply:
+only earrings/gold/white committed, stones/count remained CLARIFY, and delivery became
+`fallback / invalid_reply`. Duplicate POST, GET and new-app replay matched; Google text
+calls remained zero. This verifies fail-closed behavior with fabricated adverse model
+output, not improved Qwen semantics. Independent synthetic receipt SHA256:
+`3bda0e0a0c1ed31ead5987521275bfeae24d13bc4330abd24ed173f2deeaa703`.
+
+### Unresolved product gates and decision boundary
+
+The reviewer is correct about KB2: `natural_turn.execute`, `_evaluate_record` and
+`deliver_pending` still bind/read artifact1.x; `KnowledgeContractVersion` allows only1.0/1.1.
+The added KB2 HTTP API is not the turn's commit/replay source. No detached retrieval was
+added merely to claim KB2 integration. ADR0048 decisions3–6 reserve version dispatch, binding
+and Rules integration for separately approved phaseC; issue204 explicitly defers durable
+binding while permitting a limited read demonstration.
+
+The concrete remaining decision is to approve an additive versioned session/turn binding
+and reader that pins KB2 release ID, sealed manifest/checksum, policy revision and the
+exact retrieved term/claim/evidence revisions, plus the source of Matrix policy. Retain
+the original1.x decoder/proof/hash path for historical sessions; new KB2 turns must not
+fallback to1.x or invent missing domain mappings. Existing JSON storage may suffice;
+SQL migration is not presumed necessary. This is a decision package, not an implemented
+or approved schema. The development skill requires: “For undefined semantics, stop the
+affected work and present the smallest concrete Owner decision; do not invent it.”
+See [the exact skill](../../.agents/skills/jewelai-functional-development/SKILL.md).
+
+Real delivery additionally needs the reviewed private API/controller/inference route and
+bounded host driver under ADR0049, followed by actual RU/EN Qwen and authenticated Studio
+reload verification. The reported74.68s sapphire→emerald result remains FAIL; it was not
+reclassified or probed through a direct lab bypass. No Google text replacement, historical
+API deletion, model activation, shared migration, network/IAM change or deployment occurred.
+Status: **LOCAL HARNESS VERIFIED / HOSTED CI NOT RUN / US-01 NOT DELIVERED**.

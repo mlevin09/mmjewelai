@@ -81,3 +81,74 @@ git diff --check
 Do not invoke full Runtime API or `full_units.py` as a selector smoke. No manual Full Regression
 without explicit authorization. Source-pair registrations and ownership evidence require
 independent review; test success alone is not acceptance of coverage sufficiency.
+
+## Local review with read-only source
+
+[Russian explanation and evidence](../../docs/operations/st01-integrated-ci-routing-2026-11-30.ru.md#исправление-reviewer-setup-после-f384d92a).
+
+Read-only application review still needs an explicitly permitted writable directory for
+pytest fixtures, SQLite files and evidence. A fully read-only execution sandbox cannot run
+these fixtures. `No usable temporary directory found` is a setup error, not a failing
+product assertion or a passing skipped test. Do not patch `tempfile`, bypass sandbox
+permissions, relax assertions or change the PostgreSQL gate to make it disappear.
+
+From the exact reviewed checkout, the following bounded command verifies scratch writes,
+pins imports to that checkout (including subprocesses), and runs the three native tests
+that previously produced four results: RU/EN wire-to-State/reload, controller A→B→A and
+CI ownership. Use a **new** directory under an already writable root. If creation/probing
+fails, report the execution-environment blocker; merely setting `TMPDIR` grants no rights.
+
+```sh
+ST01_REVIEW_TMP="$(mktemp -d /private/tmp/st01-review.XXXXXX)" || exit 1
+TMPDIR="$ST01_REVIEW_TMP" PYTHONDONTWRITEBYTECODE=1 python3 - "$ST01_REVIEW_TMP" <<'PY'
+from pathlib import Path
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+root = Path.cwd().resolve()
+if len(sys.argv) != 2 or not sys.argv[1] or not Path(sys.argv[1]).is_dir():
+    raise SystemExit("BLOCKED: explicit writable scratch is required")
+scratch = Path(sys.argv[1]).resolve()
+def source_identity():
+    if subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=all"]):
+        raise SystemExit("BLOCKED: reviewed checkout must be clean")
+    return subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+head = source_identity()
+with tempfile.TemporaryDirectory(dir=scratch) as probe:
+    path = Path(probe) / "write-read"
+    path.write_bytes(b"scratch probe")
+    assert path.read_bytes() == b"scratch probe"
+sources = [root, root / "apps/api/src", root / "workers/generation/src",
+           *sorted((root / "packages").glob("*/src"))]
+env = {**os.environ, "PYTHONPATH": os.pathsep.join(map(str, sources)),
+       "PYTHONDONTWRITEBYTECODE": "1", "TMPDIR": str(scratch), "PYTEST_ADDOPTS": ""}
+targets = [
+    "apps/api/tests/test_natural_turn.py::test_compact_qwen_wire_uses_real_so_commit_and_retained_reply",
+    "apps/api/tests/test_llm_admin_control.py::test_a_b_a_disable_cross_instance_leases_cas_failure_and_restart",
+    "tools/ci/tests/test_declaration_ownership.py::test_integrated_composition_keeps_runtime_contracts_without_unchanged_role_algorithms",
+]
+command = [sys.executable, "-m", "pytest", "-c", "apps/api/pyproject.toml",
+           "-p", "no:cacheprovider", "-q", *targets]
+with (scratch / "pytest.log").open("w") as log:
+    result = subprocess.run(command, cwd=root, env=env, stdout=log, stderr=subprocess.STDOUT)
+if source_identity() != head:
+    raise SystemExit("BLOCKED: source changed during verification")
+(scratch / "receipt.json").write_text(json.dumps({
+    "source_sha": head, "source_root": str(root), "command": command,
+    "exitcode": result.returncode,
+    "boundary": "SQLite, test authentication, Knowledge 1.1, controlled model/driver responses",
+}, indent=2) + "\n")
+print((scratch / "pytest.log").read_text())
+print("Evidence:", scratch, "source:", head, "exit:", result.returncode)
+raise SystemExit(result.returncode)
+PY
+```
+
+These are real application HTTP/persistence tests with simulated external boundaries;
+they do not prove real Qwen, KB2-backed commits, PostgreSQL, browser acceptance or hosted CI.
+Keep raw logs local/private and retain their exit status. Do not use `--basetemp` against
+an existing evidence directory: pytest may delete its contents. No source/fixture/runner
+change is needed to correct this invocation.
