@@ -224,3 +224,21 @@ Matrix и State должны совпасть в рамках того же до
 переинтерпретация истории. Новых public/durable contracts, миграций, зависимостей,
 Parser artifacts или Knowledge releases нет. Lexical validation ограничена;
 она не квалифицирует произвольный профессиональный язык.
+
+## ST-01 private runtime configuration followthrough — 30 November 2026
+
+Implementation proposal under the Owner's backend/infra assignment; not activated.
+The 90s per-call default cannot fit the existing 60s API request. Runtime settings
+now expose bounded inference/token limits, reject Cloud Run loopback and disable
+ambient proxy routing. Semantic transport requests the existing DTO shape as a
+JSON grammar; SO validation and historical receipts remain authoritative. No
+public/durable contract, provider choice, Google path or schema migration changes.
+
+Preprod has disabled-by-default machine-Qwen environment/Direct-VPC wiring with
+capacity and STT-network preservation checks. Actual private connectivity and
+serving configuration remain unverified. Alternatives rejected: silently extending
+the public timeout, Google substitution, exposing the lab publicly, switching the
+STT caller interface, or treating an operator tunnel as a deployed endpoint.
+Consequences: slow/unavailable inference remains explicit degraded delivery;
+config-only tests cannot qualify model quality or prove the positive story.
+See [runtime evidence and unapplied plan](../operations/qwen-private-runtime.md).

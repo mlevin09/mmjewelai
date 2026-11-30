@@ -865,7 +865,10 @@ def test_genuine_new_model_wording_is_checked_and_saved_not_replaced_by_template
         assert get(client, sid, oid).json() == result.json()
 
 
-def test_compact_qwen_wire_uses_real_so_commit_and_retained_reply(engine, real_config):
+@pytest.mark.parametrize("locale,original", [("en", EN), ("ru", RU)])
+def test_compact_qwen_wire_uses_real_so_commit_and_retained_reply(
+    engine, real_config, locale, original
+):
     import httpx
 
     from jewelai_api.conversation_qwen import QwenConversationAdapter
@@ -877,7 +880,8 @@ def test_compact_qwen_wire_uses_real_so_commit_and_retained_reply(engine, real_c
         context = json.loads(packet["messages"][1]["content"])
         sent.append(packet)
         if len(sent) == 1:
-            assert packet["response_format"] == {"type": "json_object"}
+            assert packet["response_format"]["type"] == "json_object"
+            assert packet["response_format"]["schema"]["required"] == ["intent", "changes"]
             assert "arbitration" not in context and "source_parse" not in context
             raw = {
                 "intent": "creation",
@@ -890,11 +894,31 @@ def test_compact_qwen_wire_uses_real_so_commit_and_retained_reply(engine, real_c
                         "source_phrase": phrase,
                     }
                     for target, value, owner, phrase in [
-                        ("jewelry_type", "earrings", "product", "earrings"),
-                        ("metal.material", "gold", "product_body", "gold"),
-                        ("metal.color", "white", "product_body", "white"),
-                        ("stone.material", "sapphire", "stone", "sapphires"),
-                        ("stone.count", 2, "stone", "two"),
+                        (
+                            "jewelry_type",
+                            "earrings",
+                            "product",
+                            "earrings" if locale == "en" else "серьги",
+                        ),
+                        (
+                            "metal.material",
+                            "gold",
+                            "product_body",
+                            "gold" if locale == "en" else "золота",
+                        ),
+                        (
+                            "metal.color",
+                            "white",
+                            "product_body",
+                            "white" if locale == "en" else "белого",
+                        ),
+                        (
+                            "stone.material",
+                            "sapphire",
+                            "stone",
+                            "sapphires" if locale == "en" else "сапфирами",
+                        ),
+                        ("stone.count", 2, "stone", "two" if locale == "en" else "двумя"),
                     ]
                 ],
             }
@@ -905,8 +929,13 @@ def test_compact_qwen_wire_uses_real_so_commit_and_retained_reply(engine, real_c
                 "metal.color": "white",
             }
             raw = {
-                "text": "Your white gold earrings are saved. Are the two mentioned sapphires "
-                "for the pair or for each earring?"
+                "text": (
+                    "Your white gold earrings are saved. Are the two mentioned sapphires "
+                    "for the pair or for each earring?"
+                    if locale == "en"
+                    else "Серьги из белого золота сохранены. Как распределить упомянутые сапфиры: "
+                    "два на пару или на каждую серьгу?"
+                )
             }
         return httpx.Response(
             200,
@@ -919,8 +948,8 @@ def test_compact_qwen_wire_uses_real_so_commit_and_retained_reply(engine, real_c
     model = QwenConversationAdapter(
         Model().config, client=httpx.Client(transport=httpx.MockTransport(transport))
     )
-    with real_client(engine, real_config, conversation_model=model) as (client, app, _):
-        sid, oid, before, request = prepare(client, app, "en", " \n" + EN + "\r\n")
+    with real_client(engine, real_config, conversation_model=model) as (client, app, legacy):
+        sid, oid, before, request = prepare(client, app, locale, " \n" + original + "\r\n")
         result = post(client, sid, oid, request)
         assert result.status_code == 201, result.json()
         body = result.json()
@@ -938,6 +967,7 @@ def test_compact_qwen_wire_uses_real_so_commit_and_retained_reply(engine, real_c
             assert request["original_text"][fact["start"] : fact["end"]] == fact["text"]
         assert get(client, sid, oid).json() == post(client, sid, oid, request).json() == body
         assert len(sent) == 2
+        assert not legacy.calls
     with real_client(engine, real_config, conversation_model=None) as (client, _, _):
         assert get(client, sid, oid).json() == body
 

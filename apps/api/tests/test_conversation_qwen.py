@@ -52,7 +52,7 @@ def test_two_phases_raw_independence_and_committed_context(context_inputs):
         assert data["original_text"] == context.original_text
         assert data["revision_id"] == str(context_inputs["committed_revision"].revision_id)
         assert body["chat_template_kwargs"] == {"enable_thinking": False}
-        assert body["max_tokens"] == 512
+        assert body["max_tokens"] == (512 if not seen else 192)
         assert {
             k: body[k]
             for k in (
@@ -227,3 +227,136 @@ def test_explicit_configuration_default_disabled_no_google_key(monkeypatch):
     }.items():
         monkeypatch.setenv("ST01_CONVERSATION_" + name, value)
     assert _conversation_config() == config()
+
+
+@pytest.mark.parametrize("provider", ["google", "gemini", "", "openai"])
+def test_st01_never_selects_legacy_provider(monkeypatch, provider):
+    from jewelai_api.settings import _conversation_config
+
+    monkeypatch.setenv("ST01_CONVERSATION_PROVIDER", provider)
+    with pytest.raises(ValueError):
+        _conversation_config()
+
+
+def configure_env(monkeypatch):
+    monkeypatch.setenv("ST01_CONVERSATION_PROVIDER", "qwen")
+    for name in ("endpoint", "model", "model_sha256", "runtime_build"):
+        monkeypatch.setenv("ST01_CONVERSATION_" + name.upper(), getattr(config(), name))
+
+
+def test_runtime_limits_are_explicit_and_fit_preprod(monkeypatch):
+    from jewelai_api.settings import _conversation_config
+
+    configure_env(monkeypatch)
+    monkeypatch.setenv("ST01_CONVERSATION_TIMEOUT_SECONDS", "18")
+    monkeypatch.setenv("ST01_CONVERSATION_MAX_TOKENS", "384")
+    monkeypatch.setenv("ST01_CONVERSATION_REPLY_MAX_TOKENS", "128")
+    actual = _conversation_config()
+    assert actual.timeout_seconds == 18
+    assert actual.max_tokens == 384
+    assert actual.reply_max_tokens == 128
+    assert config().timeout_seconds <= 20
+
+
+@pytest.mark.parametrize("value", ["nan", "inf", "0", "-1", "21", "bad"])
+def test_invalid_runtime_budget_fails_startup(monkeypatch, value):
+    from jewelai_api.settings import _conversation_config
+
+    configure_env(monkeypatch)
+    monkeypatch.setenv("ST01_CONVERSATION_TIMEOUT_SECONDS", value)
+    with pytest.raises(ValueError):
+        _conversation_config()
+
+
+def test_cloud_run_cannot_use_operator_loopback(monkeypatch):
+    from jewelai_api.settings import _conversation_config
+
+    configure_env(monkeypatch)
+    monkeypatch.setenv("K_SERVICE", "jewelai-preprod-api")
+    with pytest.raises(ValueError, match="loopback"):
+        _conversation_config()
+
+
+@pytest.mark.parametrize("ip", ["192.0.2.1", "198.51.100.1", "203.0.113.1", "240.0.0.1"])
+def test_reserved_addresses_are_not_private_runtime_endpoints(ip):
+    with pytest.raises(ValueError):
+        replace(config(), endpoint=f"http://{ip}:8080/v1/chat/completions")
+
+
+def test_default_transport_ignores_ambient_proxies(monkeypatch):
+    monkeypatch.setenv("HTTP_PROXY", "http://untrusted-proxy.invalid:8080")
+    monkeypatch.setenv("HTTPS_PROXY", "http://untrusted-proxy.invalid:8080")
+    adapter = QwenConversationAdapter(config())
+    try:
+        assert adapter._client.trust_env is False
+    finally:
+        adapter._client.close()
+
+
+def test_semantic_grammar_preserves_untrusted_boundary():
+    from jewelai_api.conversation_qwen import semantic_wire_schema
+
+    schema = semantic_wire_schema()
+    change = schema["properties"]["changes"]["items"]
+    assert schema["additionalProperties"] is False
+    assert change["additionalProperties"] is False
+    assert "source" not in change["properties"]
+    assert "proposal_id" not in change["properties"]
+    assert {"source_phrase", "selection_index", "quantity_scope", "operation"} <= set(
+        change["properties"]
+    )
+    assert "based_on_revision" not in schema["properties"]
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        [
+            {
+                "target": "jewelry_type",
+                "value": "earrings",
+                "component": "product",
+                "disposition": "selection",
+                "source_phrase": "earrings",
+                "selection_index": 0,
+            }
+        ],
+        [
+            {
+                "target": "stone.count",
+                "value": 2,
+                "component": "stone",
+                "disposition": "selection",
+                "source_phrase": "two",
+                "quantity_scope": "guess",
+            }
+        ],
+        [
+            {
+                "target": "jewelry_type",
+                "value": "earrings",
+                "component": "product",
+                "disposition": "selection",
+                "source_phrase": "earrings",
+                "proposal_id": "injected",
+            }
+        ],
+    ],
+)
+def test_schema_is_not_a_substitute_for_typed_validation(context_inputs, changes):
+    context = build_conversation_context(
+        **context_inputs, original_text="earrings with two sapphires", locale="en"
+    )
+    model = QwenConversationAdapter(
+        config(),
+        client=httpx.Client(
+            transport=httpx.MockTransport(
+                lambda _: httpx.Response(
+                    200, json=answer({"intent": "creation", "changes": changes})
+                )
+            )
+        ),
+    )
+    with pytest.raises(ConversationProviderError) as caught:
+        model.interpret(context)
+    assert caught.value.code == "invalid_semantics"

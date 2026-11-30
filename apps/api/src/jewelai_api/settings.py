@@ -288,7 +288,19 @@ def _conversation_config():
     values = {name.lower(): os.getenv("ST01_CONVERSATION_" + name) for name in names}
     if not all(values.values()):
         raise ValueError("Qwen requires explicit endpoint/model/artifact/runtime pins")
-    return QwenConversationConfig(**values)
+    config = QwenConversationConfig(
+        **values,
+        timeout_seconds=float(os.getenv("ST01_CONVERSATION_TIMEOUT_SECONDS", "20")),
+        max_tokens=int(os.getenv("ST01_CONVERSATION_MAX_TOKENS", "512")),
+        reply_max_tokens=int(os.getenv("ST01_CONVERSATION_REPLY_MAX_TOKENS", "192")),
+    )
+    if os.getenv("K_SERVICE"):
+        import ipaddress
+        from urllib.parse import urlsplit
+
+        if ipaddress.ip_address(urlsplit(config.endpoint).hostname).is_loopback:
+            raise ValueError("Cloud Run Qwen endpoint cannot be an operator loopback tunnel")
+    return config
 
 
 def _strict_bounded_integer(value: str | None, *, default: int, maximum: int, name: str) -> int:

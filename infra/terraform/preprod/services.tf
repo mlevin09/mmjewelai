@@ -1,5 +1,5 @@
 locals {
-  api_environment = merge(local.database_env, {
+  api_environment = merge(local.database_env, local.qwen_environment, {
     JEWELAI_ENVIRONMENT                   = var.deployment_environment
     JEWELAI_REPOSITORY_ROOT               = "/app"
     GCP_PROJECT_ID                        = var.project_id
@@ -75,12 +75,12 @@ resource "google_cloud_run_v2_service" "api" {
     max_instance_request_concurrency = var.api_concurrency
 
     dynamic "vpc_access" {
-      for_each = local.stt_enabled ? [1] : []
+      for_each = local.stt_enabled || local.qwen_enabled ? [1] : []
       content {
         egress = "PRIVATE_RANGES_ONLY"
         network_interfaces {
-          network    = google_compute_network.stt["caller"].name
-          subnetwork = google_compute_subnetwork.stt["caller"].name
+          network    = local.stt_enabled ? google_compute_network.stt["caller"].name : var.st01_qwen.network
+          subnetwork = local.stt_enabled ? google_compute_subnetwork.stt["caller"].name : var.st01_qwen.subnetwork
         }
       }
     }
@@ -173,6 +173,20 @@ resource "google_cloud_run_v2_service" "api" {
   }
 
   lifecycle {
+    precondition {
+      condition = var.st01_qwen == null ? true : (
+        var.api_max_instances * var.api_concurrency <= var.st01_qwen.serving_slots
+      )
+      error_message = "ST-01 runtime capacity must cover the configured maximum API concurrency; do not queue a one-slot CPU lab behind 200 callers. Review capacity and API limits explicitly."
+    }
+    precondition {
+      condition = var.st01_qwen == null ? true : (local.stt_enabled ? (
+        var.st01_qwen.network == google_compute_network.stt["caller"].name &&
+        var.st01_qwen.subnetwork == google_compute_subnetwork.stt["caller"].name
+      ) : true)
+      error_message = "Qwen must use the existing STT caller VPC when STT is enabled; verify private reachability without replacing that interface."
+    }
+
     precondition {
       condition     = (var.api_max_instances + var.worker_max_instances + 5) * (var.db_pool_size + var.db_max_overflow) <= var.database_max_connections - 10
       error_message = "API, worker, and five job pool capacity must leave at least ten Cloud SQL connections for operators."

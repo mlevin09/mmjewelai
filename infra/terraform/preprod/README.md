@@ -94,3 +94,13 @@ python3 infra/terraform/check_invariants.py
 
 No local validation command applies infrastructure. See [../../RUNBOOK.md](../../RUNBOOK.md) for
 protected environment setup, deployment, DNS handoff, and the bounded provider smoke test.
+
+## ST-01 machine Qwen (disabled by default)
+
+Optional `st01_qwen` configures only the API's existing Qwen adapter and private
+VPC attachment; null preserves current behavior. It does not create or expose an
+inference service. Model pins, measured capacity and private connectivity must be
+verified first. Preserve the STT caller network when enabled. See the
+[unapplied connectivity plan and evidence](../../../docs/operations/qwen-private-runtime.md)
+for the 60s request budget, real-inference gates and remaining blockers. Legacy
+Google Text Intake is separate and remains available for historical consumers.
