@@ -1,6 +1,7 @@
 # Исправление CI routing интегрированного ST-01 (RU TRANSLATION)
 
-Статус: локальное исправление routing; **CI BLOCKED / STORY NOT DELIVERED**.
+Статус: локальное исправление исполняемого routing; **HOSTED CI NOT RUN / STORY NOT DELIVERED**.
+Последний раздел описывает escalated repair; прежние разделы сохраняют историю evidence.
 Независимое review и hosted CI окончательного HEAD ещё не выполнены. Push, merge,
 deployment, операции общей БД и вызовы модели в это исправление не входят.
 [EN MASTER](st01-integrated-ci-routing-2026-11-30.md).
@@ -206,3 +207,74 @@ API, shared DB/migration, activation, push, merge или deployment не вып�
 Локальный repair commit хранится в отдельном writable checkout, поскольку Git
 metadata исходного worktree находятся вне разрешённых writable roots. Точные
 checkout/branch/SHA и final diff review указаны в handoff задания.
+## Escalated repair от `b91160753d` — исполняемый ownership (RU)
+
+Текущий статус: **HOSTED CI NOT RUN / STORY NOT DELIVERED**. Этот раздел обновляет
+статус; предыдущие разделы сохраняют историю доказательств.
+
+Повторно проверены live target/PR206 и пять dependency heads, все Draft и ancestors
+чистого starting SHA. Прочитаны текущие Working Protocol v2.0 с дополнением30ноября,
+Architecture v0.5/D3, утверждённые решения Boundary v1.1, US-01 v0.2, Backlog/Handoff
+и issue204. Git metadata исходного worktree доступны только для чтения; локальный
+commit создаётся в writable clone `/private/tmp/st01-escalated-fix-20261130`, branch
+`fix/st01-escalated-routing`. Remote mutations не разрешены.
+
+Инвариант: все изменённые native tests со всеми параметрами и затронутые
+integration/authority contracts исполняются; неизвестный ownership блокируется;
+automatic selection остаётся в пределах800. Одного подсчёта недостаточно для
+удаления coverage. Свежая collection на `b91160753d`: **API697 +Auth19 +Domain103
++CI176 =995**; неизменная budget function отклонила её до test bodies. Полные hosted
+Runtime/Terraform logs повторно получены, SHA256 совпадают с указанными выше.
+Они относятся только к прежнему remote source.
+
+Counterexample: ownership-only CI/config и caller integration добавляли неизменённые
+partition/timing/v1 tooling и90 unit tests canonical primitives. Эти unit tests не
+обнаруживают обход правил в изменённых callers; persisted HTTP lock/CAS/rollback/
+restart checks обнаруживают. Сохранены **все697 API cases,19 Auth и13 KB-domain**.
+Прямые изменения canonical algorithms по-прежнему выбирают complete Domain suite.
+
+`pr_impact.py` выбирает явного v2 tooling owner только для своего модуля или
+committed v2 JSON changes исключительно внутри `ownership`. Shared config, другие
+tools, runner, timing, workflows и неизвестные paths сохраняют full tooling.
+Изменённые CI test functions включают все параметры; helper/import changes и
+deletions блокируются. V2 owner включает полные declaration/runtime-routing
+modules и все существующие execution-failure/800-case-boundary tests. Cap, timeout,
+assertions, runner, workflows, PostgreSQL gate и product files не изменены.
+
+Новые regressions до исправления: **RED5 failed/4 passed**. Первый полный declaration
+run: **33 passed**. Независимый read-only reviewer не нашёл blocking issue и
+проверил9 adversarial routing probes. Итоговая collection и tooling execution на
+committed SHA указаны в handoff; ожидаемая selection790, включая61 tooling case,
+не означает790 выполненных tests. Решение и conservative fallback записаны в ADR0045.
+
+На неизменном product code `b91160753d` прошли11 persisted HTTP cases: RU/EN compact
+Qwen-wire adapter через SO/Matrix/commit/reload, full/optional-type input retention,
+platform-admin selection, stale activation, history/restart. Используются реальные
+FastAPI/persistence code, **SQLite, test token verifier,1.x Knowledge fixtures и
+контролируемые model/HTTP responses**. Это не actual Qwen, KB2 enrichment или
+authenticated browser acceptance. Выбраны все параметры следующих native functions:
+
+```text
+apps/api/tests/test_natural_turn.py::test_compact_qwen_wire_uses_real_so_commit_and_retained_reply
+apps/api/tests/test_natural_turn.py::test_st01_full_idea_and_optional_type_have_identical_committed_facts
+apps/api/tests/test_llm_admin_control.py::test_admin_auth_http_configured_restart_and_existing_turn_history
+```
+
+Неизменный disposable-PostgreSQL gate отклонил локальное окружение до connection/DDL:
+`B2 PostgreSQL target is not independently verified disposable storage`.
+PostgreSQL tests **NOT EXECUTED**; SQLite и прежний hosted migration success их не
+квалифицируют. Для полного selected execution нужно независимо проверенное окружение.
+
+KB2 receipt variant не придуман. Issue204 разрешает bounded published-release query
+demo, откладывая durable binding; это не превращает1.x commit/replay в KB2.
+Точное Owner decision: additive session/turn binding и reader с release ID,
+checksum/manifest, policy revision, retrieved term/claim/evidence revisions и
+источником authority для Matrix;1.x readers/hashes сохраняются. Отсутствующие
+qualified mappings остаются unresolved.
+
+Для реального US-01 остаются reviewed private API/controller/driver route, eligible
+KB2 release/binding и actual RU/EN Qwen + Studio reload. Прежний результат74.68s и
+sapphire→emerald не PASS; direct lab bypass не использовался. Public ingress,
+IAM/VPC, shared DB, migration, activation, deployment, push и merge не выполнялись.
+Final-head hosted CI **NOT RUN**; будущий CI_PASS остаётся **NOT DELIVERED**, пока
+реальный journey не принят.

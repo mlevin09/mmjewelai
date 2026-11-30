@@ -453,14 +453,12 @@
       },
       "state_safety": {
         "tests": [
-          "packages/domain/tests/test_revisions.py",
-          "packages/domain/tests/test_canonical_lock_policy.py",
           "apps/api/tests/test_api.py::test_revision_transition_history_locking_and_stale_conflict",
           "apps/api/tests/test_api.py::test_text_intake_cannot_replace_a_locked_field",
           "apps/api/tests/test_keep_atomicity.py::test_rejected_final_snapshot_rolls_back_all_staged_rows_and_pin",
           "apps/api/tests/test_f05_positive_completion.py::test_positive_completion_minimal_http[J7]"
         ],
-        "evidence": "Cross-component invariants: KEEP/LOCK authority, CAS, rollback, real persisted RU correction/restart/final-output journey. No full F05 Cartesian history matrix needed for catalog/composition changes.",
+        "evidence": "Cross-component persisted HTTP invariants: KEEP/LOCK authority, CAS, rollback, real RU correction/restart/final-output journey. These exercise changed callers of unchanged canonical primitives. Direct lock, revision, preservation, model, schema and state-path changes retain the canonical owner and complete native Domain tests; no parameter sampling or invariant is removed.",
         "postgres": true,
         "release": false
       },
@@ -802,6 +800,17 @@
         "evidence": "Exact source-pinned app/settings integration adds KB2 HTTP, single-active LLM control, Qwen profiles and STT telemetry; it does not change role selection, catalogs, question policy or rule algorithms. Retain complete role HTTP/catalog/restart/CAS and PostgreSQL integration checks. Direct role/question/rule source changes still select their complete existing owners; any shared source-pair drift blocks for review.",
         "postgres": true,
         "release": true
+      },
+      "ci_ownership": {
+        "tests": [
+          "tools/ci/tests/test_declaration_ownership.py",
+          "tools/ci/tests/test_runtime_reliability.py",
+          "tools/ci/tests/test_pr_selection.py::test_selected_execution_fail_closed",
+          "tools/ci/tests/test_pr_selection.py::test_automatic_risk_budget_rejects_oversized_selection_before_execution"
+        ],
+        "evidence": "Complete v2 declaration/ownership and native runtime routing contracts, plus all existing selected-execution failure cases and the unchanged 800-case boundary. Applies only to pr_impact.py and committed v2 config changes confined to ownership. Shared v1/v2 selection, runner, timing, partitions, qualification, workflows and unknown CI sources retain full tooling coverage. Direct changed native tests always include every parameter; unreviewed helper/module/deletion changes block.",
+        "postgres": false,
+        "release": false
       }
     },
     "sources": [

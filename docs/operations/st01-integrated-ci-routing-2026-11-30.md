@@ -1,6 +1,7 @@
 # ST-01 integrated CI routing correction (EN MASTER)
 
-Status: local routing repair; **CI BLOCKED / STORY NOT DELIVERED**.
+Status: local executable routing repair; **HOSTED CI NOT RUN / STORY NOT DELIVERED**.
+The final section records the escalated repair; earlier sections retain prior evidence.
 Independent review and final-head hosted CI remain pending. No push, merge,
 deployment, shared database operation or model invocation is part of this repair.
 [RU translation](st01-integrated-ci-routing-2026-11-30.ru.md).
@@ -207,3 +208,82 @@ removal, shared DB/migration, activation, push, merge or deployment occurred.
 The local repair commit is retained in a separate writable checkout because the
 source worktree's Git metadata is outside the permitted writable roots. Exact
 checkout/branch/SHA and final diff review are reported in the task handoff.
+
+## Escalated repair from `b91160753d` — executable ownership
+
+Fresh source reads confirmed the live target and PR206 head recorded above, and
+all five dependency heads remain Draft and ancestors of this clean starting SHA.
+Canonical Working Protocol v2.0 (including 30 November), Architecture v0.5/D3,
+Boundary v1.1 approved decisions, US-01 v0.2, current Backlog/Handoff and issue204
+were read again. The source worktree's external Git metadata remains read-only;
+the local commit is made on `fix/st01-escalated-routing` in the writable clone
+`/private/tmp/st01-escalated-fix-20261130`. No remote mutation is authorized.
+
+### Invariant, counterexample and correction
+
+Invariant: execute every changed native test with all parameters, plus affected
+integration and authority contracts. Unknown ownership must block; the total
+automatic selection must remain within800. Counting alone does not justify removal.
+Fresh native collection at `b91160753d` reproduced **697 API +19 Auth +103 Domain
++176 CI =995**, and the unchanged budget function rejected it before test bodies.
+The complete hosted Runtime and Terraform logs were retrieved again and match
+the SHA256 values above. They certify only the older remote source, not this fix.
+
+The counterexample is ownership-only CI/configuration and caller integration
+changes selecting unchanged partition/timing/v1 tooling and90 pure canonical
+primitive tests. Those primitive tests cannot detect bypasses in changed callers;
+the existing persisted HTTP lock/CAS/rollback/restart checks can. The repair keeps
+**every one of the697 API cases, all19 Auth cases and13 KB-domain cases**. Direct
+canonical algorithm changes still select the complete Domain suite.
+
+`pr_impact.py` now selects an explicit v2 tooling owner only for its own module or
+committed v2 JSON changes confined to `ownership`. Shared config, other tooling,
+runner, timing, workflows and unknown paths retain full tooling coverage. Changed
+CI test functions retain every parameter; helper/import changes and deletions
+block. The v2 owner includes complete declaration/runtime-routing modules plus
+all existing execution-failure and800-case-boundary tests. No cap, timeout,
+assertion, runner, workflow, PostgreSQL gate or product file changes.
+
+New regressions were **RED:5 failed/4 passed** before implementation. The first
+complete declaration run was **33 passed**. A separate read-only reviewer found
+no blocking implementation issue and independently passed9 adversarial routing
+probes. Final committed-SHA collection and selected tooling execution are reported
+in the task handoff; projected selection is790 (including61 tooling cases), not a
+claim of790 executed tests. [ADR0045](../adr/0045-risk-based-pr-and-release-qualification.md)
+records the decision and conservative fallback.
+
+### Positive HTTP evidence and remaining delivery blocker
+
+On the unchanged product code at `b91160753d`,11 focused persisted HTTP cases
+passed: RU/EN compact Qwen-wire adapter through SO/Matrix/commit/reload, full and
+optional-type input retention, platform-admin selection, stale activation and
+history/restart. They use real FastAPI/persistence code, **SQLite, a test token
+verifier,1.x Knowledge fixtures and controlled model/HTTP responses**. No actual
+Qwen inference, KB2 enrichment or authenticated browser acceptance is claimed.
+Exact commands select these native test functions (all parameters):
+
+```text
+apps/api/tests/test_natural_turn.py::test_compact_qwen_wire_uses_real_so_commit_and_retained_reply
+apps/api/tests/test_natural_turn.py::test_st01_full_idea_and_optional_type_have_identical_committed_facts
+apps/api/tests/test_llm_admin_control.py::test_admin_auth_http_configured_restart_and_existing_turn_history
+```
+
+The unchanged disposable-PostgreSQL gate rejected this local environment with
+`B2 PostgreSQL target is not independently verified disposable storage`, before
+connection/DDL. PostgreSQL tests are **NOT EXECUTED**, not qualified by SQLite or
+the older hosted migration success. Full selected execution needs that verified
+environment; local collection or tooling PASS cannot supply it.
+
+No KB2 receipt variant was invented. Issue204 permits a bounded published-release
+query demonstration while explicitly deferring durable binding; it does not make
+a1.x-backed commit/replay KB2-backed. The precise Owner decision remains the
+additive session/turn binding and reader: release ID, checksum/manifest, policy
+revision, retrieved term/claim/evidence revisions and source authority for Matrix,
+with frozen1.x readers and hashes. Missing qualified mappings remain unresolved.
+
+Real US-01 still requires the reviewed private API/controller/driver route, an
+eligible KB2 release/binding, and actual RU/EN Qwen plus Studio reload evidence.
+The reported74.68s sapphire→emerald failure is not a PASS and was not re-probed via
+a direct lab bypass. No public ingress, IAM/VPC, shared DB, migration, activation,
+deployment, push or merge was performed. Hosted final-head CI is **NOT RUN**;
+even later CI_PASS must remain **NOT DELIVERED** until the real journey is accepted.

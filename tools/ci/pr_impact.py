@@ -66,6 +66,26 @@ def ast_hash(source):
     return hashlib.sha256(json.dumps(units(source), sort_keys=True).encode()).hexdigest()
 
 
+def ownership_only_config_change(root, base, head, path):
+    """The v2 owner map has a narrower consumer than the shared v1/v2 configuration.
+
+    Inspect both complete committed blobs, not changed lines or the caller's
+    proposed config. Unknown keys, version changes and shared routing changes
+    retain complete tooling coverage.
+    """
+    try:
+        before, after = (json.loads(blob(root, revision, path)) for revision in (base, head))
+    except (ValueError, TypeError):
+        return False
+    return (
+        isinstance(before, dict)
+        and isinstance(after, dict)
+        and before.get("version") == after.get("version") == 2
+        and {k: v for k, v in before.items() if k != "ownership"}
+        == {k: v for k, v in after.items() if k != "ownership"}
+    )
+
+
 def test_changes(root, base, head, path, contracts, contract_components=()):
     """Whole parametrized functions, never guessed parameter subsets or file-import expansion.
 
@@ -167,7 +187,21 @@ def select(root, changed, config, *, source_sha, merge_base):
             used.add(isolated)
             continue
         if path.startswith("tools/ci/") or path.startswith(".github/workflows/"):
-            component("ci", path)
+            if path.startswith("tools/ci/tests/") and path.endswith(".py"):
+                direct, _, errors = test_changes(root, merge_base, source_sha, path, {})
+                for target in direct:
+                    add(target, "changed_native_function_all_parameters:" + path)
+                blocked.extend(errors)
+                used.add("ci")
+                evidence[path] = dict(kind="test_declarations", targets=direct)
+            elif "ci_ownership" in components and (
+                path == "tools/ci/pr_impact.py"
+                or path == "tools/ci/pr_routes.json"
+                and ownership_only_config_change(root, merge_base, source_sha, path)
+            ):
+                component("ci_ownership", path)
+            else:
+                component("ci", path)
             continue
         if "/tests/" in path or path.startswith("tests/"):
             if path.endswith(".py"):
@@ -224,7 +258,7 @@ def select(root, changed, config, *, source_sha, merge_base):
                 for c in m["components"]:
                     component(c, "complete_resource_owner:" + path)
         # Shared safety is a named contract, never every API endpoint.
-    if used - {"ci", *config["isolated_components"]}:
+    if used - {"ci", "ci_ownership", *config["isolated_components"]}:
         component("state_safety", "cross_component_invariants")
     if relevant and not targets and not blocked:
         blocked.append("empty_owned_selection")
