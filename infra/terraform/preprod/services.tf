@@ -20,8 +20,8 @@ locals {
     GENERATION_PROFILES_JSON              = var.generation_profiles_json
     STT_SERVICE_URL                       = local.stt_enabled ? google_cloud_run_v2_service.stt[0].uri : ""
     }, local.qwen_enabled ? {} : {
-    ST01_CONVERSATION_ACTIVE_PROFILE      = local.conversation.active_profile
-    ST01_CONVERSATION_PROFILES_JSON       = jsonencode(local.conversation.profiles)
+    ST01_CONVERSATION_ACTIVE_PROFILE = local.conversation.active_profile
+    ST01_CONVERSATION_PROFILES_JSON  = jsonencode(local.conversation.profiles)
     }, var.prompt_enrichment_release_json != "" ? {
     PROMPT_ENRICHMENT_ENABLED                        = "true"
     PROMPT_ENRICHMENT_KNOWLEDGE_ARTIFACT_ROOT        = "/app/knowledge-release/knowledge"
@@ -162,7 +162,7 @@ resource "google_cloud_run_v2_service" "api" {
 
   lifecycle {
     precondition {
-      condition = !local.qwen_enabled || local.conversation.active_profile == "disabled"
+      condition     = !local.qwen_enabled || local.conversation.active_profile == "disabled"
       error_message = "Direct ST-01 lab configuration cannot override a selected named LLM profile."
     }
     precondition {
