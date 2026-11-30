@@ -1862,6 +1862,16 @@
           "eccb8ce5e1e102c88748a30257032e3da723eb22bbc157bbd986841567a1cc5c",
           "f8930d9c7ea050b558691ea69ab98ead97618c1291ff9a5194952ca87c25004b"
         ]
+      },
+      "apps/api/tests/test_natural_turn.py": {
+        "source_pair": [
+          "4a274642df6bff5635510dcab318f9e8e79b329be13abdf3ab1343ff790f4444",
+          "4a4d256def619d2760cbd565e342de3c66dbdb47c160947eb6f967ff58f149ba"
+        ],
+        "components": [
+          "us01_semantic_turn",
+          "state_safety"
+        ]
       }
     },
     "support_contract": {
