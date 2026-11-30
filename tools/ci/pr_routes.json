@@ -698,7 +698,8 @@
           "apps/api/tests/test_semantic_proposal.py",
           "apps/api/tests/test_conversation_qwen.py",
           "apps/api/tests/test_conversation_model.py",
-          "apps/api/tests/test_first_turn_intent.py"
+          "apps/api/tests/test_first_turn_intent.py",
+          "apps/api/tests/test_conversation_profiles.py"
         ],
         "evidence": "Owner-approved additive US-01 schema2 source/dual-interpretation/SO/Matrix/State commit and write-once natural delivery. Complete native modules own raw text and structured/transcript sources, independent Parser1.3, conservative lexical/component proof (including missing Parser candidates), recommendations/questions, lock/source integrity, CAS/idempotency, rollback, retained reply/restart and mocked bounded private Qwen HTTP. PostgreSQL module reuses the unchanged independently verified disposable gate for migration0023, non-blocking model phases and immutability/downgrade; real model/live UI remain separate operational evidence. No Full gate or CI algorithm is weakened.",
         "postgres": true,
@@ -775,6 +776,23 @@
         "evidence": "ADR 0048 Knowledge Library Contract 2.0. Domain tests own the deterministic contract, policy revision 1, scope/value normalization and every validation profile. The PG module owns migration 0024 triggers, immutable release membership, publish/diff/revert/activate, pilot seed re-qualification, legacy mapping, release pinning, typed errors, caller/purpose authorization, read-only API and package export/import behind the unchanged disposable-PostgreSQL gate. No Product State, Parser, Dictionary, Rules or Knowledge 1.x behaviour changes. The corpus PG module loads all 17 682 v1.6.2 K-IDs, publishes kb-2.1.0 and owns completeness, statuses and real-entity policies. The HTTP PG module owns the opt-in read-only /knowledge routes over the real app: disabled by default, bearer auth, server-fixed caller, typed errors, no writes.",
         "postgres": true,
         "release": true
+      },
+      "stt_proxy": {
+        "tests": [
+          "apps/api/tests/test_stt_proxy.py"
+        ],
+        "evidence": "Complete authenticated STT proxy tests own no-write, bounds, upstream errors, private numeric timing and unchanged editable-text API. No live inference or activation is certified.",
+        "postgres": false,
+        "release": false
+      },
+      "llm_control": {
+        "tests": [
+          "apps/api/tests/test_llm_admin_control.py",
+          "apps/api/tests/test_llm_admin_control_postgres.py"
+        ],
+        "evidence": "Complete new platform control scope: actual HTTP immutable-principal authorization, sanitized snapshots, pinned RU/EN model-double routing and readback, shared CAS/admission/fencing, A-B-A/disabled, controller failure/recovery, configuration/storage denial and internal workload authentication. PostgreSQL uses unchanged disposable gate and actual all-migration upgrade/check, append-only audit, retention refusal, row-lock competing admins and network-outside-lock proof. No live model quality/activation claim. Existing bootstrap, authorization, US01 and Full obligations remain mandatory.",
+        "postgres": true,
+        "release": true
       }
     },
     "sources": [
@@ -832,11 +850,13 @@
           "authorization",
           "st01_first_turn",
           "us01_semantic_turn",
-          "knowledge_kb"
+          "knowledge_kb",
+          "stt_proxy",
+          "llm_control"
         ],
         "source_pair": [
           "cc7d278aab941f73e0f04e419a15bc7b18924406760d99b4b45a5959cef0e42c",
-          "3538850297bdf29d2ab7d40f5a64f9d3540d6f6418e94a829590077f9f44c99a"
+          "e14afd25a8549c8b4dee8e0978d405753ed53c8725ee7d24739b1b206ae5ddb4"
         ]
       },
       {
@@ -866,7 +886,8 @@
         "components": [
           "roles",
           "bootstrap",
-          "us01_semantic_turn"
+          "us01_semantic_turn",
+          "llm_control"
         ],
         "source_pair": [
           "c8560e438e761f5bce6105bc1bfd9457107579ef1127305f9384073e30e185d8",
@@ -924,8 +945,8 @@
           "us01_semantic_turn"
         ],
         "source_pair": [
-          "d5a885fa6d494ce5ba1158cdd444f24fd01927ff87acc392c7ab4cf6150046b3",
-          "5ab7e3f72ab157ea18193e7881db9e4c5fd2c7ddc4a573a7f9f2814305ff038c"
+          "5ab7e3f72ab157ea18193e7881db9e4c5fd2c7ddc4a573a7f9f2814305ff038c",
+          "a08a460758c5f81b1aaef8dec9cf0218ae4b24598b9c4a3386842990fe8d5db2"
         ]
       },
       {
@@ -1418,7 +1439,8 @@
         ],
         "components": [
           "us01_semantic_turn",
-          "bootstrap"
+          "bootstrap",
+          "llm_control"
         ]
       },
       {
@@ -1611,6 +1633,83 @@
         ],
         "components": [
           "knowledge_kb"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/conversation_profiles.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "us01_semantic_turn",
+          "bootstrap"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/llm_admin.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "llm_control"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/llm_controller.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "llm_control"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/llm_controller_app.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "llm_control"
+        ]
+      },
+      {
+        "path": "packages/persistence/src/jewelai_persistence/llm_control.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "llm_control"
+        ]
+      },
+      {
+        "path": "packages/persistence/migrations/versions/0025_llm_control.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "llm_control"
+        ]
+      },
+      {
+        "path": "packages/persistence/src/jewelai_persistence/models.py",
+        "declarations": [
+          "LlmEnvironmentRow",
+          "LlmActivationAuditRow",
+          "LlmInferenceLeaseRow"
+        ],
+        "components": [
+          "llm_control"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/settings.py",
+        "declarations": [
+          "_llm_control_enabled",
+          "_platform_operator_ids"
+        ],
+        "components": [
+          "llm_control",
+          "bootstrap"
         ]
       }
     ],
@@ -1999,6 +2098,15 @@
         "components": [
           "us01_semantic_turn",
           "state_safety"
+        ]
+      },
+      "apps/api/tests/test_conversation_profiles.py": {
+        "source_pair": [
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "4f6286dedd20bc3e712be814526b010532c088b7df492a55131b7e56d01d2b04"
+        ],
+        "components": [
+          "us01_semantic_turn"
         ]
       }
     },

@@ -45,4 +45,8 @@ Add a numbered record for changes, keeping superseded records and linking their 
 
 - [0039 — Prompt Enrichment conversation workspace](0039-prompt-enrichment-conversation-workspace.md)
 
+- [0049 — Environment conversational runtime control](0049-environment-conversation-control.md)
+
+- [0050 — Conversation runtime profiles](0050-conversation-runtime-profiles.md) · [RU](0050-conversation-runtime-profiles.ru.md)
+
 Template: status/date, context, decision, alternatives, consequences, validation.

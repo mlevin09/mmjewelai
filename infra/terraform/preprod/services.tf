@@ -1,4 +1,5 @@
 locals {
+  conversation = jsondecode(file("${path.module}/conversation.json"))
   api_environment = merge(local.database_env, local.qwen_environment, {
     JEWELAI_ENVIRONMENT                   = var.deployment_environment
     JEWELAI_REPOSITORY_ROOT               = "/app"
@@ -18,6 +19,9 @@ locals {
     GENERATION_TASK_OIDC_AUDIENCE         = google_cloud_run_v2_service.worker.uri
     GENERATION_PROFILES_JSON              = var.generation_profiles_json
     STT_SERVICE_URL                       = local.stt_enabled ? google_cloud_run_v2_service.stt[0].uri : ""
+    }, local.qwen_enabled ? {} : {
+    ST01_CONVERSATION_ACTIVE_PROFILE      = local.conversation.active_profile
+    ST01_CONVERSATION_PROFILES_JSON       = jsonencode(local.conversation.profiles)
     }, var.prompt_enrichment_release_json != "" ? {
     PROMPT_ENRICHMENT_ENABLED                        = "true"
     PROMPT_ENRICHMENT_KNOWLEDGE_ARTIFACT_ROOT        = "/app/knowledge-release/knowledge"
@@ -157,6 +161,10 @@ resource "google_cloud_run_v2_service" "api" {
   }
 
   lifecycle {
+    precondition {
+      condition = !local.qwen_enabled || local.conversation.active_profile == "disabled"
+      error_message = "Direct ST-01 lab configuration cannot override a selected named LLM profile."
+    }
     precondition {
       condition = var.st01_qwen == null ? true : (
         var.api_max_instances * var.api_concurrency <= var.st01_qwen.serving_slots
