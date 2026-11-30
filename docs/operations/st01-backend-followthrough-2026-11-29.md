@@ -777,3 +777,96 @@ RU/EN утверждения о расположении камней откло
 без FAIL/SKIP/incomplete/diagnostics. Commit только в локальном разрешённом clone;
 push/merge/deploy и изменения cloud/shared DB не выполнялись. Независимая приёмка
 точного итогового commit и Story DoD остаются отдельными открытыми gates.
+
+## Parenthetical-question reviewer correction — 30 November 2026
+
+Scope: only the independent P1 reported on local HEAD
+`a8e4e3dc5574e71f960cdd413b36280cf5817780`. The initial working tree was clean on
+`coordinator/story-st01-full-dod-20261129`; its merge base with live `jewelai-v2`
+was `cf702764c53b011c5ac4e828b9e5ecb51736dc61`. Read-only GitHub verification found
+live target `5a6eab430fbfe1b0d50d82c6347a0e966eddf86c` and Draft PR203 still at
+`3008061fdb89b5c02f692987aef456cb39914b88`, on this same branch. Related Draft
+PR192 (`c1941e8a4f7bb0084e894b68306e258169a2f20d`) and PR193
+(`8705701aef0dd3b50a6249b7a3ac5bbe81b65502`) were inspected read-only and remain
+separate work. Current protocol, backlog, Boundary and Live Handoff were retrieved;
+no tracker or remote artifact was updated. No Knowledge consumer/catalog migration
+is part of this reviewer fix.
+
+Expected outcome: the exact EN reply containing `They sit along the rim (is their
+origin unknown?)` followed by the sapphire-count question, and its RU equivalent,
+must deliver `origin=fallback`, `failure_code=invalid_reply`. The committed white-gold
+earrings remain unchanged; sapphire attachment and quantity scope remain unresolved.
+The invalid wording must not be newly retained as a successful model reply.
+
+The [delivery-only guard](../../apps/api/src/jewelai_api/natural_turn.py) separates
+balanced parentheses/brackets from their enclosing text before evaluating questions.
+Offset-preserving spaces retain subject/predicate continuity across an aside.
+Each nested scope inherits entity context, never an enclosing question/uncertainty;
+asides consumed by whitespace after punctuation are also checked. A later question
+cannot cross a parenthetical question boundary to qualify an earlier unsupported
+property. Unbalanced delimiters fail closed. Verified product-metal complements and
+uncertain-property masks preserve offsets. Historical reply verification is unchanged.
+This is a correction under ADR0047, with no new architecture, public/durable contract,
+Parser version, dependency, migration or Knowledge qualification/activation.
+
+[Focused tests](../../apps/api/tests/test_natural_turn.py) cover RU/EN/mixed wording,
+leading/trailing/infix and nested questions, assertions inside questions, malformed
+scopes, genuine questions, decimal questions, uncertainty and product/stone ownership.
+The existing persisted HTTP/SQLite history test now also exercises parentheticals:
+invalid, truthful and simulated historical delivery in RU/EN. It checks exact raw
+Message/request, committed State and unresolved stone evidence, immutable parent
+revision and receipt/hashes, idempotent POST/GET, dispose/reopen and replay without
+any model configured. The historical control disables the new authoring guard only
+for the old-writer simulation, then verifies retained bytes with the normal reader.
+Existing temporary fixtures and fake models are reused; these are not live Knowledge
+or real-model acceptance evidence.
+
+Initial RED: **13 FAIL / 17 PASS / 0 SKIP**, 30 cases, 300.794s; no diagnostics or
+incomplete cases. Both exact-language persisted HTTP negatives failed because the
+unsupported text was delivered as model output. This run loaded the original
+implementation before edits; additional boundary controls were added for final validation.
+Receipt directory: `/private/tmp/st01-parenthetical-red/`.
+
+Intermediate separation-only run: **216 PASS / 2 FAIL / 0 SKIP**, 218 cases,
+489.908s; no diagnostics or incomplete cases. The two failures isolated the later
+quantity question after the closing parenthesis. The final guard also prevents that
+question from qualifying the preceding assertion. This intermediate result is not
+claimed as GREEN (`/private/tmp/st01-parenthetical-green/`).
+
+Reproduce final targeted validation using the checkout/package PYTHONPATH recipe
+above, including the checkout root, with `PYTHONDONTWRITEBYTECODE=1`:
+
+```sh
+python3 tools/ci/api_timings.py --output /private/tmp/st01-parenthetical-final \
+  --timeout-seconds 1200 -- -c apps/api/pyproject.toml \
+  apps/api/tests/test_natural_turn.py \
+  -k 'parenthetical or adjacent_question or adjacent_truthful or uncertainty_qualifies_only or generic_stone or generic_uncertainty or coordinated_stone_assertions or coordinated_truthful_uncertainty or product_pronoun_requires or punctuated_assertions' \
+  -p no:cacheprovider
+```
+
+Final GREEN: **224 PASS / 0 FAIL / 0 SKIP**, 359.188s, zero diagnostics
+and zero incomplete cases. Receipts in `/private/tmp/st01-parenthetical-final/`:
+`timings.json`, `junit.xml`, `collection.json`, `summary.md`. These selected cases
+cover the changed guard and its direct persistence/history consumers; no Full
+Regression or unrelated API inventory was run. Ruff lint/format, local Markdown
+links and `git diff --check`: PASS.
+
+Tested SHA-256: source `c13c9df749debd4265e834caa5ee7184c4311e5a556872a2a12487d895fdbfa0`;
+tests `76837dc04c01e47773f0b900b0276560ee56ece5293e06d0de859c0cbf30d1b6`. The committed source/test bytes match this run.
+
+Local delivery clone: `/private/tmp/st01-parenthetical-local-a8e4e3d`, with independent
+Git metadata and exact parent `a8e4e3dc5574e71f960cdd413b36280cf5817780`.
+The original worktree's Git metadata is outside the writable sandbox; its existing
+branch/HEAD and three scoped edits are preserved. Only the guard, targeted tests
+and this appended evidence are committed in the delivery clone; no history rewrite.
+No push, PR update, merge, deployment, provider call, catalog activation or
+cloud/shared-DB mutation. Exact-head hosted CI, independent acceptance, browser
+E2E, PostgreSQL, live qualified Knowledge integration and real-model quality/latency
+remain NOT TESTED in this task. This is developer verification of the reviewer fix,
+not ST-01 Story completion or independent functional acceptance.
+
+RU: исправлен обход проверки через вопрос в скобках, включая последующий вопрос
+о количестве сапфиров. Новые RU/EN утверждения о расположении отклоняются с
+`invalid_reply`; исходный текст, сохранённые поля изделия, неразрешённая область
+камней и исторические ответы сохраняются. Итог: 224 PASS, без FAIL/SKIP/incomplete.
+Commit только локальный; push/merge/deploy и изменения cloud/shared DB отсутствуют.

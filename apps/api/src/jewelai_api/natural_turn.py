@@ -595,6 +595,33 @@ def checked_reply(
     return draft
 
 
+def _separate_reply_parentheticals(text):
+    """Keep enclosing syntax intact while isolating nested question scope.
+
+    Spaces preserve offsets and join the subject/predicate around an aside.
+    Return only outermost asides; the caller checks their nested scopes in turn.
+    """
+    pairs = {"(": ")", "[": "]"}
+    stack, spans = [], []
+    for match in re.finditer(r"[()\[\]]", text):
+        mark = match.group()
+        if mark in pairs:
+            if not stack:
+                start = match.start()
+            stack.append(pairs[mark])
+        else:
+            if not stack or stack.pop() != mark:
+                raise ValueError("Reply has unbalanced parenthetical scope")
+            if not stack:
+                spans.append((start, match.end()))
+    if stack:
+        raise ValueError("Reply has unbalanced parenthetical scope")
+    outer = list(text)
+    for start, end in spans:
+        outer[start:end] = " " * (end - start)
+    return "".join(outer), [(start, text[start + 1 : end - 1]) for start, end in spans]
+
+
 def check_new_reply_claims(
     text, *, stone_phrases=(), product_phrases=(), metal_phrases=(), color_phrases=()
 ):
@@ -658,84 +685,119 @@ def check_new_reply_claims(
         matches = (re.search(r"(?<!\w)" + re.escape(p) + r"(?!\w)", clause, re.I) for p in phrases)
         return min((m for m in matches if m is not None), key=lambda m: m.start(), default=None)
 
-    antecedent = None
     # Punctuation bounds question scope even without following whitespace.
     # Keep a dot between digits inside its sentence (e.g. a decimal in a question).
     sentence_boundary = r"(?<=[.!?;])(?<!\d\.)\s*|(?<=\.)(?!\d)\s*|\n"
-    for sentence in re.split(sentence_boundary, text):
-        # Entity scope survives coordination/ellipsis, but uncertainty does not.
-        # Keep shared-predicate lists ("origin and placement are unknown") whole.
-        # Concessive clauses also carry independent assertions: "although their
-        # origin is unknown" cannot qualify an earlier placement assertion.
-        # Colons and semicolons separate assertions even without whitespace;
-        # neither can lend an adjacent clause's uncertainty to a stone claim.
-        # Split a conjunction after a completed uncertainty predicate or before
-        # a fresh pronoun/predicate, including omitted subjects ("and sit ...").
-        clauses = []
-        start = 0
-        uncertain_spans = tuple(m.span() for m in uncertain_properties.finditer(sentence))
-        for join in re.finditer(
-            r"[,:;]|\b(?:and|or|but|however|although|though|whereas|"
-            r"и|или|но|однако|хотя|несмотря\s+на\s+то\s+что|тогда\s+как)\b",
-            sentence,
-            re.I,
-        ):
-            if any(a <= join.start() < join.end() <= b for a, b in uncertain_spans):
-                continue  # A property list shares its own uncertainty modifier.
-            left, right = sentence[start : join.start()], sentence[join.end() :]
-            if (
-                join.group().casefold() not in {"and", "or", "и", "или"}
-                or uncertainty.search(left)
-                or pronoun.match(right.lstrip())
-                or re.search(
-                    r"\b(?:is|are|sit|lie|come|placed|measure\w*|weigh\w*|"
-                    r"along|around|вдоль|вокруг|размещены|расположены|добыты)\b",
-                    left,
-                    re.I,
+    pending = [(text, None, False)]
+    for scope, antecedent, inherited_entity in pending:
+        scope, parentheticals = _separate_reply_parentheticals(scope)
+        # Capture separators so an aside inherits the entity of its enclosing
+        # clause, never that clause's question mark or uncertainty qualifier.
+        sentences = re.split(f"({sentence_boundary})", scope)
+        offset = 0
+        for index in range(0, len(sentences), 2):
+            sentence, sentence_offset = sentences[index], offset
+            separator = sentences[index + 1] if index + 1 < len(sentences) else ""
+            offset += len(sentence) + len(separator)
+            # Entity scope survives coordination/ellipsis, but uncertainty does not.
+            # Keep shared-predicate lists ("origin and placement are unknown") whole.
+            # Concessive clauses also carry independent assertions: "although their
+            # origin is unknown" cannot qualify an earlier placement assertion.
+            # Colons and semicolons separate assertions even without whitespace;
+            # neither can lend an adjacent clause's uncertainty to a stone claim.
+            # Split a conjunction after a completed uncertainty predicate or before
+            # a fresh pronoun/predicate, including omitted subjects ("and sit ...").
+            clauses = []
+            start = 0
+            uncertain_spans = tuple(m.span() for m in uncertain_properties.finditer(sentence))
+            for join in re.finditer(
+                r"[,:;]|\b(?:and|or|but|however|although|though|whereas|"
+                r"и|или|но|однако|хотя|несмотря\s+на\s+то\s+что|тогда\s+как)\b",
+                sentence,
+                re.I,
+            ):
+                if any(a <= join.start() < join.end() <= b for a, b in uncertain_spans):
+                    continue  # A property list shares its own uncertainty modifier.
+                left, right = sentence[start : join.start()], sentence[join.end() :]
+                if (
+                    join.group().casefold() not in {"and", "or", "и", "или"}
+                    or uncertainty.search(left)
+                    or pronoun.match(right.lstrip())
+                    or re.search(
+                        r"\b(?:is|are|sit|lie|come|placed|measure\w*|weigh\w*|"
+                        r"along|around|вдоль|вокруг|размещены|расположены|добыты)\b",
+                        left,
+                        re.I,
+                    )
+                    and (property_claim.search(right) or pronoun.search(right))
+                ):
+                    clauses.append((left, start))
+                    start = join.end()
+            clauses.append((sentence[start:], start))
+            entity_context = inherited_entity
+            for clause, clause_start in clauses:
+                named_stone = bool(generic.search(clause) or first_mention(stone_phrases, clause))
+                product_reference = first_mention(product_phrases, clause)
+                property_reference = property_claim.search(clause)
+                if named_stone:
+                    antecedent = "stone"
+                elif product_reference is not None and (
+                    property_reference is None
+                    or product_reference.start() < property_reference.start()
+                ):
+                    # A product named after a property ("they are made from gold
+                    # for earrings") is not the subject of that property.
+                    antecedent = "product"
+                entity_context = entity_context or bool(named_stone or pronoun.search(clause))
+                checked_clause = clause
+                if antecedent == "product" and not named_stone:
+                    # A product pronoun may repeat its State-verified composition.
+                    # Mask only that complement, not the clause: placement/origin
+                    # assertions still fail independently, including coordination.
+                    for phrase in metal_phrases:
+                        checked_clause = re.sub(
+                            r"\b(?:from|из)\s+" + re.escape(phrase) + r"(?!\w)",
+                            lambda match: " " * len(match.group()),
+                            checked_clause,
+                            flags=re.I,
+                        )
+                    if first_mention(color_phrases, clause):
+                        checked_clause = re.sub(
+                            r"\b(?:colou?r|цвет\w*)\b",
+                            lambda match: " " * len(match.group()),
+                            checked_clause,
+                            flags=re.I,
+                        )
+                checked_clause = uncertain_properties.sub(
+                    lambda match: " " * len(match.group()), checked_clause
                 )
-                and (property_claim.search(right) or pronoun.search(right))
-            ):
-                clauses.append(left)
-                start = join.end()
-        clauses.append(sentence[start:])
-        entity_context = False
-        for clause in clauses:
-            named_stone = bool(generic.search(clause) or first_mention(stone_phrases, clause))
-            product_reference = first_mention(product_phrases, clause)
-            property_reference = property_claim.search(clause)
-            if named_stone:
-                antecedent = "stone"
-            elif product_reference is not None and (
-                property_reference is None or product_reference.start() < property_reference.start()
-            ):
-                # A product named after a property ("they are made from gold
-                # for earrings") is not the subject of that property.
-                antecedent = "product"
-            entity_context = entity_context or bool(named_stone or pronoun.search(clause))
-            checked_clause = clause
-            if antecedent == "product" and not named_stone:
-                # A product pronoun may repeat its State-verified composition.
-                # Mask only that complement, not the clause: placement/origin
-                # assertions still fail independently, including coordination.
-                for phrase in metal_phrases:
-                    checked_clause = re.sub(
-                        r"\b(?:from|из)\s+" + re.escape(phrase) + r"(?!\w)",
-                        " ",
-                        checked_clause,
-                        flags=re.I,
-                    )
-                if first_mention(color_phrases, clause):
-                    checked_clause = re.sub(
-                        r"\b(?:colou?r|цвет\w*)\b", " ", checked_clause, flags=re.I
-                    )
-            checked_clause = uncertain_properties.sub(" ", checked_clause)
-            if "?" not in clause and (
-                generic.search(clause)
-                and not uncertainty.search(clause)
-                or entity_context
-                and property_claim.search(checked_clause)
-            ):
-                raise ValueError("Reply asserts an uncommitted generic stone property")
+                if "?" not in clause and (
+                    generic.search(clause)
+                    and not uncertainty.search(clause)
+                    or entity_context
+                    and property_claim.search(checked_clause)
+                ):
+                    raise ValueError("Reply asserts an uncommitted generic stone property")
+                clause_end = sentence_offset + clause_start + len(clause)
+                if clause_start + len(clause) == len(sentence):
+                    # Sentence separators consume whitespace, including a masked
+                    # aside after punctuation. That aside still needs checking.
+                    clause_end += len(separator)
+                for position, inner in parentheticals:
+                    if sentence_offset + clause_start <= position < clause_end:
+                        # A later question after the aside cannot reach back
+                        # through its question boundary to qualify an assertion.
+                        prefix = checked_clause[: position - sentence_offset - clause_start]
+                        if (
+                            "?" in inner
+                            and "?" not in prefix
+                            and entity_context
+                            and property_claim.search(prefix)
+                        ):
+                            raise ValueError("Reply asserts an uncommitted generic stone property")
+                        pending.append(
+                            (inner, antecedent, entity_context or antecedent is not None)
+                        )
 
 
 class NaturalTurnRead(StrictEvidenceModel):

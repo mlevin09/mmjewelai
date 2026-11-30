@@ -1721,7 +1721,8 @@ def test_adjacent_truthful_questions_remain_valid(wording):
 
 @pytest.mark.parametrize("locale", ["en", "ru"])
 @pytest.mark.parametrize("mode", ["invalid", "truthful", "historical"])
-def test_adjacent_question_reply_http_history(engine, real_config, monkeypatch, locale, mode):
+@pytest.mark.parametrize("form", ["adjacent", "parenthetical"])
+def test_adjacent_question_reply_http_history(engine, real_config, monkeypatch, locale, mode, form):
     from jewelai_api import natural_turn
 
     ru = locale == "ru"
@@ -1730,6 +1731,9 @@ def test_adjacent_question_reply_http_history(engine, real_config, monkeypatch, 
     if mode == "truthful":
         statement = "Их происхождение неизвестно." if ru else "Their origin is unknown."
     question = "Их происхождение неизвестно?" if ru else "Is their origin unknown?"
+    if form == "parenthetical":
+        statement = statement.removesuffix(".") + " (" + question.lower() + ")"
+        question = ""
     scope_question = (
         " Два упомянутых сапфира на пару или на каждую серьгу?"
         if ru
@@ -1781,3 +1785,94 @@ def test_adjacent_question_reply_http_history(engine, real_config, monkeypatch, 
         assert repo.get_message(sid, message_id, oid).content == raw
         assert repo.get_revision(sid, parent.revision_id, oid) == parent
     assert [phase for phase, _ in model.calls] == ["meaning", "reply"]
+
+
+@pytest.mark.parametrize(
+    "wording",
+    [
+        "They sit along the rim (is their origin unknown?)",
+        "Они расположены вдоль края (их происхождение неизвестно?)",
+        "They sit along the rim (is their origin unknown?) Are the two sapphires for the pair?",
+        "Они расположены вдоль края (их происхождение неизвестно?) Два сапфира на пару?",
+        "They (is their origin unknown?) sit along the rim.",
+        "Они (их происхождение неизвестно?) расположены вдоль края.",
+        "(Is their origin unknown?) They sit along the rim.",
+        "(Их происхождение неизвестно?) Они расположены вдоль края.",
+        "The stones come from Sri Lanka [is their size unspecified?]",
+        "Их размеры небольшие (is their origin unknown?)",
+        "They sit along the rim (is their origin (and size?) unknown?)",
+        "Is their origin unknown (they sit along the rim)?",
+        "Их происхождение неизвестно (они расположены вдоль края)?",
+        "Should the stones (placed along the rim) be natural?",
+        "Камни (расположены вдоль края) натуральные?",
+        "Is their origin unknown? (They sit along the rim.)",
+        "Их происхождение неизвестно? (Они расположены вдоль края.)",
+    ],
+)
+def test_parenthetical_question_cannot_hide_assertion(wording):
+    from jewelai_api.natural_turn import check_new_reply_claims
+
+    with pytest.raises(ValueError, match="uncommitted"):
+        check_new_reply_claims(wording)
+
+
+@pytest.mark.parametrize(
+    "wording",
+    [
+        "Their placement is unknown (is their origin unknown?)",
+        "Их расположение неизвестно (их происхождение неизвестно?)",
+        "They (is their origin unknown?) have unspecified placement.",
+        "Их (происхождение неизвестно?) расположение неизвестно.",
+        "Should they (origin unknown) sit along the rim?",
+        "Они (происхождение неизвестно) расположены вдоль края?",
+        "Should their size (in mm) be 1.5?",
+        "Их размеры (в мм) 1.5?",
+        "Is their origin (and size?) unknown?",
+        "Их происхождение (и размер?) неизвестно?",
+        "Their origin and placement are unknown (how should they be placed?)",
+        "Their origin (and size?) is unknown. Should they sit along the rim?",
+        "Их происхождение (и размер?) неизвестно. Они расположены вдоль края?",
+        "Should the stones sit along the rim? (Is their origin unknown?)",
+        "Камни расположены вдоль края? (Их происхождение неизвестно?)",
+    ],
+)
+def test_parenthetical_truthful_questions_remain_valid(wording):
+    from jewelai_api.natural_turn import check_new_reply_claims
+
+    check_new_reply_claims(wording)
+
+
+@pytest.mark.parametrize(
+    "wording",
+    [
+        "They sit along the rim (is their origin unknown?",
+        "Они расположены вдоль края [их происхождение неизвестно?)",
+        "Is their origin unknown?) They sit along the rim.",
+    ],
+)
+def test_parenthetical_scope_must_be_balanced(wording):
+    from jewelai_api.natural_turn import check_new_reply_claims
+
+    with pytest.raises(ValueError, match="parenthetical scope"):
+        check_new_reply_claims(wording)
+
+
+@pytest.mark.parametrize("locale", ["en", "ru"])
+@pytest.mark.parametrize("stones", [False, True])
+def test_parenthetical_composition_keeps_product_and_stone_ownership(locale, stones):
+    from jewelai_api.natural_turn import check_new_reply_claims
+
+    ru = locale == "ru"
+    subject = (
+        ("Камни" if stones else "Серьги") if ru else ("The stones" if stones else "The earrings")
+    )
+    wording = subject + (" (из белого золота)?" if ru else " (made from white gold)?")
+    context = dict(
+        product_phrases=("Серьги", "earrings"),
+        metal_phrases=("белого золота", "white gold"),
+    )
+    if stones:
+        with pytest.raises(ValueError, match="uncommitted"):
+            check_new_reply_claims(wording, **context)
+    else:
+        check_new_reply_claims(wording, **context)
