@@ -326,3 +326,76 @@ def test_st01_source_proof_uses_artifacts_beyond_the_earrings_example(
     proposal = proposal.model_copy(update={"changes": changes})
     decisions = arbitrate(proposal, **args)
     assert all(d.outcome == "ACCEPT" and d.mapping_ids for d in decisions)
+
+
+@pytest.mark.parametrize(
+    "locale,text,conflict",
+    [
+        ("en", "White gold earrings. No gold.", True),
+        ("ru", "Серьги из белого золота. Не золото.", True),
+        ("en", "White gold earrings. No white gold.", True),
+        ("ru", "Серьги из белого золота. Не белое золото.", True),
+        ("en", "White gold earrings. No yellow gold.", False),
+        ("ru", "Серьги из белого золота. Не жёлтое золото.", False),
+        ("en", "White gold earrings. No platinum.", False),
+        ("ru", "Серьги из белого золота. Не платина.", False),
+        ("en", "White gold earrings. No gold center stones.", False),
+        ("ru", "Серьги из белого золота. Не золотые центральные камни.", False),
+        ("en", "White gold earrings. No gold prongs.", False),
+        ("en", "White gold earrings. No white platinum.", False),
+        ("en", "White gold earrings. No white and yellow gold.", True),
+        ("ru", "Серьги из белого золота. Не белое и жёлтое золото.", True),
+        ("en", "White gold earrings. No yellow gold and no gold.", True),
+        ("en", "White gold earrings. No gold for the center stone.", False),
+        ("en", "White gold earrings. No ring.", False),
+        ("ru", "Серьги из белого золота. Не кольцо.", False),
+        ("en", "White gold earrings. Platinum prongs.", False),
+        ("ru", "Серьги из белого золота. Платиновые крапаны.", False),
+    ],
+)
+def test_cross_span_prohibition_respects_value_qualifiers_and_owner(
+    context_inputs, locale, text, conflict
+):
+    proposal, args = inputs(context_inputs, text, locale)
+    before = args["parsed"].model_dump_json()
+    decisions = arbitrate(proposal, **args)
+    by_target = {c.target: d for c, d in zip(proposal.changes, decisions, strict=True)}
+    assert by_target["jewelry_type"].outcome == "ACCEPT"
+    assert by_target["metal.material"].outcome == ("CLARIFY" if conflict else "ACCEPT")
+    if conflict:
+        assert by_target["metal.material"].reason == "interpreter_disagreement"
+        ids = by_target["metal.material"].parser_candidate_ids
+        assert any(
+            c.classification == "prohibition" and c.candidate_id in ids
+            for c in args["parsed"].candidates
+        )
+    else:
+        assert by_target["metal.color"].outcome == "ACCEPT"
+    assert args["parsed"].model_dump_json() == before
+
+
+@pytest.mark.parametrize(
+    "locale,text,target",
+    [
+        ("en", "White gold earrings; or a ring.", "jewelry_type"),
+        ("ru", "Серьги из белого золота; или кольцо.", "jewelry_type"),
+        ("en", "White gold earrings. Or platinum.", "metal.material"),
+        ("ru", "Серьги из белого золота. Или платина.", "metal.material"),
+    ],
+)
+def test_cross_span_alternative_cannot_be_omitted_by_model(context_inputs, locale, text, target):
+    proposal, args = inputs(context_inputs, text, locale)
+    before = args["parsed"].model_dump_json()
+    decisions = arbitrate(proposal, **args)
+    decision = next(
+        d for c, d in zip(proposal.changes, decisions, strict=True) if c.target == target
+    )
+    assert decision.outcome == "CLARIFY"
+    assert decision.reason == "competing_values"
+    assert any(
+        c.target == target
+        and c.candidate_id in decision.parser_candidate_ids
+        and c.evidence.text.casefold() in {"ring", "кольцо", "platinum", "платина"}
+        for c in args["parsed"].candidates
+    )
+    assert args["parsed"].model_dump_json() == before

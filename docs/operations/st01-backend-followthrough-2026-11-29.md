@@ -204,3 +204,237 @@ are still required. No new public/durable contract or model activation is introd
 The existing production release/Knowledge/runtime gates remain separate; local
 fixtures do not activate or qualify professional Knowledge. Do not mark the live
 backlog accepted/DONE from this commit.
+
+## Focused review corrections on PR203 HEAD 9c469fe
+
+This addendum concerns only the two independently reported P1 backend issues.
+Starting checkout and live Draft PR203 HEAD were both
+`9c469fe43a4c60078ea9407186e5dc9b1beff381`; working tree was clean.
+Live PR base was `jewelai-v2` at `5a6eab430fbfe1b0d50d82c6347a0e966eddf86c`.
+Related PR193 remains open at `8705701aef0dd3b50a6249b7a3ac5bbe81b65502`;
+PR192 remains open at `c1941e8a4f7bb0084e894b68306e258169a2f20d` and was not edited.
+
+- `White gold earrings. No gold.` / `Серьги из белого золота. Не золото.`:
+  before, gold was accepted; after, material arbitration is CLARIFY with the
+  prohibiting Parser candidate IDs retained, and gold is absent from committed State.
+  Earrings remain accepted. Raw text, Parser evidence and qualified Knowledge binding
+  remain unchanged. No yellow gold vs white gold, different material, stone/prong
+  ownership and coordinated negative color lists have separate controls.
+- `Their origin is unknown and they sit along the rim.` / RU equivalent:
+  before, invented placement survived delivery; after, new delivery returns the
+  existing `fallback` / `invalid_reply` and persists that exact truthful fallback.
+  Joint unknown origin/placement and separately uncertain properties remain valid.
+- Fresh-app HTTP reload returns exact original requests, replies and receipts.
+  Tests also reconstruct pre-fix nominal receipts and wrongly admitted historical
+  replies, then prove current reads preserve their complete stored bytes/hashes.
+  This preserves history; it does not endorse or repair old decisions.
+
+Actual baseline RED: **16 failed, 15 passed**, 136 deselected (30.09s).
+First correction run: **2 failed, 29 passed** (26.94s): shared-predicate EN/RU
+uncertainty lists were split too aggressively. That regression was fixed.
+Next focused run: **35 passed, 0 failed**, 136 deselected (39.95s), including
+historical receipt/reply preservation. These overlapping runs are not additive.
+
+Reproduction uses the PYTHONPATH setup above and only the affected modules:
+
+```sh
+python3 -m pytest -c apps/api/pyproject.toml \
+  apps/api/tests/test_semantic_proposal.py apps/api/tests/test_natural_turn.py \
+  -q --tb=short --junitxml=/private/tmp/st01-p1-targeted.xml
+```
+
+No UI, PG migration, DevOps, catalog, API DTO or cloud operation changed. All model
+calls are fakes; persistence is the existing local disposable SQLite fixture.
+PostgreSQL, real-model quality, browser E2E and fresh GitHub CI are NOT TESTED here.
+No push, merge, deployment, shared DB access or independent acceptance is performed.
+
+Final focused rechecks after the last source-qualifier and forward-only entity-scope
+refinements: **47 arbitration PASS** (25.86s) and **38 reply/lifecycle PASS** (40.65s,
+92 deselected), no failures/errors/skips. The reply selection is
+`-k 'generic or coordinated or cross_span or pre_correction'`; the arbitration
+selection is the complete `test_semantic_proposal.py`. Final JUnit artifacts are
+`/private/tmp/st01-p1-arbitration-final.xml` and `/private/tmp/st01-p1-reply-final.xml`.
+Ruff check/format, changed Markdown local links and `git diff --check`: PASS.
+The existing Starlette/AnyIO deprecation warning is unrelated.
+
+Local commit was attempted through `git add` and blocked with `Operation not permitted`
+creating `/Users/user/.local/share/jewelai-dispatcher/repo/.git/worktrees/ST01-FULL/index.lock`.
+No staging/commit occurred; HEAD remains `9c469fe43a4c60078ea9407186e5dc9b1beff381`.
+The host dispatcher must commit the six scoped modified files before independent
+review on the resulting SHA. No sandbox workaround or push was attempted.
+
+Functional DoD for this correction: both reported errors are fixed in local developer
+RU/EN arbitration and persisted HTTP/reload evidence; positive color/owner distinctions,
+truthful natural replies and exact historical receipts remain covered. This is
+implementation evidence, **not independent acceptance or complete ST-01 acceptance**.
+
+Affected-module run completed: **175 passed / 0 failed / 0 errors / 0 skipped**
+(258.77s), JUnit `/private/tmp/st01-p1-targeted.xml`. This run started before the last
+small qualifier/entity-scope refinements; the final 47 + 38 rechecks above cover
+those refinements on final code. Counts overlap and must not be summed. The full
+run includes existing stale-CAS, tenant rejection, protected State, atomic failure,
+source/delivery tampering and legacy receipt cases. No full repository suite ran.
+
+## Complete targeted reviewer rework, 29 November 2026
+
+The current assignment includes both P1 findings and the P2 product-pronoun
+regression from independent review of `9c469fe43a4c60078ea9407186e5dc9b1beff381`.
+This session started at that SHA with the six files in the preceding addendum
+already modified and uncommitted. Those changes were preserved and extended;
+the prior run's evidence above is historical, not a new execution claim.
+
+Read-only GitHub verification: Draft PR203 remains open at the reviewed SHA on
+`coordinator/story-st01-full-dod-20261129`, base `jewelai-v2`; live target remains
+`5a6eab430fbfe1b0d50d82c6347a0e966eddf86c`. Related Draft PR193 remains at
+`8705701aef0dd3b50a6249b7a3ac5bbe81b65502`, PR192 at
+`c1941e8a4f7bb0084e894b68306e258169a2f20d`. Unlike the earlier review receipt,
+GitHub now reports [Runtime API success](https://github.com/mlevin09/mmjewelai/actions/runs/46297251497)
+and [Web success](https://github.com/mlevin09/mmjewelai/actions/runs/46297251514)
+for **9c469fe only**. These results do not validate this unpushed rework.
+Current Working Protocol, Backlog and Boundary Contract were read; Handoff
+last-modified `2026-11-29T16:13:48.217Z` was also read for relevant context.
+No live deployed SHA or cloud runtime was inspected in this local-only assignment.
+
+The final behavior addresses all three findings:
+
+- Same-object prohibitions outside the selected source span keep the conflicted
+  material unresolved in RU/EN. Independent product facts remain eligible, while
+  negative color/material qualifications and component ownership remain distinct.
+- An omitted competing Parser value now participates in arbitration. Both
+  `White gold earrings; or a ring.` and `Серьги из белого золота; или кольцо.`
+  leave product type unresolved with `competing_values`; cross-sentence material
+  alternatives have the same protection. Candidate IDs are retained as evidence.
+- Coordinated uncertainty cannot excuse an unsupported placement assertion.
+  Exact reviewer wording returns the existing persisted `fallback/invalid_reply`;
+  source stones retain null attachment and quantity scope, with no invented group.
+- `Your white gold earrings are saved. They are made from white gold.` and its
+  RU equivalent remain `origin=model`, with exact wording retained. This also
+  works when the original input includes unresolved sapphires. Only the actual
+  product's State-verified body metal/color receives this allowance. Unknown
+  antecedents, stone references, unrelated metal, origin/placement additions and
+  a product mentioned after the property do not receive it.
+- Current reads reproduce complete historical arbitration/Matrix/State proofs
+  and unchanged receipt/reply hashes, including the pre-fix contradictory and
+  alternative inputs. Historical mistakes are preserved, not endorsed or repaired.
+  New HTTP regressions close SQLite connections before fresh-app readback.
+
+Fresh pre-fix reproduction on the inherited working tree: **10 FAIL**,
+177 deselected, 34.88s (`/private/tmp/st01-review-red.xml`). After the initial
+correction, **64 PASS**, 123 deselected, 150.45s
+(`/private/tmp/st01-review-green.xml`). Additional pronoun controls: **15 PASS**,
+138 deselected, 4.00s. These are overlapping checkpoints, not additive totals.
+One later module run was explicitly interrupted after a further subject-scope
+refinement; it is not claimed as a completed validation run.
+
+Only `natural_turn.py`, `semantic_proposal.py`, their two existing test modules,
+ADR0047 and this evidence document changed. No dependencies, public/durable
+contracts, Parser artifacts, Knowledge releases or migrations were introduced.
+The validators remain bounded lexical/source checks; arbitrary professional prose
+and live qualified Knowledge integration are not certified by fake-model tests.
+PostgreSQL, browser E2E, real-model quality and new GitHub CI remain NOT TESTED.
+No push, PR mutation, merge, deployment, provider call or cloud/shared-DB mutation
+was performed. Independent exact-HEAD acceptance remains a separate gate.
+
+This session also attempted normal `git add` for exactly the six scoped files.
+The sandbox rejected creation of
+`/Users/user/.local/share/jewelai-dispatcher/repo/.git/worktrees/ST01-FULL/index.lock`
+with `Operation not permitted`. Staging failed, so no local commit could be
+created in this session; no permission workaround was attempted. The final
+changes remain in this working tree for an authorized host-side commit, with
+HEAD still `9c469fe43a4c60078ea9407186e5dc9b1beff381`.
+
+### RU — перевод текущего targeted rework
+
+Текущее задание включает оба P1 и P2 про местоимения изделия из независимого
+review `9c469fe43a4c60078ea9407186e5dc9b1beff381`. В начале этой сессии HEAD
+совпадал, но шесть файлов предыдущего дополнения уже были изменены без commit.
+Работа сохранена и дополнена; ранее записанные результаты выше — исторические,
+а не результаты нового запуска.
+
+Read-only GitHub подтвердил открытый Draft PR203 на указанном HEAD и ветке
+`coordinator/story-st01-full-dod-20261129`, base `jewelai-v2`, текущий target
+`5a6eab430fbfe1b0d50d82c6347a0e966eddf86c`. Draft PR193:
+`8705701aef0dd3b50a6249b7a3ac5bbe81b65502`; Draft PR192:
+`c1941e8a4f7bb0084e894b68306e258169a2f20d`. В отличие от старого review receipt,
+теперь [Runtime API](https://github.com/mlevin09/mmjewelai/actions/runs/46297251497)
+и [Web](https://github.com/mlevin09/mmjewelai/actions/runs/46297251514) имеют SUCCESS,
+но только для **9c469fe**, не для этого неопубликованного исправления. Прочитаны
+актуальные Working Protocol, Backlog, Boundary Contract и релевантный Handoff
+(last-modified `2026-11-29T16:13:48.217Z`). Deployed SHA и cloud runtime в данном
+локальном задании не проверялись.
+
+Итоговое поведение:
+
+- Запрет того же материала/объекта вне выбранного span оставляет материал
+  unresolved в RU/EN. Независимое изделие остаётся eligible; различия цвета,
+  материала и ownership компонентов сохраняются.
+- Пропущенное моделью конкурирующее значение Parser участвует в арбитрации.
+  `White gold earrings; or a ring.` и `Серьги из белого золота; или кольцо.`
+  оставляют product type unresolved с `competing_values`. То же относится к
+  альтернативе материала в другом предложении; candidate IDs сохраняются.
+- Неопределённость происхождения не разрешает утверждение о размещении.
+  Исходные примеры reviewer дают сохранённый `fallback/invalid_reply`; attachment
+  и quantity scope камней остаются null, новые группы не появляются.
+- `Your white gold earrings are saved. They are made from white gold.` и RU
+  эквивалент сохраняются дословно с `origin=model`, в том числе при unresolved
+  сапфирах во входе. Исключение касается только проверенных по State body-metal/color
+  этого изделия. Неизвестное подлежащее, камни, другой металл, origin/placement и
+  изделие, названное после свойства, такого исключения не получают.
+- Исторические arbitration/Matrix/State proofs и receipt/reply hashes сохраняются,
+  включая старые противоречия и альтернативы. Исторические ошибки не исправляются
+  задним числом и не объявляются правильными. Новые HTTP-регрессии закрывают
+  соединения SQLite перед чтением из нового приложения.
+
+Новая исходная проверка унаследованного working tree: **10 FAIL**, 177 deselected,
+34.88s (`/private/tmp/st01-review-red.xml`). После первой коррекции: **64 PASS**,
+123 deselected, 150.45s (`/private/tmp/st01-review-green.xml`). Дополнительные
+pronoun controls: **15 PASS**, 138 deselected, 4.00s. Это перекрывающиеся этапы,
+числа не суммируются. Следующий module run был явно прерван для уточнения subject
+scope и не считается завершённой проверкой.
+
+Изменены только `natural_turn.py`, `semantic_proposal.py`, их два существующих
+тестовых модуля, ADR0047 и данный evidence document. Новых dependencies,
+public/durable contracts, Parser artifacts, Knowledge releases и миграций нет.
+Lexical/source validation ограничена; fake-model tests не квалифицируют
+произвольную профессиональную речь или live Knowledge integration. PostgreSQL,
+browser E2E, real-model quality и новый GitHub CI — NOT TESTED. Push, изменение
+PR, merge, deploy, provider calls и cloud/shared-DB mutations не выполнялись.
+Независимая приёмка exact HEAD остаётся отдельным gate.
+
+Обычный `git add` шести файлов был выполнен, но sandbox запретил создание
+`/Users/user/.local/share/jewelai-dispatcher/repo/.git/worktrees/ST01-FULL/index.lock`:
+`Operation not permitted`. Staging не состоялся, локальный commit создать
+невозможно; обход ограничений не применялся. Изменения остаются в рабочем дереве
+для разрешённого host-side commit; HEAD по-прежнему
+`9c469fe43a4c60078ea9407186e5dc9b1beff381`.
+
+## Final validation of this rework / Итоговая проверка
+
+Final unchanged production/test bytes: **210 PASS / 0 FAIL / 0 ERROR / 0 SKIP**,
+550.95s. Complete affected modules: `test_semantic_proposal.py` (55) and
+`test_natural_turn.py` (155), including disk reconnection/reload. No cases were
+deselected. JUnit: `/private/tmp/st01-review-final.xml`; SHA-256 snapshot:
+`/private/tmp/st01-review-tested-files.json`, rechecked after completion.
+
+Using the existing PYTHONPATH setup above:
+
+```sh
+python3 -m pytest -c apps/api/pyproject.toml \
+  apps/api/tests/test_semantic_proposal.py apps/api/tests/test_natural_turn.py \
+  -q --tb=short --junitxml=/private/tmp/st01-review-final.xml
+```
+
+Ruff check/format, changed Markdown local links and `git diff --check`: PASS.
+One existing Starlette/AnyIO deprecation warning remains. This is local developer
+verification of the targeted fixes, not independent acceptance or complete ST-01
+acceptance. Git staging/commit remains blocked as recorded above; the six files
+are uncommitted. No push, merge, deployment or cloud/shared-DB mutation occurred.
+
+RU: на неизменённых production/test bytes получено **210 PASS / 0 FAIL / 0 ERROR /
+0 SKIP**, 550.95s: весь `test_semantic_proposal.py` (55) и `test_natural_turn.py`
+(155), включая переподключение к диску/reload, без deselection. Команда, JUnit и
+проверенный SHA-256 snapshot указаны выше. Ruff check/format, локальные Markdown
+links и `git diff --check` — PASS. Сохранился один прежний Starlette/AnyIO warning.
+Это developer verification целевых исправлений, не независимая приёмка и не
+завершение ST-01. Staging/commit заблокирован указанными ограничениями sandbox;
+шесть файлов не закоммичены. Push, merge, deploy и cloud/shared-DB mutations нет.

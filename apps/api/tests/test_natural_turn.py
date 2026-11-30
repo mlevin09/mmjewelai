@@ -1093,3 +1093,366 @@ def test_p1a_scoped_and_negative_save_assertions_keep_their_governor(text):
     from jewelai_api.natural_turn import _checked_saved_assertions
 
     assert _checked_saved_assertions(text)
+
+
+@pytest.mark.parametrize(
+    "claim",
+    [
+        "Their origin is unknown and they sit along the rim.",
+        "Их происхождение неизвестно и они расположены вдоль края.",
+        "Their origin is unknown and placement is along the rim.",
+        "Их происхождение неизвестно и расположение вдоль края.",
+        "Their origin is unknown and sit along the rim.",
+        "Их происхождение неизвестно и размещены вдоль края.",
+        "Their origin is unknown, placement is along the rim.",
+        "Their placement is along the rim and origin is unknown.",
+    ],
+)
+def test_coordinated_stone_assertions_cannot_share_uncertainty(claim):
+    from jewelai_api.natural_turn import check_new_reply_claims
+
+    with pytest.raises(ValueError, match="uncommitted"):
+        check_new_reply_claims(claim)
+
+
+@pytest.mark.parametrize(
+    "wording",
+    [
+        "Their origin and placement are unknown.",
+        "Их происхождение и расположение неизвестны.",
+        "Their origin is unknown and their placement is unspecified.",
+        "Их происхождение неизвестно и расположение не определено.",
+        "Their origin is unknown. How should they sit along the rim?",
+        "The metal color is white and their origin is unknown.",
+        "Цвет металла белый и их происхождение неизвестно.",
+    ],
+)
+def test_coordinated_truthful_uncertainty_is_preserved(wording):
+    from jewelai_api.natural_turn import check_new_reply_claims
+
+    check_new_reply_claims(wording)
+
+
+@pytest.mark.parametrize(
+    "locale,text,conflict",
+    [
+        ("en", "White gold earrings. No gold.", True),
+        ("ru", "Серьги из белого золота. Не золото.", True),
+        ("en", "White gold earrings. No yellow gold.", False),
+        ("ru", "Серьги из белого золота. Не жёлтое золото.", False),
+    ],
+)
+def test_cross_span_material_http_reload(engine, real_config, locale, text, conflict):
+    with real_client(engine, real_config, conversation_model=Model()) as (client, app, _):
+        sid, oid, _, request = prepare(client, app, locale, text)
+        response = post(client, sid, oid, request)
+        assert response.status_code == 201, response.json()
+        body = response.json()
+        design = body["current_revision"]["design"]
+        assert design["jewelry_type"]["value"] == "earrings"
+        if conflict:
+            assert design["metal"]["material"] is None
+        else:
+            assert design["metal"]["material"]["value"] == "gold"
+            assert design["metal"]["color"]["value"] == "white"
+            assert body["delivered_reply"]["origin"] == "model"
+        assert body["evidence"]["request"] == request
+        receipt = app.state.prompt_enrichment_service.repository.get_initial_conversation_turn(
+            sid, oid
+        )
+        assert get(client, sid, oid).json() == body
+    engine.dispose()
+    with real_client(engine, real_config, conversation_model=None) as (client, app, _):
+        assert get(client, sid, oid).json() == body
+        assert (
+            app.state.prompt_enrichment_service.repository.get_initial_conversation_turn(sid, oid)
+            == receipt
+        )
+
+
+@pytest.mark.parametrize(
+    "locale,claim",
+    [
+        ("en", "Their origin is unknown and they sit along the rim."),
+        ("ru", "Их происхождение неизвестно и они расположены вдоль края."),
+    ],
+)
+def test_coordinated_unsupported_reply_http_reload(engine, real_config, locale, claim):
+    prefix = (
+        "Сохранены серьги из белого золота. "
+        if locale == "ru"
+        else "Your white gold earrings are saved. "
+    )
+    question = (
+        " Два упомянутых сапфира на пару или на каждую серьгу?"
+        if locale == "ru"
+        else " Are the two mentioned sapphires for the pair or for each earring?"
+    )
+    model = Model(reply=prefix + claim + question)
+    with real_client(engine, real_config, conversation_model=model) as (client, app, _):
+        sid, oid, _, request = prepare(client, app, locale, RU if locale == "ru" else EN)
+        response = post(client, sid, oid, request)
+        assert response.status_code == 201, response.json()
+        body = response.json()
+        assert body["delivered_reply"]["origin"] == "fallback"
+        assert body["delivered_reply"]["failure_code"] == "invalid_reply"
+        assert claim not in body["delivered_reply"]["text"]
+        assert body["evidence"]["request"] == request
+        assert body["current_revision"]["design"]["center_stone"]["material"] is None
+        assert body["current_revision"]["design"]["side_stones"] == []
+        assert all(
+            o["attachment"] is None and o["quantity_scope"] is None
+            for o in body["evidence"]["observations"]
+        )
+    engine.dispose()
+    with real_client(engine, real_config, conversation_model=None) as (client, _, _):
+        assert get(client, sid, oid).json() == body
+
+
+@pytest.mark.parametrize(
+    "locale,text",
+    [
+        ("en", "White gold earrings. No gold."),
+        ("ru", "Серьги из белого золота. Не золото."),
+    ],
+)
+def test_pre_correction_nominal_receipt_and_reply_hashes_survive(
+    engine, real_config, monkeypatch, locale, text
+):
+    from jewelai_api import natural_turn
+
+    original = natural_turn.arbitrate
+
+    def prior_proof(*args, **kwargs):
+        kwargs["_cross_span_checks"] = False
+        return original(*args, **kwargs)
+
+    claim = (
+        "Сохранены серьги из белого золота. "
+        "Их происхождение неизвестно и они расположены вдоль края."
+        if locale == "ru"
+        else "Your white gold earrings are saved. "
+        "Their origin is unknown and they sit along the rim."
+    )
+    with real_client(engine, real_config, conversation_model=Model(reply=claim)) as (
+        client,
+        app,
+        _,
+    ):
+        sid, oid, _, request = prepare(client, app, locale, text)
+        # Reproduce the exact pre-fix writer. New checks must never reinterpret
+        # an already delivered receipt, even when its old decision was wrong.
+        with monkeypatch.context() as patch:
+            patch.setattr(natural_turn, "arbitrate", prior_proof)
+            patch.setattr(natural_turn, "check_new_reply_claims", lambda *a, **kw: None)
+            response = post(client, sid, oid, request)
+        assert response.status_code == 201, response.json()
+        body = response.json()
+        assert body["current_revision"]["design"]["metal"]["material"]["value"] == "gold"
+        assert body["delivered_reply"]["origin"] == "model"
+        assert body["delivered_reply"]["text"] == claim
+        receipt = app.state.prompt_enrichment_service.repository.get_initial_conversation_turn(
+            sid, oid
+        )
+    engine.dispose()
+    with real_client(engine, real_config, conversation_model=None) as (client, app, _):
+        assert get(client, sid, oid).json() == body
+        assert (
+            app.state.prompt_enrichment_service.repository.get_initial_conversation_turn(sid, oid)
+            == receipt
+        )
+
+
+@pytest.mark.parametrize("locale", ["en", "ru"])
+def test_pre_correction_alternative_receipt_survives(engine, real_config, monkeypatch, locale):
+    from jewelai_api import natural_turn
+
+    original = natural_turn.arbitrate
+
+    def prior_proof(*args, **kwargs):
+        kwargs["_cross_span_checks"] = False
+        return original(*args, **kwargs)
+
+    text = (
+        "White gold earrings; or a ring."
+        if locale == "en"
+        else "Серьги из белого золота; или кольцо."
+    )
+    with real_client(engine, real_config, conversation_model=Model()) as (client, app, _):
+        sid, oid, _, request = prepare(client, app, locale, text)
+        with monkeypatch.context() as patch:
+            patch.setattr(natural_turn, "arbitrate", prior_proof)
+            response = post(client, sid, oid, request)
+        assert response.status_code == 201, response.json()
+        body = response.json()
+        assert body["current_revision"]["design"]["jewelry_type"]["value"] == "earrings"
+        receipt = app.state.prompt_enrichment_service.repository.get_initial_conversation_turn(
+            sid, oid
+        )
+    engine.dispose()
+    with real_client(engine, real_config, conversation_model=None) as (client, app, _):
+        assert get(client, sid, oid).json() == body
+        assert (
+            app.state.prompt_enrichment_service.repository.get_initial_conversation_turn(sid, oid)
+            == receipt
+        )
+
+
+@pytest.mark.parametrize(
+    "locale,claim",
+    [
+        ("en", "Their origin and placement are unknown."),
+        ("ru", "Их происхождение и расположение неизвестны."),
+    ],
+)
+def test_coordinated_truthful_reply_http_reload(engine, real_config, locale, claim):
+    prefix = (
+        "Сохранены серьги из белого золота. "
+        if locale == "ru"
+        else "Your white gold earrings are saved. "
+    )
+    question = (
+        " Два упомянутых сапфира на пару или на каждую серьгу?"
+        if locale == "ru"
+        else " Are the two mentioned sapphires for the pair or for each earring?"
+    )
+    wording = prefix + claim + question
+    with real_client(engine, real_config, conversation_model=Model(reply=wording)) as (
+        client,
+        app,
+        _,
+    ):
+        sid, oid, _, request = prepare(client, app, locale, RU if locale == "ru" else EN)
+        response = post(client, sid, oid, request)
+        assert response.status_code == 201, response.json()
+        body = response.json()
+        assert body["delivered_reply"]["origin"] == "model"
+        assert body["delivered_reply"]["text"] == wording
+    engine.dispose()
+    with real_client(engine, real_config, conversation_model=None) as (client, _, _):
+        assert get(client, sid, oid).json() == body
+
+
+@pytest.mark.parametrize("locale", ["en", "ru"])
+@pytest.mark.parametrize("stones", [False, True])
+def test_product_pronoun_metal_reply_http_reload(engine, real_config, locale, stones):
+    text = "White gold earrings." if locale == "en" else "Серьги из белого золота."
+    wording = (
+        "Your white gold earrings are saved. They are made from white gold."
+        if locale == "en"
+        else "Сохранены серьги из белого золота. Они изготовлены из белого золота."
+    )
+    if stones:
+        text = EN if locale == "en" else RU
+        wording += (
+            " Are the two mentioned sapphires for the pair or for each earring?"
+            if locale == "en"
+            else " Два упомянутых сапфира на пару или на каждую серьгу?"
+        )
+    with real_client(engine, real_config, conversation_model=Model(reply=wording)) as (
+        client,
+        app,
+        _,
+    ):
+        sid, oid, _, request = prepare(client, app, locale, text)
+        response = post(client, sid, oid, request)
+        assert response.status_code == 201, response.json()
+        body = response.json()
+        assert body["delivered_reply"]["origin"] == "model"
+        assert body["delivered_reply"]["text"] == wording
+        assert body["evidence"]["request"] == request
+        assert body["current_revision"]["design"]["center_stone"]["material"] is None
+        assert body["current_revision"]["design"]["side_stones"] == []
+        receipt = app.state.prompt_enrichment_service.repository.get_initial_conversation_turn(
+            sid, oid
+        )
+    engine.dispose()
+    with real_client(engine, real_config, conversation_model=None) as (client, app, _):
+        assert get(client, sid, oid).json() == body
+        assert (
+            app.state.prompt_enrichment_service.repository.get_initial_conversation_turn(sid, oid)
+            == receipt
+        )
+
+
+@pytest.mark.parametrize(
+    "locale,text",
+    [
+        ("en", "White gold earrings; or a ring."),
+        ("ru", "Серьги из белого золота; или кольцо."),
+    ],
+)
+def test_cross_span_product_alternative_http_reload(engine, real_config, locale, text):
+    with real_client(engine, real_config, conversation_model=Model()) as (client, app, _):
+        sid, oid, _, request = prepare(client, app, locale, text)
+        response = post(client, sid, oid, request)
+        assert response.status_code == 201, response.json()
+        body = response.json()
+        assert body["current_revision"]["design"]["jewelry_type"] is None
+        assert body["evidence"]["request"] == request
+        assert body["delivered_reply"]["origin"] == "fallback"
+    engine.dispose()
+    with real_client(engine, real_config, conversation_model=None) as (client, _, _):
+        assert get(client, sid, oid).json() == body
+
+
+@pytest.mark.parametrize(
+    "wording,valid",
+    [
+        ("Your earrings are saved. They are made from white gold.", True),
+        ("Сохранены серьги. Они изготовлены из белого золота.", True),
+        ("Your earrings are saved. Their color is white.", True),
+        ("Сохранены серьги. Их цвет белый.", True),
+        ("Your earrings are saved. Their color is white and shape is round.", False),
+        ("Your earrings are saved. The stones' color is white.", False),
+        (
+            "The stones' origin is unknown. They are made from white gold for earrings.",
+            False,
+        ),
+        (
+            "Происхождение камней неизвестно. Они изготовлены из белого золота для серёг.",
+            False,
+        ),
+        (
+            "The stones' origin is unknown and your earrings are saved. "
+            "They are made from white gold.",
+            True,
+        ),
+        (
+            "Your earrings are saved. They are made from white gold and their origin is unknown.",
+            True,
+        ),
+        ("They are made from white gold.", False),
+        ("Your earrings are saved. They are made from platinum.", False),
+        ("Your earrings are saved. Their origin is Kashmir.", False),
+        (
+            "Your earrings are saved. The mentioned sapphires' origin is unknown. "
+            "They are made from white gold.",
+            False,
+        ),
+        (
+            "Your earrings are saved. The stones' origin is unknown "
+            "and they are made from white gold.",
+            False,
+        ),
+        ("Your earrings are saved. They are made from white gold and sit along the rim.", False),
+        ("Сохранены серьги. Они изготовлены из белого золота и расположены вдоль края.", False),
+    ],
+)
+def test_product_pronoun_requires_antecedent_and_verified_metal_only(wording, valid):
+    from jewelai_api.natural_turn import check_new_reply_claims
+
+    def check():
+        check_new_reply_claims(
+            wording,
+            product_phrases=("earrings", "серьги", "серёг"),
+            stone_phrases=("sapphires",),
+            metal_phrases=("white gold", "белого золота"),
+            color_phrases=("white", "белый"),
+        )
+
+    if valid:
+        check()
+    else:
+        with pytest.raises(ValueError, match="uncommitted"):
+            check()

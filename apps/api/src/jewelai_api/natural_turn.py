@@ -559,6 +559,24 @@ def checked_reply(
         stone_ids = {
             c.concept_id for c in runtime.domain_knowledge if c.kind == "gemstone_material"
         }
+        product_terms = [
+            c
+            for c in parsed.candidates
+            if c.target in known and c.normalized_values == (known[c.target].value,)
+        ]
+        metal_phrases = []
+        for material in product_terms:
+            if material.target != "metal.material":
+                continue
+            start, end = material.evidence.start, material.evidence.end
+            for color in product_terms:
+                if (
+                    color.target == "metal.color"
+                    and color.evidence.end < start
+                    and draft.text[color.evidence.end : start].isspace()
+                ):
+                    start = color.evidence.start
+            metal_phrases.append(draft.text[start:end])
         check_new_reply_claims(
             draft.text,
             stone_phrases=tuple(
@@ -566,11 +584,20 @@ def checked_reply(
                 for c in parsed.candidates
                 if stone_ids.intersection(c.normalized_values)
             ),
+            product_phrases=tuple(
+                c.evidence.text for c in product_terms if c.target == "jewelry_type"
+            ),
+            metal_phrases=tuple(metal_phrases),
+            color_phrases=tuple(
+                c.evidence.text for c in product_terms if c.target == "metal.color"
+            ),
         )
     return draft
 
 
-def check_new_reply_claims(text, *, stone_phrases=()):
+def check_new_reply_claims(
+    text, *, stone_phrases=(), product_phrases=(), metal_phrases=(), color_phrases=()
+):
     """Close generic-entity/pronoun gaps in the lexical jewelry fact checker.
 
     In ST-01 only type/body metal/color can be committed. A generic reference
@@ -593,7 +620,6 @@ def check_new_reply_claims(text, *, stone_phrases=()):
     )
     # Split independent assertions before evaluating uncertainty. An unrelated
     # question/negative in the same response cannot qualify a positive claim.
-    clauses = re.split(r"(?<=[.!?;])\s+|\n|,|\b(?:but|however|но|однако)\b", text, flags=re.I)
     uncertainty = re.compile(
         r"\b(?:unresolved|unspecified|unclear|unknown|unconfirmed|"
         r"not\s+(?:yet\s+)?(?:set|specified|determined|assigned|allocated|saved|accepted)|"
@@ -601,18 +627,71 @@ def check_new_reply_claims(text, *, stone_phrases=()):
         r"неизвест\w*|требу\w*\s+уточнен\w*)\b",
         re.I,
     )
-    for clause in clauses:
-        named_stone = any(phrase.casefold() in clause.casefold() for phrase in stone_phrases)
-        if (
-            (
-                generic.search(clause)
-                or (pronoun.search(clause) or named_stone)
-                and property_claim.search(clause)
-            )
-            and "?" not in clause
-            and not uncertainty.search(clause)
-        ):
-            raise ValueError("Reply asserts an uncommitted generic stone property")
+
+    def first_mention(phrases, clause):
+        matches = (re.search(r"(?<!\w)" + re.escape(p) + r"(?!\w)", clause, re.I) for p in phrases)
+        return min((m for m in matches if m is not None), key=lambda m: m.start(), default=None)
+
+    antecedent = None
+    for sentence in re.split(r"(?<=[.!?;])\s+|\n", text):
+        # Entity scope survives coordination/ellipsis, but uncertainty does not.
+        # Keep shared-predicate lists ("origin and placement are unknown") whole.
+        # Split a conjunction after a completed uncertainty predicate or before
+        # a fresh pronoun/predicate, including omitted subjects ("and sit ...").
+        clauses = []
+        start = 0
+        for join in re.finditer(r",|\b(?:and|or|but|however|и|или|но|однако)\b", sentence, re.I):
+            left, right = sentence[start : join.start()], sentence[join.end() :]
+            if (
+                join.group().casefold() not in {"and", "or", "и", "или"}
+                or uncertainty.search(left)
+                or re.search(
+                    r"\b(?:is|are|sit|lie|come|placed|measure\w*|weigh\w*|"
+                    r"along|around|вдоль|вокруг|размещены|расположены|добыты)\b",
+                    left,
+                    re.I,
+                )
+                and (property_claim.search(right) or pronoun.search(right))
+            ):
+                clauses.append(left)
+                start = join.end()
+        clauses.append(sentence[start:])
+        entity_context = False
+        for clause in clauses:
+            named_stone = bool(generic.search(clause) or first_mention(stone_phrases, clause))
+            product_reference = first_mention(product_phrases, clause)
+            property_reference = property_claim.search(clause)
+            if named_stone:
+                antecedent = "stone"
+            elif product_reference is not None and (
+                property_reference is None or product_reference.start() < property_reference.start()
+            ):
+                # A product named after a property ("they are made from gold
+                # for earrings") is not the subject of that property.
+                antecedent = "product"
+            entity_context = entity_context or bool(named_stone or pronoun.search(clause))
+            checked_clause = clause
+            if antecedent == "product" and not named_stone:
+                # A product pronoun may repeat its State-verified composition.
+                # Mask only that complement, not the clause: placement/origin
+                # assertions still fail independently, including coordination.
+                for phrase in metal_phrases:
+                    checked_clause = re.sub(
+                        r"\b(?:from|из)\s+" + re.escape(phrase) + r"(?!\w)",
+                        " ",
+                        checked_clause,
+                        flags=re.I,
+                    )
+                if first_mention(color_phrases, clause):
+                    checked_clause = re.sub(
+                        r"\b(?:colou?r|цвет\w*)\b", " ", checked_clause, flags=re.I
+                    )
+            if (
+                (generic.search(clause) or entity_context and property_claim.search(checked_clause))
+                and "?" not in clause
+                and not uncertainty.search(clause)
+            ):
+                raise ValueError("Reply asserts an uncommitted generic stone property")
 
 
 class NaturalTurnRead(StrictEvidenceModel):
@@ -741,10 +820,13 @@ def _evaluate_record(service, repo, sid, oid, record):
             else message.created_at,
         )
         # Historical receipts keep the exact conservative pilot decisions.
-        # Both proof paths must reproduce the WHOLE retained arbitration,
+        # Each proof path must reproduce the WHOLE retained arbitration,
         # Matrix and State, never just a hash or an ACCEPT subset. No new
         # payload fields, schema versions or historical rewrites are needed.
-        for legacy in (False, True):
+        # Retain the pre-correction ST-01 proof as well as the original pilot.
+        # These fallbacks verify historical bytes only; writers always check
+        # contradictions across the complete source.
+        for legacy, cross_span in ((False, True), (False, False), (True, False)):
             decisions = arbitrate(
                 meaning,
                 text=request.original_text,
@@ -755,6 +837,7 @@ def _evaluate_record(service, repo, sid, oid, record):
                 locale=session.locale,
                 selections=request.selections,
                 _legacy_source_proof=legacy,
+                _cross_span_checks=cross_span,
             )
             facts = decided_facts(meaning, decisions)
             if [f.model_dump(mode="json") for f in facts] != p["eligible_facts"]:

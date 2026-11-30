@@ -157,3 +157,70 @@ language and professional prose are not generally qualified by these tests. Loca
 fakes/SQLite prove backend behavior only. Studio browser evidence, independently
 gated PostgreSQL, and approved real-model quality/latency qualification remain open.
 See the [delivery evidence and UI handoff](../operations/st01-backend-followthrough-2026-11-29.md).
+
+## ST-01 focused review corrections, 29 November 2026
+
+Context: independent review of PR203 HEAD `9c469fe43a4c60078ea9407186e5dc9b1beff381`
+found that a later explicit prohibition or alternative could escape SO's
+source-overlap check, origin uncertainty could exempt an unrelated coordinated
+placement claim, and product pronouns were incorrectly treated as stone claims.
+
+Decision: current arbitration checks same-target/value prohibitions and competing
+positive values across the original Parser evidence, reusing Parser1.3 ownership
+boundaries and component anchors. Adjacent material/color qualifiers remain conjunctive: rejecting yellow
+gold does not reject white gold; a coordinated white/yellow rejection includes
+both. Contradictions clarify without selecting a winner; independent fields remain
+eligible. New reply delivery separates coordinated assertions and retains entity
+scope across omitted subjects, without letting uncertainty cross assertion boundaries.
+Shared-predicate uncertainty lists remain valid natural wording.
+The authoring check tracks explicit product/stone references. A product pronoun
+can repeat only body-metal/color wording already checked against committed State;
+this does not exempt other properties or coordinated assertions. A product named
+after a property is not its subject. Unknown or stone references receive no such
+exception. Qualified mappings, Parser evidence and Matrix remain authoritative.
+
+Retained receipts are verified against a complete current, pre-correction ST-01,
+or original pilot proof; arbitration, eligible facts, Matrix and State must all
+match the same proof. Historical reply validation and bytes/hashes stay unchanged.
+The pre-correction switches are internal read-verification options, not request fields.
+
+Alternatives rejected: a global negative blocker loses independent facts; treating
+all gold mentions alike erases color qualifications; reinterpreting old receipts
+breaks immutable history. Consequences: no new public/durable contract, migration,
+dependency, Parser artifact or Knowledge release change. The reply checker remains
+bounded lexical validation, not general professional-language qualification.
+
+### RU — перевод дополнения ST-01 от 29 ноября 2026
+
+Контекст: независимое review PR203 HEAD `9c469fe43a4c60078ea9407186e5dc9b1beff381`
+выявило пропуск запрета или альтернативы за пределами выбранного SO span,
+маскировку утверждения о размещении неопределённостью происхождения и ошибочное
+отнесение местоимений, обозначающих изделие, к камням.
+
+Решение: текущая арбитрация проверяет запреты того же значения/поля и конкурирующие
+положительные значения во всём исходном Parser evidence. Используются границы
+ownership и component anchors Parser1.3. Соседние material/color остаются
+совместным условием: запрет жёлтого золота не запрещает белое; совместный запрет
+белого/жёлтого включает оба. Конфликт требует уточнения без выбора победителя;
+независимые поля сохраняют eligibility. Проверка нового ответа разделяет
+самостоятельные утверждения и сохраняет entity scope при опущенном подлежащем.
+Неопределённость не распространяется на соседнее утверждение; общий предикат
+неопределённости для списка свойств остаётся допустимым.
+
+Проверка отслеживает явные ссылки на изделие/камни. Местоимение изделия может
+повторить только body-metal/color, уже проверенные по committed State; другие
+свойства и соседние утверждения не освобождаются от проверки. Изделие, названное
+после свойства, не становится его подлежащим. Ссылки на камни или неизвестное
+подлежащее не получают исключения. Qualified mappings, Parser evidence и Matrix
+остаются источниками полномочий.
+
+Для сохранённых receipts требуется полное совпадение одного доказательства:
+текущего, ST-01 до исправления или исходного pilot. Arbitration, eligible facts,
+Matrix и State должны совпасть в рамках того же доказательства. Историческая
+проверка reply, bytes/hashes не меняется; переключатели старого proof внутренние,
+не поля запроса.
+
+Отклонены глобальный запрет при любом отрицании, потеря color qualifications и
+переинтерпретация истории. Новых public/durable contracts, миграций, зависимостей,
+Parser artifacts или Knowledge releases нет. Lexical validation ограничена;
+она не квалифицирует произвольный профессиональный язык.

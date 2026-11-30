@@ -137,6 +137,115 @@ def _qualified_mapping(change, dictionary, runtime, locale):
     return ()
 
 
+def _source_conflicts(change, text, parsed):
+    """Find same-object contradictions outside the model's chosen source span.
+
+    Parser target hints alone cannot attach component metal to the body. Reuse
+    its original-offset ownership boundaries/anchors, and compare adjacent
+    material/color pairs as a conjunction: rejecting yellow gold does not reject
+    white gold. No negative candidate becomes a positive update or a winner.
+    """
+    from jewelai_parser import ownership_context, source_governance
+
+    if parsed is None or change.target not in _BINDINGS:
+        return (), ()
+
+    def body_scope(candidate):
+        span = candidate.evidence
+        left, right, anchors = ownership_context(text, span.start, span.end)
+        return not any(
+            left <= a < b <= right and owner not in {"product", "product_body"}
+            for a, b, owner, _ in anchors
+        )
+
+    def qualifiers(span, classification):
+        import re
+
+        other_target = {
+            "metal.material": "metal.color",
+            "metal.color": "metal.material",
+        }.get(change.target)
+        values = set()
+        if other_target is None:
+            return values
+        colors = {}
+        for other in parsed.candidates:
+            if (
+                other.target != other_target
+                or other.subject != "product_body"
+                or other.classification not in classification
+                or other.certainty != "explicit"
+                or not body_scope(other)
+            ):
+                continue
+            colors[(other.evidence.start, other.evidence.end)] = other.normalized_values
+            # Only immediate pre-material color / post-color material. A color
+            # elsewhere in the assertion must not qualify this prohibition.
+            start, end = (
+                (other.evidence.end, span.start)
+                if change.target == "metal.material"
+                else (span.end, other.evidence.start)
+            )
+            if start < end and text[start:end].isspace():
+                values.update(other.normalized_values)
+        if change.target == "metal.material":
+            # A coordinated modifier list shares its material: "no white and
+            # yellow gold" prohibits both, not just the nearest yellow token.
+            boundary = span.start
+            adjacent = True
+            for (start, end), normalized in sorted(colors.items(), reverse=True):
+                if end >= boundary:
+                    continue
+                gap = text[end:boundary]
+                if not (
+                    gap.isspace()
+                    if adjacent
+                    else re.fullmatch(r"\s*(?:and|or|и|или|,)\s*", gap, re.I)
+                ):
+                    break
+                values.update(normalized)
+                boundary, adjacent = start, False
+        return values
+
+    with source_governance(parsed.parse_version):
+        positive_qualifiers = (
+            qualifiers(change.source, {"requirement", "preference"})
+            if change.source is not None
+            else set()
+        )
+        conflicts = []
+        competing = []
+        for candidate in parsed.candidates:
+            if (
+                candidate.target != change.target
+                or candidate.subject != _BINDINGS[change.target][0]
+                or not body_scope(candidate)
+            ):
+                continue
+            # The model may omit a second value entirely. It cannot thereby
+            # choose the first value, even across a sentence/semicolon boundary.
+            # A rejected other value or a component's metal is not competition.
+            if candidate.classification in {"requirement", "preference"} and set(
+                candidate.normalized_values
+            ) - {str(change.value)}:
+                competing.append(candidate)
+            if (
+                candidate.classification != "prohibition"
+                or candidate.certainty != "explicit"
+                or str(change.value) not in candidate.normalized_values
+            ):
+                continue
+            negative_qualifiers = qualifiers(candidate.evidence, {"prohibition"})
+            if (
+                len(positive_qualifiers) == 1
+                and negative_qualifiers
+                and positive_qualifiers.isdisjoint(negative_qualifiers)
+            ):
+                continue
+            conflicts.append(candidate)
+        return tuple(conflicts), tuple(competing)
+
+
 def arbitrate(
     proposal,
     *,
@@ -148,6 +257,7 @@ def arbitrate(
     locale="en",
     selections=(),
     _legacy_source_proof=False,
+    _cross_span_checks=True,
 ):
     """Compare actual independent evidence; agreement is not consent or authority.
 
@@ -344,7 +454,10 @@ def arbitrate(
             if parsed
             else ()
         )
-        ids = tuple(p.candidate_id for p in peers)
+        prohibitions, alternatives = (
+            _source_conflicts(c, text, parsed) if _cross_span_checks else ((), ())
+        )
+        ids = tuple(dict.fromkeys(p.candidate_id for p in (*peers, *prohibitions, *alternatives)))
         mappings = ()
         if proposal.based_on_revision != revision.revision_id:
             outcome, reason = "NO_COMMIT", "invalid_revision"
@@ -356,6 +469,10 @@ def arbitrate(
             outcome, reason = "CLARIFY", "source_mismatch"
         elif proposal.intent != "creation" or c.disposition != "selection" or c.operation != "set":
             outcome, reason = "NO_COMMIT", "not_a_selection"
+        elif prohibitions:
+            outcome, reason = "CLARIFY", "interpreter_disagreement"
+        elif alternatives:
+            outcome, reason = "CLARIFY", "competing_values"
         elif c.selection_index is not None:
             selected = (
                 selections[c.selection_index] if len(selections) > c.selection_index else None
