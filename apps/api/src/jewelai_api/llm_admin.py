@@ -13,6 +13,9 @@ class LeasedModel:
         self.model, self.store, self.lease, self.registry_hash = model, store, lease, registry_hash
         self.config = model.config
         self.controller = controller
+        if hasattr(model, "bind_runtime"):
+            row = store.read()
+            model.bind_runtime(store.environment, row["fence"], registry_hash)
 
     def sampling_snapshot(self):
         return self.model.sampling_snapshot() if hasattr(self.model, "sampling_snapshot") else None

@@ -6,6 +6,7 @@ import json
 import os
 import tempfile
 import time
+from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
 from threading import Lock
@@ -62,6 +63,66 @@ class ManagedRuntimeController:
         }:
             raise ControllerUnavailable("quiescence_unverified")
 
+    @contextmanager
+    def exclusive(self):
+        """Serialize inference and lifecycle across both host services, without queues."""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        if not self.lock.acquire(timeout=0.1):
+            raise ControllerUnavailable("runtime_busy")
+        try:
+            with self.path.with_suffix(".lock").open("a") as lock:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    raise ControllerUnavailable("runtime_busy") from None
+                yield
+        finally:
+            self.lock.release()
+
+    def infer(self, binding, payload):
+        """Accept only the exact completed fence and profile, including A→B→A."""
+        with self.exclusive():
+            previous = json.loads(self.path.read_text()) if self.path.exists() else {}
+            if (
+                not previous.get("complete")
+                or previous.get("profile_id") is None
+                or binding
+                != {k: previous[k] for k in ("environment", "fence", "profile_id", "registry_hash")}
+                or binding["registry_hash"] != self.registry_hash
+            ):
+                raise ControllerUnavailable("inference_fenced")
+            config, approved = self.registry[binding["profile_id"]]
+            if not approved or self.inspect() != expected_identity(config):
+                raise ControllerUnavailable("identity_unverified")
+            # Only the existing bounded adapter wire is forwarded to the fixed slot.
+            if (
+                not isinstance(payload, dict)
+                or set(payload)
+                != {
+                    "model",
+                    "messages",
+                    "max_tokens",
+                    "stream",
+                    "chat_template_kwargs",
+                    "response_format",
+                    *config.sampling_parameters(),
+                }
+                or payload["model"] != config.model
+                or payload["stream"] is not False
+                or type(payload["max_tokens"]) is not int
+                or payload["max_tokens"] not in {config.max_tokens, config.reply_max_tokens}
+                or payload["chat_template_kwargs"] != {"enable_thinking": config.enable_thinking}
+                or any(payload[k] != v for k, v in config.sampling_parameters().items())
+            ):
+                raise ControllerUnavailable("inference_configuration_mismatch")
+            body = self.driver.infer(config, payload)
+            if self.inspect() != expected_identity(config):
+                raise ControllerUnavailable("identity_unverified")
+            result = json.loads(body)
+            if result.get("model") != config.model:
+                raise ControllerUnavailable("identity_unverified")
+            return body
+
     def apply(self, environment, fence, transition_id, profile_id, registry_hash):
         from uuid import UUID
 
@@ -73,9 +134,7 @@ class ManagedRuntimeController:
         ):
             raise ControllerUnavailable("controller_binding_mismatch")
         UUID(transition_id)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.lock, self.path.with_suffix(".lock").open("a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+        with self.exclusive():
             previous = json.loads(self.path.read_text()) if self.path.exists() else {}
             if previous and (
                 fence < previous["fence"]
@@ -183,7 +242,11 @@ class HttpsRuntimeController:
         ):
             raise ValueError("Private exact controller HTTPS origin/audience required")
         self.endpoint, self.audience = endpoint, audience
-        self.client = client or httpx.Client(timeout=5, follow_redirects=False, trust_env=False)
+        from .conversation_qwen import runtime_tls_context
+
+        self.client = client or httpx.Client(
+            timeout=5, follow_redirects=False, trust_env=False, verify=runtime_tls_context()
+        )
 
     def _call(self, method, path, payload=None):
         from google.auth.transport.requests import Request

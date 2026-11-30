@@ -12,6 +12,7 @@ import json
 import math
 import os
 import re
+import ssl
 import time
 from dataclasses import dataclass
 from urllib.parse import urlsplit
@@ -39,6 +40,11 @@ PRIVATE_RUNTIME_NETWORKS = tuple(
     ipaddress.ip_network(cidr)
     for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")
 )
+
+
+def runtime_tls_context():
+    """Explicit private CA bundle; never disable verification or use ambient proxies."""
+    return ssl.create_default_context(cafile=os.environ.get("LLM_RUNTIME_CA_FILE") or None)
 
 
 def semantic_wire_schema():
@@ -213,8 +219,20 @@ class QwenConversationAdapter:
     def __init__(self, config, *, client=None):
         self.config = config
         self._client = client or httpx.Client(
-            timeout=config.timeout_seconds, follow_redirects=False, trust_env=False
+            timeout=config.timeout_seconds,
+            follow_redirects=False,
+            trust_env=False,
+            verify=runtime_tls_context(),
         )
+        self._runtime_binding = {}
+
+    def bind_runtime(self, environment, fence, registry_hash):
+        self._runtime_binding = {
+            "X-JewelAI-Environment": environment,
+            "X-JewelAI-Fence": str(fence),
+            "X-JewelAI-Profile": self.config.profile_id,
+            "X-JewelAI-Registry": registry_hash,
+        }
 
     def sampling_snapshot(self):
         result = {
@@ -346,7 +364,7 @@ class QwenConversationAdapter:
                 "POST",
                 self.config.endpoint,
                 json=payload,
-                headers=self._headers(),
+                headers={**self._headers(), **self._runtime_binding},
                 timeout=self.config.timeout_seconds,
                 follow_redirects=False,
             ) as response:
