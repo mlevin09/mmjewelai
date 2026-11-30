@@ -2,6 +2,7 @@
 
 import json
 from contextlib import contextmanager
+from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import pytest
@@ -18,6 +19,7 @@ from fastapi.testclient import TestClient
 from jewelai_domain.clarification_state import evidence_hash
 from jewelai_persistence import create_session_factory
 from jewelai_persistence.models import InitialConversationTurnRow, MessageRow
+from test_conversation_model import context_inputs as context_inputs
 from test_first_turn import EN, RU
 from test_professional_knowledge_http import real_config as real_config
 
@@ -1876,3 +1878,183 @@ def test_parenthetical_composition_keeps_product_and_stone_ownership(locale, sto
             check_new_reply_claims(wording, **context)
     else:
         check_new_reply_claims(wording, **context)
+
+
+@pytest.mark.parametrize("locale", ["en", "ru"])
+@pytest.mark.parametrize("mode", ["invalid", "truthful", "historical"])
+@pytest.mark.parametrize("form", ["reported", "nested_numeric"])
+def test_quantity_question_scope_http_history(engine, real_config, monkeypatch, locale, mode, form):
+    from jewelai_api import natural_turn
+
+    ru = locale == "ru"
+    prefix = "Сохранены серьги из белого золота. " if ru else "Your white gold earrings are saved. "
+    scope_question = (
+        "Два упомянутых сапфира на пару или на каждую серьгу?"
+        if ru
+        else "Are the two mentioned sapphires for the pair or for each earring?"
+    )
+    claim = "Два сапфира на каждую серьгу" if ru else "Two sapphires per earring"
+    aside = "их происхождение неизвестно?" if ru else "is their origin unknown?"
+    statement = claim + " (" + aside + "). " + scope_question
+    if form == "nested_numeric":
+        claim = "2 сапфира на каждую серьгу" if ru else "2 sapphires per earring"
+        statement = "[" + claim + " (" + aside + ")] " + scope_question
+    if mode == "truthful":
+        # Two independent questions, including a quantity question in an aside.
+        statement = scope_question + " (" + aside + ")"
+        if form == "nested_numeric":
+            statement = "(" + scope_question + ") " + aside
+    model = Model(reply=prefix + statement)
+    raw = " \t\n" + (RU if ru else EN) + "\r\n "
+    with real_client(engine, real_config, conversation_model=model) as (client, app, legacy):
+        sid, oid, parent, request = prepare(client, app, locale, raw)
+        with monkeypatch.context() as patch:
+            if mode == "historical":
+                original = natural_turn.checked_reply
+
+                def previous_writer(*args, **kwargs):
+                    # Exercise the retained historical validator, not a fabricated receipt.
+                    kwargs["new_delivery"] = False
+                    return original(*args, **kwargs)
+
+                patch.setattr(natural_turn, "checked_reply", previous_writer)
+            response = post(client, sid, oid, request)
+        assert response.status_code == 201, response.json()
+        body = response.json()
+        delivered = body["delivered_reply"]
+        retained_model = mode != "invalid"
+        assert delivered["origin"] == ("model" if retained_model else "fallback")
+        assert delivered["failure_code"] == (None if retained_model else "invalid_reply")
+        assert body["delivery_status"] == "delivered"
+        if retained_model:
+            assert delivered["text"] == model.reply
+        else:
+            assert claim not in delivered["text"]
+        design = body["current_revision"]["design"]
+        assert design["jewelry_type"]["value"] == "earrings"
+        assert design["metal"]["material"]["value"] == "gold"
+        assert design["metal"]["color"]["value"] == "white"
+        assert design["center_stone"]["material"] is None and design["side_stones"] == []
+        assert body["evidence"]["request"] == request
+        observations = body["evidence"]["observations"]
+        assert any(o["kind"] == "count" and o["count"] == 2 for o in observations)
+        assert any(o["normalized_values"] == ["sapphire"] for o in observations)
+        assert all(o["attachment"] is None and o["quantity_scope"] is None for o in observations)
+        repo = app.state.prompt_enrichment_service.repository
+        receipt = repo.get_initial_conversation_turn(sid, oid)
+        message_id = UUID(receipt["input"]["message_id"])
+        assert repo.get_message(sid, message_id, oid).content.encode() == raw.encode()
+        assert repo.get_revision(sid, parent.revision_id, oid) == parent
+        assert get(client, sid, oid).json() == body
+        repeated = post(client, sid, oid, request)
+        assert repeated.status_code == 200 and repeated.json() == body
+        assert not legacy.calls
+    engine.dispose()
+    with real_client(engine, real_config, conversation_model=None) as (client, app, _):
+        restored = get(client, sid, oid)
+        assert restored.status_code == 200 and restored.json() == body
+        assert post(client, sid, oid, request).json() == body
+        repo = app.state.prompt_enrichment_service.repository
+        assert repo.get_initial_conversation_turn(sid, oid) == receipt
+        assert repo.get_message(sid, message_id, oid).content.encode() == raw.encode()
+        assert repo.get_revision(sid, parent.revision_id, oid) == parent
+    assert [phase for phase, _ in model.calls] == ["meaning", "reply"]
+
+
+@pytest.mark.parametrize("locale", ["en", "ru"])
+def test_quantity_question_scope_complete_validator(context_inputs, locale):
+    from jewelai_parser import parse_full_message
+
+    from jewelai_api.natural_turn import NaturalTurnRequest, checked_reply, source_evidence
+
+    ru = locale == "ru"
+    raw = RU if ru else EN
+    revision = context_inputs["committed_revision"]
+    design = revision.design.model_dump(mode="json")
+    design["jewelry_type"]["value"] = "earrings"
+    design["center_stone"] = {key: None for key in design["center_stone"]}
+    design["side_stones"] = []
+    revision = revision.model_copy(update={"design": type(revision.design).model_validate(design)})
+    runtime = context_inputs["active_runtime"].compiled_runtime
+    dictionary = context_inputs["dictionary"]
+    request = NaturalTurnRequest(
+        schema_version="2.0.0",
+        turn_id=uuid4(),
+        expected_revision_id=revision.revision_id,
+        original_text=raw,
+    )
+    parsed = parse_full_message(
+        raw, locale=locale, dictionary=dictionary, knowledge_runtime=runtime
+    )
+    observations = source_evidence(request, parsed, runtime, locale)
+    prefix = "Сохранены серьги из белого золота. " if ru else "Your white gold earrings are saved. "
+    question = (
+        "Два упомянутых сапфира на пару или на каждую серьгу?"
+        if ru
+        else "Are the two mentioned sapphires for the pair or for each earring?"
+    )
+    claim = "Два сапфира на каждую серьгу" if ru else "Two sapphires per earring"
+    aside = "их происхождение неизвестно?" if ru else "is their origin unknown?"
+    unknown = "происхождение неизвестно" if ru else "origin unknown"
+    count = "2 сапфира" if ru else "2 sapphires"
+    pair_claim = (
+        "Два упомянутых сапфира на пару" if ru else "The two mentioned sapphires are for the pair"
+    )
+    total_claim = "Всего два упомянутых сапфира" if ru else "Two mentioned sapphires in total"
+    cases = [
+        (claim + " (" + aside + "). " + question, False),
+        (claim + " [" + aside + "] " + question, False),
+        ("(" + aside + ") " + claim + ". " + question, False),
+        ("(" + claim + ") " + question, False),
+        (aside + " (" + claim + "). " + question, False),
+        ("[" + claim + " (" + aside + ")] " + question, False),
+        (count + " (" + aside + "). " + question, False),
+        (claim + "." + question, False),
+        (claim + ";" + question, False),
+        (claim + ", " + aside + " " + question, False),
+        (claim + ": " + aside + " " + question, False),
+        (claim + (" и " if ru else " and ") + aside + " " + question, False),
+        (pair_claim + " (" + aside + "). " + question, False),
+        (total_claim + " (" + aside + "). " + question, False),
+        (
+            ("Упомянутые сапфиры (сохранены). " if ru else "The mentioned sapphires (saved). ")
+            + question,
+            False,
+        ),
+        (question, True),
+        ("(" + question + ") " + aside, True),
+        (question + " [" + aside + "]", True),
+        (claim + " (" + unknown + ")? " + question, True),
+        (
+            "Как распределить два упомянутых сапфира (их происхождение неизвестно?): "
+            "на пару или на каждую серьгу?"
+            if ru
+            else "Are the two mentioned sapphires (is their origin unknown?) "
+            "for the pair, or for each earring?",
+            True,
+        ),
+    ]
+    # A mixed-language aside cannot change the surrounding allocation's scope.
+    cases.append((claim + " (is their origin unknown?). " + question, False))
+    before = revision.model_dump_json()
+    for wording, accepted in cases:
+        draft = UntrustedConversationDraft(
+            text=prefix + wording, provider="qwen", model="test", prompt_version=REPLY_VERSION
+        )
+        try:
+            result = checked_reply(
+                draft,
+                (),
+                service=SimpleNamespace(artifacts=SimpleNamespace(dictionary=dictionary)),
+                revision=revision,
+                runtime=runtime,
+                locale=locale,
+                observations=observations,
+                new_delivery=True,
+            )
+        except ValueError as exc:
+            assert not accepted, (wording, str(exc))
+        else:
+            assert accepted, wording
+            assert result == draft
+        assert revision.model_dump_json() == before

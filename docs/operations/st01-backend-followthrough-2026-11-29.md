@@ -870,3 +870,111 @@ RU: исправлен обход проверки через вопрос в с
 `invalid_reply`; исходный текст, сохранённые поля изделия, неразрешённая область
 камней и исторические ответы сохраняются. Итог: 224 PASS, без FAIL/SKIP/incomplete.
 Commit только локальный; push/merge/deploy и изменения cloud/shared DB отсутствуют.
+
+## ST-01 allocation questions — targeted reviewer correction, 30 November 2026
+
+Reviewed parent: `38e4ef2f00c3cc3dc5458d6f58d6a3a3deb85937` on
+`coordinator/story-st01-full-dod-20261129`. The finishing session found the three
+scoped implementation/test/evidence files already modified and preserved that work.
+The live GitHub `jewelai-v2` baseline
+was verified as `5a6eab430fbfe1b0d50d82c6347a0e966eddf86c`; its delta from the
+branch's `cf702764c53b011c5ac4e828b9e5ecb51736dc61` ancestor is infrastructure-only.
+Draft PR203 remains at `3008061fdb89b5c02f692987aef456cb39914b88`, not this local
+change. Dependencies PR192 (`c1941e8`) and PR193 (`8705701`) remain open drafts.
+The working protocol, live backlog and approved Boundary Contract were read.
+The Owner's narrower instruction here authorizes only local reviewer fixes/tests
+and a local commit; no shared document, PR, catalog or runtime was changed.
+
+### Invariant, counterexample and correction
+
+An unresolved stone count is source evidence, never an accepted EACH/PAIR/TOTAL
+allocation. A question or uncertainty qualifier must govern the assertion it
+qualifies; a question about origin cannot qualify an allocation assertion.
+
+The original complete HTTP flow accepted both reviewer examples, including
+`Two sapphires per earring (is their origin unknown?).` and
+`Два сапфира на каждую серьгу (их происхождение неизвестно?).`, followed by the
+honest pair/each clarification. Both bracketed, nested `2` variants also escaped.
+The unchanged parent implementation previously produced **4 FAIL / 8 PASS / 0 SKIP** in the
+new HTTP tests (639.64s; `/private/tmp/st01-allocation-red.xml`). All four failures
+were `origin=model` where `fallback` was required; truthful and historical controls
+passed. That process had imported the parent implementation before implementation
+edits; later editor changes did not reload its Python modules.
+
+The finishing session inspected that retained JUnit result, then freshly
+reran the new complete-validator tests against unchanged parent production code
+in the local clone: **2 FAIL / 0 SKIP**, 12.63s. Both failed on the exact first
+reviewer example because the false allocation was accepted. Fresh evidence:
+`/private/tmp/st01-allocation-parent-recheck.xml`.
+
+The strategy changes question-scope evaluation itself. New delivery uses one
+offset-preserving assertion projection for Parser facts, bare numbers and allocation
+tokens. It isolates nested parentheses/brackets in both directions and separates
+independent sentences/clauses. Shared allocation alternatives remain questions.
+PAIR receives the same new-delivery protection as EACH/TOTAL. Existing save-claim
+checking still sees the original sentence, so `(saved)` cannot disappear behind
+the projection. This is not an expansion of the generic property vocabulary.
+
+Self-review also reproduced a comma variant through complete `checked_reply`
+in both languages: `Two sapphires per earring, is their origin unknown?` and its
+RU equivalent passed the parentheses-only intermediate correction. That intermediate
+was rejected (**2 FAIL**, `/private/tmp/st01-allocation-clause-red.xml`); independent
+clause isolation addresses the same underlying allocation-authority defect.
+
+All stricter checks are restricted to `new_delivery=True`. The historical reply
+validator, Parser1.3 governance, public/durable contracts, source hashes, semantic
+arbitration, Matrix, Knowledge pins and State writers remain unchanged. This is an
+implementation correction under ADR0047, not a new architecture or release policy.
+
+### Functional verification
+
+The new HTTP tests use the real FastAPI routes, Parser/Dictionary, eligible local
+fixture Knowledge binding, Matrix and file-backed SQLite repository. Authentication
+and the two model phases are existing protocol fakes; no provider call or live
+Knowledge qualification is implied. There are 12 new HTTP cases: RU/EN × reported
+or nested numeric form × invalid, truthful or historical reply. Two additional
+complete-validator tests exercise 42 RU/EN scenarios, including source mentions,
+PAIR/TOTAL, mixed-language asides, punctuation, coordination and truthful questions.
+
+| Criterion | Observable evidence |
+| --- | --- |
+| Reject invented scope | HTTP201 retains the valid product commit and delivers explicit fallback with `failure_code=invalid_reply`; the false allocation is absent. |
+| Positive natural HTTP flow | HTTP201 delivers the exact injected honest wording with `origin=model`, no failure code, and `delivery_status=delivered`; meaning precedes reply, with no legacy understanding call. |
+| Source/State truth | Exact whitespace/CRLF input survives as the raw Message and request. Earrings, gold and white are committed; no stone material/group is created. Sapphire and count 2 remain observations with null attachment and quantity scope. |
+| Durable replay | Identical POST returns HTTP200 without another model call. GET and app recreation after engine disposal reproduce the complete response, receipt/hashes, raw bytes and unchanged parent revision. |
+| Preserve history | Receipts written using the unchanged legacy reply validator remain readable and byte/hash-identical under the current reader, including the formerly accepted allocation wording. |
+
+Final focused result: **89 PASS / 0 FAIL / 0 ERROR / 0 SKIP / 0 incomplete**,
+278.774s, process exit 0. The 12 new persisted HTTP cases and both complete-validator
+tests passed. Existing parenthetical property, product ownership and scoped save
+regressions also passed. JUnit and timing evidence are in
+`/private/tmp/st01-allocation-final-current/{junit.xml,timings.json,summary.md}`.
+Ruff check, Ruff format check and `git diff --check`: **PASS**.
+
+Frozen source/test SHA-256 for that run:
+`natural_turn.py` — `38d8173458f5b125977e5a9b19cc19df7ae79856a801136ce256ce0c7fdb97be`;
+`test_natural_turn.py` — `1da863ab045c01665a4f192092e737315ea489e35a2eee0655cc4ffb0942a2da`.
+
+Reproduce with the checkout-local `PYTHONPATH` recipe above (include the checkout
+root) and `PYTHONDONTWRITEBYTECODE=1`:
+
+```sh
+python3 tools/ci/api_timings.py --output /private/tmp/st01-allocation-final-current \
+  --timeout-seconds 1800 -- -c apps/api/pyproject.toml \
+  apps/api/tests/test_natural_turn.py \
+  -k 'quantity_question_scope or parenthetical or product_pronoun_requires or p1a_scoped_and_negative' \
+  -p no:cacheprovider
+python3 -m ruff check apps/api/src/jewelai_api/natural_turn.py apps/api/tests/test_natural_turn.py
+python3 -m ruff format --check apps/api/src/jewelai_api/natural_turn.py apps/api/tests/test_natural_turn.py
+git diff --check
+```
+
+PostgreSQL is **NOT TESTED**, not qualified by SQLite or by a skipped test. Its
+existing independent disposable-container gate was not bypassed or invoked.
+Hosted exact-head CI, live model, live qualified Knowledge integration, browser
+E2E and independent acceptance remain **NOT TESTED**. No Full Regression, push,
+merge, deployment, migration or cloud/shared-DB mutation was performed. The final
+local commit is delivered in `/private/tmp/st01-allocation-local-38e4ef2` with parent
+`38e4ef2`; the original worktree contains the same three file edits because its
+Git metadata is outside the writable sandbox. This evidence does not mark ST-01
+accepted or complete.

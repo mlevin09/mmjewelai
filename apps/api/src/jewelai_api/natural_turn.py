@@ -465,12 +465,17 @@ def checked_reply(
                 )
             )
         )
+        assertion = sentence
+        if new_delivery:
+            assertion, questioned = _reply_assertion_scope(
+                draft.text, c.evidence.start, c.evidence.end
+            )
         uncertain = questioned or bool(
             re.search(
                 r"\b(?:unresolved|unconfirmed|unclear|not yet|not saved|not accepted|mentioned|"
                 r"request includes|request mentions|уточн\w*|не определ\w*|не сохран\w*|"
                 r"не принят\w*|упомян\w*)\b",
-                sentence,
+                assertion,
                 re.I,
             )
         )
@@ -508,10 +513,12 @@ def checked_reply(
         if not any(a <= m.start() < m.end() <= b for a, b in covered):
             with _source_governance("1.3.0"):
                 left, right = _sentence_bounds(draft.text, m.start(), m.end())
-            if (
-                float(m.group().replace(",", ".")) not in counts
-                or "?" not in draft.text[left : right + 1]
-            ):
+            questioned = (
+                _reply_assertion_scope(draft.text, m.start(), m.end())[1]
+                if new_delivery
+                else "?" in draft.text[left : right + 1]
+            )
+            if float(m.group().replace(",", ".")) not in counts or not questioned:
                 raise ValueError("Reply contains unchecked numeric facts")
     if counts and not any(o.kind == "stone" for o in observations):
         raise ValueError("Unresolved count lost its source entity")
@@ -542,12 +549,20 @@ def checked_reply(
             raise ValueError("Reply did not address the unresolved quantity scope")
         # A question about EACH/PAIR/TOTAL is fine; affirming an allocation is
         # not. A question elsewhere in the reply cannot qualify this sentence.
-        for match in re.finditer(r"\b(?:each|per|every|total|кажд\w*|всего)\b", draft.text, re.I):
+        allocation = r"each|per|every|total|кажд\w*|всего"
+        if new_delivery:
+            allocation += r"|pairs?|пар[аыуе]"
+        for match in re.finditer(rf"\b(?:{allocation})\b", draft.text, re.I):
             if match.span() in scoped_quantifiers:
                 continue  # Universal over saved facts, not allocation over stone instances.
             with _source_governance("1.3.0"):
                 left, right = _sentence_bounds(draft.text, match.start(), match.end())
-            if "?" not in draft.text[left : right + 1]:
+            questioned = (
+                _reply_assertion_scope(draft.text, match.start(), match.end())[1]
+                if new_delivery
+                else "?" in draft.text[left : right + 1]
+            )
+            if not questioned:
                 raise ValueError("Reply asserts an unresolved quantity scope")
     # With unresolved stone scope, a response must actually ask/retain uncertainty;
     # it cannot silently present a guessed distribution as an accepted design.
@@ -622,6 +637,73 @@ def _separate_reply_parentheticals(text):
     return "".join(outer), [(start, text[start + 1 : end - 1]) for start, end in spans]
 
 
+# Reply-only syntax; never change Parser1.3 or retained-reply verification.
+# Keep decimal dots inside their assertion, and bound adjacent questions even
+# when punctuation has no following whitespace.
+_REPLY_SENTENCE_BOUNDARY = r"(?<=[.!?;])(?<!\d\.)\s*|(?<=\.)(?!\d)\s*|\n"
+
+
+def _reply_assertion_scope(text, start, end):
+    """Return the enclosing assertion's text and question status for a span.
+
+    A parenthetical is an independent scope in both directions. Use the same
+    offset-preserving projection for parsed facts, numeric evidence and quantity
+    scope tokens, rather than adding allocation words to a property vocabulary.
+    This is a new-delivery check only: historical replies keep their old proof.
+    """
+    while True:
+        outer, asides = _separate_reply_parentheticals(text)
+        child = next(
+            ((at, inner) for at, inner in asides if at < start and end <= at + len(inner) + 1),
+            None,
+        )
+        if child is None:
+            break
+        at, text = child
+        start, end = start - at - 1, end - at - 1
+
+    left, right = 0, len(outer)
+    for boundary in re.finditer(_REPLY_SENTENCE_BOUNDARY, outer):
+        if boundary.end() <= start:
+            left = boundary.end()
+        elif boundary.start() >= end:
+            right = boundary.start()
+            break
+
+    # Independent clauses cannot borrow a later question or uncertainty. Keep
+    # alternatives with a shared predicate ("for the pair or for each earring")
+    # together; a new subject/interrogative begins its own assertion.
+    clause_boundary = (
+        r"(?<!\d),(?!\d)|:|\b(?:but|however|although|though|whereas|но|однако|хотя)\b|"
+        r"\b(?:and|or|и|или)\b(?=\s+(?:are|is|should|how|which|they|their|"
+        r"как|сколько|какие|какой|они|их)\b)"
+    )
+    breaks = [
+        (left + m.start(), left + m.end())
+        for m in re.finditer(clause_boundary, outer[left:right], re.I)
+    ]
+    for at, after in breaks:
+        if after <= start:
+            left = after
+        elif at >= end:
+            right = at
+            break
+
+    # "Two per earring (origin unknown?) Are they ...?" has two questions,
+    # neither of which asks about the preceding allocation assertion. An
+    # enclosing explicit question ("Are two ... (origin unknown?) per ...?")
+    # can still continue around an aside.
+    question_head = re.match(
+        r"\s*(?:как|сколько|какие|какой|how|which|are|is|should)\b", outer[left:right], re.I
+    )
+    if not question_head:
+        for at, inner in asides:
+            if end <= at < right and "?" in inner:
+                right = at
+    scope = outer[left:right]
+    return scope, bool(question_head or "?" in scope)
+
+
 def check_new_reply_claims(
     text, *, stone_phrases=(), product_phrases=(), metal_phrases=(), color_phrases=()
 ):
@@ -687,13 +769,12 @@ def check_new_reply_claims(
 
     # Punctuation bounds question scope even without following whitespace.
     # Keep a dot between digits inside its sentence (e.g. a decimal in a question).
-    sentence_boundary = r"(?<=[.!?;])(?<!\d\.)\s*|(?<=\.)(?!\d)\s*|\n"
     pending = [(text, None, False)]
     for scope, antecedent, inherited_entity in pending:
         scope, parentheticals = _separate_reply_parentheticals(scope)
         # Capture separators so an aside inherits the entity of its enclosing
         # clause, never that clause's question mark or uncertainty qualifier.
-        sentences = re.split(f"({sentence_boundary})", scope)
+        sentences = re.split(f"({_REPLY_SENTENCE_BOUNDARY})", scope)
         offset = 0
         for index in range(0, len(sentences), 2):
             sentence, sentence_offset = sentences[index], offset
