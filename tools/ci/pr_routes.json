@@ -856,8 +856,8 @@
           "us01_semantic_turn"
         ],
         "source_pair": [
-          "1bc33248dbeb79367c831c36e4615461c0a64b75271d6693727002a0c9f8c14c",
-          "c8560e438e761f5bce6105bc1bfd9457107579ef1127305f9384073e30e185d8"
+          "c8560e438e761f5bce6105bc1bfd9457107579ef1127305f9384073e30e185d8",
+          "d1666332730ff904418aa0dcf782976853d8edf685aa0162a1060662374ba064"
         ]
       },
       {
@@ -1866,7 +1866,17 @@
       "apps/api/tests/test_natural_turn.py": {
         "source_pair": [
           "4a274642df6bff5635510dcab318f9e8e79b329be13abdf3ab1343ff790f4444",
-          "4a4d256def619d2760cbd565e342de3c66dbdb47c160947eb6f967ff58f149ba"
+          "80ba68c1a0b6156ef27f854044bbdd7cf856917cdd2749e096537b242eb741ea"
+        ],
+        "components": [
+          "us01_semantic_turn",
+          "state_safety"
+        ]
+      },
+      "apps/api/tests/test_conversation_qwen.py": {
+        "source_pair": [
+          "1ba9775372f3c9be60a008696972625e06506e904da3073c1e21b4b550603b8a",
+          "b7e7c3d1a62d9718e6e2c455a9855a11079b6530a863d22154ed3eb0924499ca"
         ],
         "components": [
           "us01_semantic_turn",
