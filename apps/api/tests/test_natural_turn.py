@@ -1216,8 +1216,9 @@ def test_coordinated_unsupported_reply_http_reload(engine, real_config, locale, 
         ("ru", "Серьги из белого золота. Не золото."),
     ],
 )
+@pytest.mark.parametrize("colon", [False, True])
 def test_pre_correction_nominal_receipt_and_reply_hashes_survive(
-    engine, real_config, monkeypatch, locale, text
+    engine, real_config, monkeypatch, locale, text, colon
 ):
     from jewelai_api import natural_turn
 
@@ -1234,6 +1235,8 @@ def test_pre_correction_nominal_receipt_and_reply_hashes_survive(
         else "Your white gold earrings are saved. "
         "Their origin is unknown and they sit along the rim."
     )
+    if colon:
+        claim = claim.replace(" и ", ": ").replace(" and ", ": ")
     with real_client(engine, real_config, conversation_model=Model(reply=claim)) as (
         client,
         app,
@@ -1527,3 +1530,86 @@ def test_assertion_uncertainty_scope_http_reload(engine, real_config, locale, wo
     engine.dispose()
     with real_client(engine, real_config, conversation_model=None) as (client, _, _):
         assert get(client, sid, oid).json() == body
+
+
+@pytest.mark.parametrize("separator", [": ", ":", "; ", ";"])
+@pytest.mark.parametrize(
+    "placement,uncertainty",
+    [
+        ("The stones sit along the rim", "their origin is unknown"),
+        ("They lie at the tips", "their size is unspecified"),
+        ("Камни расположены вдоль края", "их происхождение неизвестно"),
+        ("Они размещены вокруг края", "их размеры не определены"),
+    ],
+)
+@pytest.mark.parametrize("reverse", [False, True])
+def test_punctuated_assertions_cannot_share_uncertainty(separator, placement, uncertainty, reverse):
+    from jewelai_api.natural_turn import check_new_reply_claims
+
+    clauses = [placement, uncertainty]
+    if reverse:
+        clauses.reverse()
+    with pytest.raises(ValueError, match="uncommitted"):
+        check_new_reply_claims(separator.join(clauses) + ".")
+
+
+@pytest.mark.parametrize("locale", ["en", "ru"])
+@pytest.mark.parametrize("accepted", [False, True])
+def test_colon_reply_truth_and_immutable_reload(engine, real_config, locale, accepted):
+    ru = locale == "ru"
+    prefix = "Сохранены серьги из белого золота. " if ru else "Your white gold earrings are saved. "
+    claim = (
+        "Расположение камней не определено: их происхождение неизвестно."
+        if ru
+        else "The stones' placement is unspecified: their origin is unknown."
+    )
+    if not accepted:
+        claim = (
+            "Камни расположены вдоль края: их происхождение неизвестно."
+            if ru
+            else "The stones sit along the rim: their origin is unknown."
+        )
+    question = (
+        " Два упомянутых сапфира на пару или на каждую серьгу?"
+        if ru
+        else " Are the two mentioned sapphires for the pair or for each earring?"
+    )
+    model = Model(reply=prefix + claim + question)
+    raw = " \t\n" + (RU if ru else EN) + "\r\n "
+    with real_client(engine, real_config, conversation_model=model) as (client, app, _):
+        sid, oid, parent, request = prepare(client, app, locale, raw, selected="earrings")
+        response = post(client, sid, oid, request)
+        assert response.status_code == 201, response.json()
+        body = response.json()
+        reply = body["delivered_reply"]
+        assert reply["origin"] == ("model" if accepted else "fallback")
+        assert reply["failure_code"] == (None if accepted else "invalid_reply")
+        if accepted:
+            assert reply["text"] == model.reply
+        else:
+            assert claim not in reply["text"]
+        design = body["current_revision"]["design"]
+        assert design["jewelry_type"]["value"] == "earrings"
+        assert design["metal"]["material"]["value"] == "gold"
+        assert design["metal"]["color"]["value"] == "white"
+        assert design["center_stone"]["material"] is None and design["side_stones"] == []
+        assert body["evidence"]["request"] == request
+        assert all(
+            o["attachment"] is None and o["quantity_scope"] is None
+            for o in body["evidence"]["observations"]
+        )
+        repo = app.state.prompt_enrichment_service.repository
+        receipt = repo.get_initial_conversation_turn(sid, oid)
+        message_id = UUID(receipt["input"]["message_id"])
+        assert repo.get_message(sid, message_id, oid).content == raw
+        assert repo.get_revision(sid, parent.revision_id, oid) == parent
+        assert post(client, sid, oid, request).json() == body
+        assert get(client, sid, oid).json() == body
+    engine.dispose()
+    with real_client(engine, real_config, conversation_model=None) as (client, app, _):
+        assert get(client, sid, oid).json() == body
+        repo = app.state.prompt_enrichment_service.repository
+        assert repo.get_initial_conversation_turn(sid, oid) == receipt
+        assert repo.get_message(sid, message_id, oid).content == raw
+        assert repo.get_revision(sid, parent.revision_id, oid) == parent
+    assert len(model.calls) == 2

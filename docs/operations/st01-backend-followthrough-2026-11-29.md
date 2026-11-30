@@ -438,3 +438,155 @@ links и `git diff --check` — PASS. Сохранился один прежни
 Это developer verification целевых исправлений, не независимая приёмка и не
 завершение ST-01. Staging/commit заблокирован указанными ограничениями sandbox;
 шесть файлов не закоммичены. Push, merge, deploy и cloud/shared-DB mutations нет.
+
+## Reviewer follow-up: punctuation and assertion scope — 30 November 2026
+
+EN MASTER. This entry supersedes earlier test snapshots **only for this local
+reviewer fix**. The earlier 210-pass report predates the reviewed reply changes
+and is not evidence for the current bytes. This is developer verification, not
+independent acceptance or completion of ST-01.
+
+Clean starting HEAD: `15b32f669d5d2d97a494ae280d59525314a06f66`, on
+`coordinator/story-st01-full-dod-20261129`. Live GitHub reads confirmed
+`jewelai-v2=5a6eab430fbfe1b0d50d82c6347a0e966eddf86c` and Draft PR203 at
+`9de012e2463d83ddf5c996a145272e708dc81b09`; no workflow runs were returned for
+the local starting SHA. The common base remains `cf702764c53b011c5ac4e828b9e5ecb51736dc61`.
+The base's later changes concern infrastructure costs. Related PR192 remains
+Draft at `c1941e8a4f7bb0084e894b68306e258169a2f20d`, PR193 Draft at
+`8705701aef0dd3b50a6249b7a3ac5bbe81b65502`; neither was integrated or modified.
+
+The reviewer input is `I want elegant white gold earrings with two sapphires`,
+with typed `earrings`, and a model claim
+`The stones sit along the rim: their origin is unknown.` The RU equivalent is
+`Камни расположены вдоль края: их происхождение неизвестно.`
+Before the fix, both HTTP cases retained `origin=model`. After the fix, both
+retain `origin=fallback`, `failure_code=invalid_reply` and omit the false claim.
+State still contains only the supported earrings/gold/white facts; gemstone
+attachment and quantity scope remain unresolved. Exact whitespace/CRLF raw input,
+parent revision, retry result and receipt are preserved across app/DB reopen.
+
+Root cause: the existing assertion splitter omitted colons and treated semicolons
+as boundaries only when followed by whitespace. New-reply validation now splits
+both punctuation boundaries independently of spacing. It retains entity scope
+without borrowing uncertainty from another clause. Existing shared-predicate
+uncertainty and State-verified product-metal pronouns still pass. The historical
+reader is unchanged; tests retain even previously admitted colon replies and
+their complete receipts. No architecture, public/durable contract, dependency,
+Parser/Matrix/State rule, Knowledge pin, migration or cloud configuration changed.
+
+Validation (existing fake model and per-test temporary SQLite only):
+
+- Baseline RED: **26 failed / 10 passed**, 36 collected, 35.208s. Of these,
+  24 unit variants and both RU/EN unsupported HTTP replies failed; valid
+  uncertainty and spaced-semicolon controls passed.
+- Final focused GREEN: **105 passed / 0 failed / 0 skipped**, 259.241s.
+  All selected setup/call/teardown records completed; no diagnostics or incomplete
+  cases. Includes RU/EN colon/semicolon, spacing/order, truthful uncertainty,
+  verified product pronouns, coordinated/concessive assertions, retry/reload and
+  immutable old reply controls. No full regression was run.
+- Ruff lint/format and `git diff --check`: PASS. Source/test SHA-256 values were
+  checked unchanged after the run: `natural_turn.py`
+  `abeb07c2abbc99579e8a07925c742358cc9fe0df51822c62a02f90134f85fd94`;
+  `test_natural_turn.py`
+  `fd15f34408dfad92aee1e9c7295508c4e809ce6614ee44c2ce6488d9b36c3db2`.
+
+Reproduce using the existing PYTHONPATH setup above, also including the checkout
+root for the native CI wrapper (`PYTHONPATH="$PWD:$PYTHONPATH"`):
+
+```sh
+python3 tools/ci/api_timings.py --output /tmp/st01-colon-green \
+  --timeout-seconds 300 -- -c apps/api/pyproject.toml \
+  apps/api/tests/test_natural_turn.py \
+  -k 'punctuated_assertions or colon_reply_truth or generic_stone or generic_uncertainty or coordinated_stone or coordinated_uncertainty or coordinated_unsupported or coordinated_truthful or product_pronoun or assertion_uncertainty_scope or pre_correction_nominal' \
+  -p no:cacheprovider
+```
+
+Native local receipts: `/tmp/st01-colon-{red,green}/timings.json` and `junit.xml`.
+The RED selection was `-k 'punctuated_assertions or colon_reply_truth'` against
+unchanged starting production code. PostgreSQL, browser E2E, live authentication,
+live model/qualified-Knowledge integration and new exact-head GitHub CI are
+**NOT TESTED**. The bounded lexical checker is not general linguistic or
+professional qualification. No push, PR update, merge, deployment, provider call,
+cloud or shared-database operation was performed.
+
+### RU — перевод итогов исправления
+
+Начальный чистый HEAD `15b32f669d5d2d97a494ae280d59525314a06f66`; актуальные
+remote SHA и зависимости приведены в EN MASTER выше. Старые 210 PASS не
+подтверждают текущие bytes. Исправлен только найденный reviewer дефект границ
+утверждений: двоеточие и точка с запятой отделяют утверждения независимо от
+пробелов. Неизвестное происхождение не оправдывает выдуманное размещение.
+RU/EN HTTP сохраняет `fallback/invalid_reply`; earrings/gold/white, unresolved
+gem scope, исходный текст с CRLF, parent revision, retry/reload и история
+сохраняются. Корректная неопределённость и проверенные State местоименные фразы
+о металле остаются допустимыми. Исторические ошибочные ответы не переписываются.
+
+RED: **26 FAIL / 10 PASS**, 36 cases, 35.208s. GREEN: **105 PASS / 0 FAIL /
+0 SKIP**, 259.241s, все выбранные setup/call/teardown завершены. Ruff/diff checks
+и неизменность SHA-256 production/test файлов — PASS; команда и hashes выше.
+Только fake model и временные SQLite. PostgreSQL, browser E2E, live auth/model/
+qualified Knowledge и новый exact-head CI — NOT TESTED. Нет нового контракта,
+миграции, Knowledge pin, push, PR update, merge, deploy или cloud/shared DB
+операций. Это developer verification целевого исправления, не независимая
+приёмка и не завершение ST-01.
+
+Local commit: **BLOCKED BY FILESYSTEM SANDBOX**. `git add` of the three scoped
+files failed with `Operation not permitted` creating
+`/Users/user/.local/share/jewelai-dispatcher/repo/.git/worktrees/ST01-FULL/index.lock`.
+Nothing was staged or committed; HEAD remains `15b32f669d5d2d97a494ae280d59525314a06f66`.
+No permission bypass was attempted. A portable diff is saved locally at
+`/tmp/st01-colon-reply-fix.patch` for a host-side commit.
+
+RU: локальный commit **BLOCKED**: sandbox запретил создание указанного
+`index.lock`; staging/commit не выполнены, HEAD не изменён. Обхода ограничений
+нет; локальный patch для host-side commit: `/tmp/st01-colon-reply-fix.patch`.
+
+### Resumed local verification — 30 November 2026
+
+EN MASTER. This session found the three scoped changes above already uncommitted
+at `15b32f669d5d2d97a494ae280d59525314a06f66`. Source/test SHA-256 values still
+match the preceding report. Read-only GitHub checks reconfirmed the same live
+`jewelai-v2`, PR203 and dependency PR192/193 HEADs. Shell remote access failed DNS;
+the connected GitHub reads supplied the live evidence instead.
+
+Fresh RED loaded only `check_new_reply_claims` from the reviewed HEAD into the
+test process, without changing checkout files: **26 failed / 10 passed**, 36 cases,
+169.862s. Both invalid RU/EN HTTP replies still returned `origin=model`; both valid
+uncertainty controls passed. Receipt: `/tmp/st01-colon-recheck-red.xml`.
+Fresh GREEN against unchanged working source/test bytes: **72 passed / 0 failed /
+0 skipped**, 120.974s, no diagnostics or incomplete cases. It covers all added
+punctuation cases, RU/EN HTTP truth/raw-input/reopen, historical receipts,
+coordinated uncertainty and verified product-pronoun controls. Ruff lint/format,
+local evidence links, unchanged source/test hashes and `git diff --check`: PASS.
+The earlier 105-case receipt remains separate; no full suite was repeated.
+
+With the checkout-root/package PYTHONPATH setup above:
+
+```sh
+python3 tools/ci/api_timings.py --output /tmp/st01-colon-recheck-green \
+  --timeout-seconds 900 -- -c apps/api/pyproject.toml \
+  apps/api/tests/test_natural_turn.py \
+  -k 'punctuated_assertions or colon_reply_truth or pre_correction_nominal or product_pronoun_requires or coordinated_stone_assertions or coordinated_truthful_uncertainty' \
+  -p no:cacheprovider
+```
+
+RU TRANSLATION. При возобновлении три целевых изменения уже были в рабочем дереве;
+HEAD и SHA-256 исходника/тестов не изменились. GitHub повторно подтвердил указанные
+remote HEAD; shell-доступ к remote не прошёл DNS. Свежий RED с функцией из reviewed
+HEAD, загруженной только в память тестового процесса: **26 FAIL / 10 PASS**, 36
+случаев, 169.862s. Неверные RU/EN HTTP ответы сохранили `origin=model`, корректная
+неопределённость прошла. Свежий GREEN: **72 PASS / 0 FAIL / 0 SKIP**, 120.974s,
+без незавершённых случаев и diagnostics. Проверены пунктуация, HTTP/reopen, raw
+input, исторические receipts, неопределённость и местоименные ссылки на изделие.
+Ruff, links, hashes и diff — PASS. Прежний 105-case отчёт сохранён отдельно.
+Только fake model и временные SQLite; full suite и внешние release gates не запускались.
+
+Local commit retry: **BLOCKED**. Staging the same three scoped files again failed
+to create the Git worktree `index.lock` above (`Operation not permitted`). HEAD
+remains `15b32f669d5d2d97a494ae280d59525314a06f66`; nothing was staged or committed.
+Updated portable diff: `/tmp/st01-colon-reply-fix-revalidated.patch`.
+No push, merge, deployment, provider call or cloud/shared-DB mutation occurred.
+
+RU: повторный local commit **BLOCKED** тем же запретом создания `index.lock`;
+HEAD не изменён, staging/commit нет. Обновлённый patch указан выше. Push, merge,
+deploy, provider calls и изменения cloud/shared DB не выполнялись.

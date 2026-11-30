@@ -638,12 +638,14 @@ def check_new_reply_claims(
         # Keep shared-predicate lists ("origin and placement are unknown") whole.
         # Concessive clauses also carry independent assertions: "although their
         # origin is unknown" cannot qualify an earlier placement assertion.
+        # Colons and semicolons separate assertions even without whitespace;
+        # neither can lend an adjacent clause's uncertainty to a stone claim.
         # Split a conjunction after a completed uncertainty predicate or before
         # a fresh pronoun/predicate, including omitted subjects ("and sit ...").
         clauses = []
         start = 0
         for join in re.finditer(
-            r",|\b(?:and|or|but|however|although|though|whereas|"
+            r"[,:;]|\b(?:and|or|but|however|although|though|whereas|"
             r"и|или|но|однако|хотя|несмотря\s+на\s+то\s+что|тогда\s+как)\b",
             sentence,
             re.I,
