@@ -34,10 +34,10 @@ class LeasedModel:
                 return False
         return True
 
-    def _call(self, method, context):
+    def _call(self, method, context, **kwargs):
         if not self._verified():
             raise ConversationProviderError("runtime_fenced")
-        result = getattr(self.model, method)(context)
+        result = getattr(self.model, method)(context, **kwargs)
         if not self._verified():
             raise ConversationProviderError("runtime_fenced")
         return result
@@ -47,6 +47,9 @@ class LeasedModel:
 
     def draft_reply(self, context):
         return self._call("draft_reply", context)
+
+    def rewrite_reply(self, context, *, feedback):
+        return self._call("rewrite_reply", context, feedback=feedback)
 
 
 class LlmAdminControl:
