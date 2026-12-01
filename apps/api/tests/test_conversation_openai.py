@@ -227,7 +227,9 @@ def test_openai_wire_through_so_matrix_commit_reply_and_reload(
         assert "test-only-private" not in json.dumps(receipt)
     with real_client(engine, real_config, conversation_model=None) as (client, _, _):
         assert get(client, sid, oid).json() == receipt
-    assert len(calls) == 2
+    # An invalid factual draft gets exactly one validated rewrite; the same
+    # adversarial fake remains invalid and must still deliver honest fallback.
+    assert len(calls) == (3 if adversarial else 2)
     assert "test-only-private" not in caplog.text
 
 

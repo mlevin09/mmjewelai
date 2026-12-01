@@ -1240,6 +1240,16 @@ def execute(service, sid, oid, request, model):
             # No Parser-as-primary fallback: failed interpretation cannot authorize values.
             meaning = SemanticProposal(based_on_revision=parent.revision_id, intent="uncertain")
         parsed = parsed_future.result() if parsed_future is not None else None
+    if getattr(getattr(model, "config", None), "provider", None) == "openai":
+        from .conversation_openai import refine_metal_sources
+
+        meaning = refine_metal_sources(
+            meaning,
+            text=request.original_text,
+            parsed=parsed,
+            runtime=verified.compiled_runtime,
+            locale=session.locale,
+        )
     observed = source_evidence(request, parsed, verified.compiled_runtime, session.locale)
     release, qualified_sources = knowledge.validate_sources(
         meaning,
@@ -1348,6 +1358,57 @@ def execute(service, sid, oid, request, model):
     return deliver_pending(service, sid, oid, request, model, created=created is not False)
 
 
+_REPLY_REWRITE_FEEDBACK = {
+    "Reply globally claims unresolved source facts were saved": (
+        "Name only actual saved facts; do not say all details were saved."
+    ),
+    "Reply asserts uncommitted or ungrounded jewelry facts": (
+        "Keep saved facts in a separate sentence; introduce source-only terms as mentioned."
+    ),
+    "Reply contradicts committed State": "Acknowledge the saved values without negating them.",
+    "Reply does not acknowledge the actual committed critical facts": (
+        "Explicitly acknowledge each saved jewelry type and body metal material/color."
+    ),
+    "Reply invents a measurement or quantity allocation": (
+        "Omit measurements; ask about the mentioned count without assigning it."
+    ),
+    "Reply contains unchecked numeric facts": (
+        "Use only the mentioned count in a direct quantity question, without calculations."
+    ),
+    "Reply did not address the unresolved quantity scope": (
+        "Ask whether the mentioned count is for the pair or for each earring."
+    ),
+    "Reply asserts an unresolved quantity scope": (
+        "Put pair/each alternatives only in a separate direct question ending in '?'."
+    ),
+    "Reply omitted consequential source uncertainty": (
+        "Ask about unresolved stone attachment/quantity; do not choose it."
+    ),
+    "Reply asserts an uncommitted generic stone property": (
+        "Remove stone properties/placement; only acknowledge mentions and ask about quantity."
+    ),
+    "Reply claims protection absent from committed State": "Do not claim any fact is locked.",
+    "Reply claims confirmation absent from committed State": "Do not claim any fact is confirmed.",
+}
+
+
+def _validated_model_reply(model, context, options, **checks):
+    draft = model.draft_reply(context)
+    try:
+        return checked_reply(draft, options, **checks)
+    except ValueError as exc:
+        # Only enumerated factual failures authorize one rewrite. Provenance,
+        # upstream errors and unknown failures still fail closed immediately.
+        feedback = _REPLY_REWRITE_FEEDBACK.get(str(exc))
+        if (
+            checks.get("expected_provider") != "openai"
+            or feedback is None
+            or not hasattr(model, "rewrite_reply")
+        ):
+            raise
+    return checked_reply(model.rewrite_reply(context, feedback=feedback), options, **checks)
+
+
 def deliver_pending(service, sid, oid, request, model, *, created):
     """Explicit same-turn POST may finish delivery, never interpretation/State again.
 
@@ -1418,8 +1479,9 @@ def deliver_pending(service, sid, oid, request, model, *, created):
             raise ConversationProviderError(p["meaning_failure_code"] or "invalid_semantics")
         if model is None:
             raise ConversationProviderError("not_configured")
-        draft = checked_reply(
-            model.draft_reply(context),
+        draft = _validated_model_reply(
+            model,
+            context,
             options,
             service=service,
             revision=revision,

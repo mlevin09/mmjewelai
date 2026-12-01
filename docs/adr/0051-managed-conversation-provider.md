@@ -35,3 +35,19 @@ The candidate `gpt-4.1-mini-2025-04-14` needs actual account access and RU/EN fu
 qualification; API documentation alone is not a provider check. Its published API
 retirement date is 2027-01-14; do not activate past availability. Supported snapshot
 changes require review and the same probe, never implicit alias fallback.
+
+## Owner-directed US-01 live defect correction, 2026-12-01
+
+Context: successful OpenAI HTTP replies degraded at the factual guard, and an EN
+compound material quote prevented body gold/color acceptance. Decision: after
+independent parsing, narrow only a unique DIRECT Parser-backed material span in
+an exact adjacent body color/material quote. SO/Matrix still determine acceptance.
+OpenAI reply instructions separate saved facts from mentions and quantity questions.
+An enumerated factual rejection permits one model rewrite with fixed non-sensitive
+feedback, under the same lease and checked model identity; validate its text again.
+No upstream retry, changed factual guard, template-as-model path or Qwen change.
+Alternatives: trusting compound model quotes or relaxing guards loses source/fact
+authority; unconditional fallback alone leaves the observed UX defect unresolved.
+Consequences: a rejected draft can add at most one bounded completion. Final failure
+remains explicit fallback. New sampling receipts disclose the rewrite bound; existing
+receipts, context hashes and readers remain unchanged. No migration or activation.
