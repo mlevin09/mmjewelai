@@ -857,27 +857,6 @@
         ]
       },
       {
-        "path": "apps/api/src/jewelai_api/app.py",
-        "declarations": [
-          "@module",
-          "create_app"
-        ],
-        "components": [
-          "role_composition",
-          "bootstrap",
-          "authorization",
-          "st01_first_turn",
-          "us01_semantic_turn",
-          "knowledge_kb",
-          "stt_proxy",
-          "llm_control"
-        ],
-        "source_pair": [
-          "cc7d278aab941f73e0f04e419a15bc7b18924406760d99b4b45a5959cef0e42c",
-          "e14afd25a8549c8b4dee8e0978d405753ed53c8725ee7d24739b1b206ae5ddb4"
-        ]
-      },
-      {
         "path": "apps/api/src/jewelai_api/services.py",
         "declarations": [
           "@module",
@@ -892,24 +871,6 @@
         "source_pair": [
           "73dec3df1a47556dad0e26226cb4ac345e1b09c42f411577e804b40a714c1543",
           "2be731802148d911ea8e3634a6cd77497ae6ffd0006081a3079212dc74042a86"
-        ]
-      },
-      {
-        "path": "apps/api/src/jewelai_api/settings.py",
-        "declarations": [
-          "@module",
-          "RuntimeSettings",
-          "RuntimeSettings.__post_init__"
-        ],
-        "components": [
-          "role_composition",
-          "bootstrap",
-          "us01_semantic_turn",
-          "llm_control"
-        ],
-        "source_pair": [
-          "c8560e438e761f5bce6105bc1bfd9457107579ef1127305f9384073e30e185d8",
-          "7844818aed9f0d040c734e5f83ba14baa96cb0c546aa7b7c866607329c852a08"
         ]
       },
       {
@@ -1759,6 +1720,91 @@
           "llm_control",
           "us01_semantic_turn"
         ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/prompt_enrichment_runtime.py",
+        "declarations": [
+          "PromptEnrichmentRuntimeService.__init__"
+        ],
+        "components": [
+          "bootstrap",
+          "us01_semantic_turn",
+          "knowledge_kb"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/conversation_openai.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "llm_control",
+          "us01_semantic_turn"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/app.py",
+        "declarations": [
+          "@module",
+          "create_app"
+        ],
+        "components": [
+          "bootstrap",
+          "authorization",
+          "st01_first_turn",
+          "us01_semantic_turn",
+          "knowledge_kb",
+          "llm_control"
+        ],
+        "source_pair": [
+          "cc7d278aab941f73e0f04e419a15bc7b18924406760d99b4b45a5959cef0e42c",
+          "98272fff90fdff6424d88b310b100492f7a06ede4cf73736ecb9da03d70b08c9"
+        ],
+        "additional_source_pairs": [
+          [
+            "cc7d278aab941f73e0f04e419a15bc7b18924406760d99b4b45a5959cef0e42c",
+            "e14afd25a8549c8b4dee8e0978d405753ed53c8725ee7d24739b1b206ae5ddb4"
+          ]
+        ],
+        "additional_components": [
+          "bootstrap",
+          "authorization",
+          "st01_first_turn",
+          "us01_semantic_turn",
+          "knowledge_kb",
+          "llm_control",
+          "role_composition",
+          "stt_proxy"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/settings.py",
+        "declarations": [
+          "@module",
+          "RuntimeSettings",
+          "RuntimeSettings.__post_init__"
+        ],
+        "components": [
+          "bootstrap",
+          "us01_semantic_turn",
+          "llm_control"
+        ],
+        "source_pair": [
+          "c8560e438e761f5bce6105bc1bfd9457107579ef1127305f9384073e30e185d8",
+          "2df94b5925cd5da1159acb8db56b18e54d02978a62df02967cd3f537ed188024"
+        ],
+        "additional_source_pairs": [
+          [
+            "c8560e438e761f5bce6105bc1bfd9457107579ef1127305f9384073e30e185d8",
+            "7844818aed9f0d040c734e5f83ba14baa96cb0c546aa7b7c866607329c852a08"
+          ]
+        ],
+        "additional_components": [
+          "bootstrap",
+          "us01_semantic_turn",
+          "llm_control",
+          "role_composition"
+        ]
       }
     ],
     "resources": [
@@ -1859,6 +1905,14 @@
         "path": "specs/knowledge-library-kb/*",
         "components": [
           "knowledge_kb"
+        ]
+      },
+      {
+        "path": "tools/benchmarks/st01_live.py",
+        "components": [
+          "us01_semantic_turn",
+          "knowledge_kb",
+          "llm_control"
         ]
       }
     ],
@@ -2136,6 +2190,12 @@
         "components": [
           "us01_semantic_turn",
           "state_safety"
+        ],
+        "additional_source_pairs": [
+          [
+            "4a274642df6bff5635510dcab318f9e8e79b329be13abdf3ab1343ff790f4444",
+            "0932dd32c7f7b65225b91a786070e89fe92dbe95d407eeb92d12de440138dd39"
+          ]
         ]
       },
       "apps/api/tests/test_conversation_qwen.py": {
@@ -2154,6 +2214,16 @@
           "344d3bc326a81ce9c341288a9882922c5139b1383f756e9165ba8533f260d1d6"
         ],
         "components": [
+          "us01_semantic_turn"
+        ]
+      },
+      "apps/api/tests/first_turn_kb_fixtures.py": {
+        "source_pair": [
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "ce78701293050c8b0a818bf7a1cb5e884dc90ad9c110481f4f29f9b3e8741402"
+        ],
+        "components": [
+          "knowledge_kb",
           "us01_semantic_turn"
         ]
       }

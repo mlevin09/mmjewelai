@@ -99,7 +99,12 @@ def test_changes(root, base, head, path, contracts, contract_components=()):
     if not delta:
         return [], [], []
     contract = contracts.get(path)
-    if contract and [ast_hash(before), ast_hash(after)] == contract["source_pair"]:
+    pair = [ast_hash(before), ast_hash(after)]
+    reviewed_pairs = (
+        [contract["source_pair"], *contract.get("additional_source_pairs", [])]
+        if contract else []
+    )
+    if contract and pair in reviewed_pairs:
         # Direct changed tests still execute; only the reviewed scaffolding dependency
         # fan-out is replaced by its declared contract/invariant tests.
         own = [
@@ -229,14 +234,30 @@ def select(root, changed, config, *, source_sha, merge_base):
             continue
         mappings = [m for m in owners["sources"] if fnmatch.fnmatchcase(path, m["path"])]
         if path.endswith(".py") and mappings:
-            for m in mappings:
-                if "source_pair" in m and m["source_pair"] != [
+            pinned = [m for m in mappings if "source_pair" in m]
+            if pinned:
+                pair = [
                     ast_hash(blob(root, merge_base, path)),
                     ast_hash(blob(root, source_sha, path)),
-                ]:
+                ]
+                matching = []
+                for m in pinned:
+                    if pair == m["source_pair"]:
+                        matching.append(m)
+                    elif pair in m.get("additional_source_pairs", []):
+                        # Historical reviewed versions retain their own bounded
+                        # test contracts; new code never inherits them implicitly.
+                        matching.append({
+                            **m,
+                            "components": m.get("additional_components", m["components"]),
+                        })
+                if not matching:
                     blocked.append("shared_declaration_contract_changed:" + path)
                     mappings = []
-                    break
+                else:
+                    # Preserve immutable historical approvals and independently
+                    # reviewed new pairs; never authorize a different source pair.
+                    mappings = matching + [m for m in mappings if "source_pair" not in m]
             delta = changes(root, merge_base, source_sha, path)
             evidence[path] = dict(kind="python_declarations", changed=delta)
             for declaration in delta:
