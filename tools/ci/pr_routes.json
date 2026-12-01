@@ -1729,6 +1729,36 @@
           "llm_control",
           "bootstrap"
         ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/first_turn_knowledge.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "knowledge_kb",
+          "us01_semantic_turn"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/llm_host.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "llm_control",
+          "us01_semantic_turn"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/llm_host_app.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "llm_control",
+          "us01_semantic_turn"
+        ]
       }
     ],
     "resources": [
