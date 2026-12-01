@@ -194,7 +194,7 @@ resource "google_cloud_run_v2_service" "api" {
     }
     precondition {
       condition = alltrue([for p in local.conversation.profiles : p.engine != "openai" || (
-        contains(["gpt-4.1-mini-2025-04-14", "gpt-4.1-2025-04-14"], p.model) &&
+        contains(["gpt-4.1-mini-2025-04-14", "gpt-4.1-2025-04-14", "gpt-4o-mini-2024-07-18"], p.model) &&
         try(p.auth_env, "OPENAI_API_KEY") == "OPENAI_API_KEY"
       )])
       error_message = "OpenAI profiles require explicitly supported snapshot IDs and Secret Manager injection."

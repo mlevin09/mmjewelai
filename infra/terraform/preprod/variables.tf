@@ -394,7 +394,7 @@ variable "st01_conversation_json" {
 
 variable "llm_control_enabled" {
   type    = bool
-  default = false
+  default = true
 }
 
 variable "llm_platform_operator_ids" {
@@ -412,7 +412,7 @@ variable "llm_controller_endpoint" {
 variable "first_turn_knowledge_release_id" {
   description = "Verified explicit published KB2 release; never active or a test fixture."
   type        = string
-  default     = ""
+  default     = "kb-2.1.0"
   validation {
     condition     = var.first_turn_knowledge_release_id != "active"
     error_message = "Use an immutable published release ID."
@@ -422,7 +422,7 @@ variable "first_turn_knowledge_release_id" {
 variable "first_turn_knowledge_checksum" {
   description = "Independently verified published KB2 checksum."
   type        = string
-  default     = ""
+  default     = "821f4a8d1e5491fb87085463fedfa2bb8026a11a0992eced91a0ed029a30a288"
   validation {
     condition     = var.first_turn_knowledge_checksum == "" || can(regex("^[0-9a-f]{64}$", var.first_turn_knowledge_checksum))
     error_message = "Use a lowercase SHA256."
