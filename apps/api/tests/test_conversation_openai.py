@@ -19,23 +19,35 @@ from test_professional_knowledge_http import real_config as real_config
 
 from jewelai_api.conversation_model import build_conversation_context
 from jewelai_api.conversation_openai import OpenAIConversationAdapter, OpenAIConversationConfig
-from jewelai_api.conversation_profiles import compose_conversation_model, select_profile
+from jewelai_api.conversation_profiles import (
+    compose_conversation_model,
+    describe_registry,
+    select_profile,
+)
 from jewelai_api.conversation_qwen import ConversationProviderError
 from jewelai_api.first_turn_knowledge import FirstTurnKnowledge
 from jewelai_api.llm_admin import LeasedModel, LlmAdminControl
 from jewelai_api.llm_controller import ManagedRuntimeController
+from jewelai_api.middleware import JsonLogFormatter, configure_json_logger
+from jewelai_api.settings import _conversation_config
+
+MODEL_CASES = [
+    ("gpt-4.1-mini-2025-04-14", "gpt-4.1-mini-2025-04-14"),
+    ("gpt-4.1-2025-04-14", "gpt-4.1-2025-04-14"),
+    ("gpt-4o-mini-2024-07-18", "gpt-4o-mini"),
+]
 
 
-def config():
-    return OpenAIConversationConfig(profile_id="openai-mini", model="gpt-4.1-mini-2025-04-14")
+def config(model="gpt-4.1-mini-2025-04-14"):
+    return OpenAIConversationConfig(profile_id="openai-mini", model=model)
 
 
-def profile():
+def profile(model="gpt-4.1-mini-2025-04-14"):
     return {
         "engine": "openai",
         "approved": True,
         "profile_id": "openai-mini",
-        "model": config().model,
+        "model": model,
     }
 
 
@@ -43,6 +55,8 @@ def profile():
     "field,value",
     [
         ("model", "gpt-4.1-mini"),
+        ("model", "gpt-4o-mini"),
+        ("model", "gpt-4o-mini-2024-07-19"),
         ("model", "gpt-image-1"),
         ("endpoint", "https://attacker.invalid/v1/chat/completions"),
         ("auth_env", "OTHER_KEY"),
@@ -59,14 +73,25 @@ def test_reject_unsupported_or_unbounded_configuration(field, value):
         replace(config(), **{field: value})
 
 
-def test_registry_reuses_selection_and_never_contains_secret(monkeypatch):
-    raw = json.dumps([profile(), *profiles()])
+@pytest.mark.parametrize("model,request_model", MODEL_CASES)
+def test_registry_reuses_selection_and_never_contains_secret(monkeypatch, model, request_model):
+    raw = json.dumps([profile(model), *profiles()])
     with pytest.raises(ValueError):
         select_profile(raw, "openai-mini", environment={})
     monkeypatch.setenv("OPENAI_API_KEY", "test-only-private")
     selected = select_profile(raw, "openai-mini")
-    assert selected == config()
+    assert selected == config(model)
+    monkeypatch.setenv("ST01_CONVERSATION_PROFILES_JSON", raw)
+    monkeypatch.setenv("ST01_CONVERSATION_ACTIVE_PROFILE", "openai-mini")
+    monkeypatch.delenv("ST01_CONVERSATION_PROVIDER", raising=False)
+    assert _conversation_config() == selected
+    description = describe_registry(raw, "openai-mini")
+    assert description["serving_profile"] is None
+    assert next(p for p in description["profiles"] if p["provider"] == "openai")["model"] == model
     assert "test-only-private" not in json.dumps(asdict(selected))
+    assert "test-only-private" not in json.dumps(description)
+    with pytest.raises(ValueError):
+        select_profile(json.dumps([{**profile(model), "approved": False}]), "openai-mini")
     adapter = compose_conversation_model(selected)
     assert isinstance(adapter, OpenAIConversationAdapter)
     adapter.close()
@@ -106,9 +131,10 @@ def test_bad_provider_result_is_sanitized_and_not_retried(monkeypatch, context_i
 
 
 @pytest.mark.parametrize("locale", ["ru", "en"])
+@pytest.mark.parametrize("model,request_model", MODEL_CASES)
 @pytest.mark.parametrize("negative,adversarial", [(False, False), (True, False), (False, True)])
 def test_openai_wire_through_so_matrix_commit_reply_and_reload(
-    engine, real_config, monkeypatch, locale, negative, adversarial
+    engine, real_config, monkeypatch, caplog, locale, negative, adversarial, model, request_model
 ):
     monkeypatch.setenv("OPENAI_API_KEY", "test-only-private")
     text = (
@@ -134,7 +160,7 @@ def test_openai_wire_through_so_matrix_commit_reply_and_reload(
     def respond(request):
         wire = json.loads(request.content)
         calls.append(wire)
-        assert wire["model"] == config().model and wire["store"] is False
+        assert wire["model"] == request_model and wire["store"] is False
         assert request.headers["authorization"] == "Bearer test-only-private"
         assert not any(k.startswith("x-jewelai") for k in request.headers)
         assert "top_k" not in wire and "chat_template_kwargs" not in wire
@@ -152,9 +178,9 @@ def test_openai_wire_through_so_matrix_commit_reply_and_reload(
             body = {"intent": meaning["intent"], "changes": changes}
         else:
             body = {"text": fake.draft_reply(adapter.context).text}
-        return httpx.Response(200, json=answer(body, model=config().model))
+        return httpx.Response(200, json=answer(body, model=model))
 
-    adapter = Adapter(config(), client=httpx.Client(transport=httpx.MockTransport(respond)))
+    adapter = Adapter(config(model), client=httpx.Client(transport=httpx.MockTransport(respond)))
     with real_client(engine, real_config, conversation_model=adapter) as (client, app, _):
         sid, oid, parent, request = prepare(client, app, locale, text)
         result = post(client, sid, oid, request)
@@ -182,9 +208,27 @@ def test_openai_wire_through_so_matrix_commit_reply_and_reload(
         assert get(client, sid, oid).json() == receipt
         assert post(client, sid, oid, request).json() == receipt
         assert receipt["evidence"]["model_runtime"]["sampling"]["profile"] == "openai-mini"
+        runtime = receipt["evidence"]["model_runtime"]
+        assert runtime["model"] == model and runtime["provider"] == "openai"
+        if adversarial:
+            assert receipt["delivered_reply"]["origin"] == "fallback"
+            assert receipt["delivered_reply"]["model"] is None
+            assert receipt["delivered_reply"]["provider"] is None
+        else:
+            assert receipt["delivered_reply"]["model"] == model
+            assert receipt["delivered_reply"]["provider"] == "openai"
+        assert runtime["model_sha256"] is None
+        assert runtime["runtime_build"] == "openai-chat-completions/1"
+        if not negative and not adversarial:
+            changes = {c["target"]: c for c in receipt["evidence"]["meaning"]["changes"]}
+            assert changes["stone.material"]["value"] == "sapphire"
+            assert changes["stone.count"]["value"] == 2
+            assert changes["stone.count"]["quantity_scope"] is None
+        assert "test-only-private" not in json.dumps(receipt)
     with real_client(engine, real_config, conversation_model=None) as (client, _, _):
         assert get(client, sid, oid).json() == receipt
     assert len(calls) == 2
+    assert "test-only-private" not in caplog.text
 
 
 class ManagedDouble:
@@ -241,13 +285,33 @@ def test_external_control_drain_cas_restart_failure_and_local_exclusivity(
         ManagedDouble.fail = False
 
 
-def test_external_only_control_needs_no_host_controller(engine, monkeypatch):
+@pytest.mark.parametrize("model,request_model", MODEL_CASES)
+def test_external_only_control_needs_no_host_controller(engine, monkeypatch, model, request_model):
     monkeypatch.setenv("OPENAI_API_KEY", "test-only-private")
-    control = LlmAdminControl(
-        create_session_factory(engine), "test", json.dumps([profile()]), model_factory=ManagedDouble
-    )
+    calls = []
+
+    def respond(request):
+        calls.append(request)
+        if request.method == "GET":
+            assert request.url.path == "/v1/models/" + request_model
+            return httpx.Response(200, json={"id": request_model})
+        assert json.loads(request.content)["model"] == request_model
+        return httpx.Response(200, json=answer({"ok": True}, model=model))
+
+    def factory(cfg):
+        return OpenAIConversationAdapter(
+            cfg, client=httpx.Client(transport=httpx.MockTransport(respond))
+        )
+
+    raw = json.dumps([profile(model)])
+    control = LlmAdminControl(create_session_factory(engine), "test", raw, model_factory=factory)
     active = control.activate("openai-mini", control.snapshot()["revision"], uuid4())
-    assert active["serving_model"] == config().model
+    assert active["selected_model"] == active["serving_model"] == model
+    assert active["verification"] == "vendor_model_access_and_activation_probe"
+    restarted = LlmAdminControl(create_session_factory(engine), "test", raw, model_factory=factory)
+    assert restarted.snapshot() == active
+    assert sum(request.method == "POST" for request in calls) == 1
+    assert "test-only-private" not in json.dumps(active)
     assert control.activate("disabled", active["revision"], uuid4())["serving_profile"] is None
 
 
@@ -266,26 +330,30 @@ def test_kb2_diagnostics_pin_and_checksum(engine):
 
 
 @pytest.mark.parametrize("failure", [None, "denied", "identity", "probe"])
-def test_activation_probe_uses_exact_model_and_no_customer_context(monkeypatch, failure):
+@pytest.mark.parametrize("model,request_model", MODEL_CASES)
+def test_activation_probe_uses_exact_model_and_no_customer_context(
+    monkeypatch, failure, model, request_model
+):
     monkeypatch.setenv("OPENAI_API_KEY", "test-only-private")
     calls = []
 
     def respond(request):
         calls.append(request)
         if request.method == "GET":
-            assert request.url.path == "/v1/models/" + config().model
+            assert request.url.path == "/v1/models/" + request_model
             if failure == "denied":
                 return httpx.Response(403, text="private vendor diagnostic")
             return httpx.Response(
-                200, json={"id": "wrong" if failure == "identity" else config().model}
+                200, json={"id": "wrong" if failure == "identity" else request_model}
             )
         wire = json.loads(request.content)
+        assert wire["model"] == request_model
         assert wire["max_completion_tokens"] == 64 and wire["store"] is False
         assert json.loads(wire["messages"][1]["content"]) == {}
-        return httpx.Response(200, json=answer({"ok": failure != "probe"}, model=config().model))
+        return httpx.Response(200, json=answer({"ok": failure != "probe"}, model=model))
 
     adapter = OpenAIConversationAdapter(
-        config(), client=httpx.Client(transport=httpx.MockTransport(respond))
+        config(model), client=httpx.Client(transport=httpx.MockTransport(respond))
     )
     if failure:
         with pytest.raises(ConversationProviderError):
@@ -293,6 +361,73 @@ def test_activation_probe_uses_exact_model_and_no_customer_context(monkeypatch, 
     else:
         adapter.probe()
     assert len(calls) == (1 if failure in {"denied", "identity"} else 2)
+
+
+@pytest.mark.parametrize(
+    "returned_model",
+    [None, "gpt-4o-mini", "gpt-4o-mini-2024-07-19", "gpt-4.1-mini-2025-04-14", "other-provider"],
+)
+def test_gpt4o_mini_rejects_unpinned_or_substituted_identity(monkeypatch, caplog, returned_model):
+    monkeypatch.setenv("OPENAI_API_KEY", "test-only-private")
+    calls = []
+
+    def respond(request):
+        calls.append(request)
+        if request.method == "GET":
+            assert request.url.path == "/v1/models/gpt-4o-mini"
+            return httpx.Response(200, json={"id": "gpt-4o-mini"})
+        assert json.loads(request.content)["model"] == "gpt-4o-mini"
+        return httpx.Response(200, json=answer({"ok": True}, model=returned_model))
+
+    adapter = OpenAIConversationAdapter(
+        config("gpt-4o-mini-2024-07-18"),
+        client=httpx.Client(transport=httpx.MockTransport(respond)),
+    )
+    with pytest.raises(ConversationProviderError) as error:
+        adapter.probe()
+    assert error.value.code == "invalid_output"
+    assert len(calls) == 2  # One access check and one completion, never another model.
+    assert "test-only-private" not in str(error.value) + caplog.text
+
+
+@pytest.mark.parametrize("denied", [False, True])
+def test_gpt4o_mini_logs_exact_identity_without_credentials_or_content(
+    monkeypatch, caplog, context_inputs, denied
+):
+    monkeypatch.setenv("OPENAI_API_KEY", "test-only-private")
+    logger = configure_json_logger("jewelai.conversation")
+    monkeypatch.setattr(logger, "handlers", [*logger.handlers, caplog.handler])
+    context = build_conversation_context(
+        **context_inputs, original_text="Private synthetic customer text", locale="en"
+    )
+
+    def respond(request):
+        assert request.headers["authorization"] == "Bearer test-only-private"
+        if denied:
+            return httpx.Response(403, text="test-only-private upstream-private-body")
+        return httpx.Response(
+            200,
+            json=answer({"intent": "uncertain", "changes": []}, model="gpt-4o-mini-2024-07-18"),
+        )
+
+    adapter = OpenAIConversationAdapter(
+        config("gpt-4o-mini-2024-07-18"),
+        client=httpx.Client(transport=httpx.MockTransport(respond)),
+    )
+    if denied:
+        with pytest.raises(ConversationProviderError) as error:
+            adapter.interpret(context)
+        assert error.value.code == "upstream_permission"
+    else:
+        assert adapter.interpret(context).intent == "uncertain"
+    records = [r for r in caplog.records if r.name == "jewelai.conversation"]
+    assert len(records) == 1
+    logged = JsonLogFormatter().format(records[0])
+    assert json.loads(logged)["model"] == "gpt-4o-mini-2024-07-18"
+    assert not any(
+        private in logged
+        for private in ("test-only-private", "upstream-private-body", context.original_text)
+    )
 
 
 def test_status_never_promotes_configuration_when_credentials_or_probe_disappear(

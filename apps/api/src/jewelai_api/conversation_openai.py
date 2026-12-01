@@ -1,7 +1,7 @@
 """OpenAI text transport; typed interpretation and reply guards remain provider-neutral.
 
-No image calls, retries, aliases, redirects or model-selected endpoints. Vendor model
-IDs are observable identity, not claims about inaccessible vendor weight hashes.
+No image calls, retries, unpinned aliases, redirects or model-selected endpoints. Vendor
+model IDs are observable identity, not claims about inaccessible vendor weight hashes.
 """
 
 import hashlib
@@ -39,7 +39,12 @@ class OpenAIConversationConfig:
             or self.provider != "openai"
             or self.endpoint != "https://api.openai.com/v1/chat/completions"
             # Explicitly supported non-reasoning wire; other models fail closed.
-            or self.model not in {"gpt-4.1-mini-2025-04-14", "gpt-4.1-2025-04-14"}
+            or self.model
+            not in {
+                "gpt-4.1-mini-2025-04-14",
+                "gpt-4.1-2025-04-14",
+                "gpt-4o-mini-2024-07-18",
+            }
             or self.auth_mode != "bearer_env"
             or self.auth_env != "OPENAI_API_KEY"
             or self.model_sha256 is not None
@@ -58,6 +63,15 @@ class OpenAIConversationConfig:
             or not 1024 <= self.max_response_bytes <= 65536
         ):
             raise ValueError("Unsupported or unbounded OpenAI text profile")
+
+    @property
+    def request_model(self):
+        # The authorized API exposes this access name. Keep the configured snapshot
+        # as the required completion identity: inherited _send rejects alias drift.
+        # Receipts/admin report that exact checked snapshot, never the access alias.
+        if self.model == "gpt-4o-mini-2024-07-18":
+            return "gpt-4o-mini"
+        return self.model
 
 
 class OpenAIConversationAdapter(QwenConversationAdapter):
@@ -89,6 +103,11 @@ class OpenAIConversationAdapter(QwenConversationAdapter):
             "stream": False,
             "store": False,
             "endpoint_sha256": hashlib.sha256(self.config.endpoint.encode()).hexdigest(),
+            **(
+                {"request_model": self.config.request_model}
+                if self.config.request_model != self.config.model
+                else {}
+            ),
         }
 
     def _payload(self, system, data, *, phase, schema):
@@ -106,7 +125,7 @@ class OpenAIConversationAdapter(QwenConversationAdapter):
                 "Ask about ambiguous distribution without asserting either allocation."
             )
         return {
-            "model": self.config.model,
+            "model": self.config.request_model,
             "messages": [
                 {"role": "system", "content": system + " JSON schema: " + json.dumps(schema)},
                 {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
@@ -125,7 +144,7 @@ class OpenAIConversationAdapter(QwenConversationAdapter):
         try:
             with self._client.stream(
                 "GET",
-                "https://api.openai.com/v1/models/" + self.config.model,
+                "https://api.openai.com/v1/models/" + self.config.request_model,
                 headers=self._headers(),
                 timeout=5,
                 follow_redirects=False,
@@ -137,7 +156,7 @@ class OpenAIConversationAdapter(QwenConversationAdapter):
                     body.extend(chunk)
                     if len(body) > self.config.max_response_bytes:
                         raise ConversationProviderError("invalid_output")
-            if json.loads(body).get("id") != self.config.model:
+            if json.loads(body).get("id") != self.config.request_model:
                 raise ValueError
         except (httpx.RequestError, ValueError, TypeError, AttributeError):
             raise ConversationProviderError("model_access_unverified") from None
