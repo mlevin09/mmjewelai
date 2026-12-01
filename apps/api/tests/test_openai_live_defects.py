@@ -23,7 +23,7 @@ def test_compound_source_refinement_requires_unique_direct_owned_evidence(contex
     proposal, args = inputs(context_inputs, text)
     changes = tuple(
         c.model_copy(update={"source": None, "source_phrase": "white gold"})
-        if c.target == "metal.material"
+        if c.target in {"metal.material", "metal.color"}
         else c
         for c in proposal.changes
     )
@@ -33,6 +33,12 @@ def test_compound_source_refinement_requires_unique_direct_owned_evidence(contex
     refined = refine_metal_sources(proposal, **source_args)
     material = next(c for c in refined.changes if c.target == "metal.material")
     assert (material.source.start, material.source.end, material.source.text) == (21, 25, "gold")
+    color = next(c for c in refined.changes if c.target == "metal.color")
+    assert (color.source.start, color.source.end, color.source.text) == (
+        text.index("white"),
+        text.index("white") + 5,
+        "white",
+    )
     decisions = arbitrate(refined, **args)
     assert [d.outcome for d in decisions] == ["ACCEPT", "ACCEPT", "ACCEPT", "CLARIFY", "CLARIFY"]
     assert proposal.model_dump_json() == before

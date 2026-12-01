@@ -47,7 +47,7 @@ def refine_metal_sources(proposal, *, text, parsed, runtime, locale):
     for change in proposal.changes:
         phrase = change.source_phrase
         if (
-            change.target != "metal.material"
+            change.target not in {"metal.material", "metal.color"}
             or change.component != "product_body"
             or change.operation != "set"
             or change.unit is not None
@@ -69,33 +69,32 @@ def refine_metal_sources(proposal, *, text, parsed, runtime, locale):
             and quote.start() <= c.evidence.start < c.evidence.end <= quote.end()
             and text[c.evidence.start : c.evidence.end] == c.evidence.text
         ]
-        materials = {
-            (c.evidence.start, c.evidence.end, c.evidence.text)
-            for c in candidates
-            if c.target == "metal.material"
-            and c.normalized_values == (change.value,)
-            and direct(c, "metal_material")
-        }
-        if len(materials) == 1:
-            start, end, term = next(iter(materials))
-            # The entire quote must be just adjacent color + material, not a
-            # larger sentence whose ownership/negation could be discarded.
-            compound = any(
-                c.target == "metal.color"
-                and c.evidence.start == quote.start()
-                and c.evidence.end < start
-                and text[c.evidence.end : start].isspace()
-                and end == quote.end()
-                and direct(c, "metal_color")
-                for c in candidates
+        # Both sides must independently match exactly, in the same product
+        # body. This is evidence narrowing, not Parser-led value invention.
+        paired = set()
+        for color in candidates:
+            if color.target != "metal.color" or not direct(color, "metal_color"):
+                continue
+            for material in candidates:
+                if material.target != "metal.material" or not direct(material, "metal_material"):
+                    continue
+                if (
+                    color.evidence.start == quote.start()
+                    and material.evidence.end == quote.end()
+                    and color.evidence.end < material.evidence.start
+                    and text[color.evidence.end : material.evidence.start].isspace()
+                ):
+                    owner = material if change.target == "metal.material" else color
+                    if owner.normalized_values == (change.value,):
+                        paired.add((owner.evidence.start, owner.evidence.end, owner.evidence.text))
+        if len(paired) == 1:
+            start, end, term = next(iter(paired))
+            change = change.model_copy(
+                update={
+                    "source_phrase": None,
+                    "source": SourceSpan(start=start, end=end, text=term),
+                }
             )
-            if compound:
-                change = change.model_copy(
-                    update={
-                        "source_phrase": None,
-                        "source": SourceSpan(start=start, end=end, text=term),
-                    }
-                )
         changes.append(change)
     return proposal.model_copy(update={"changes": tuple(changes)})
 
@@ -218,7 +217,19 @@ class OpenAIConversationAdapter(QwenConversationAdapter):
                 "for earrings, whether the mentioned count is for the pair or each earring. "
                 "For other products ask about their unresolved scope without inventing a pair. "
                 "Mention only source-backed counts, never divide them or assert an allocation. "
-                "Keep this turn to acknowledgment and that question; no extra properties/advice."
+                "Keep this turn to acknowledgment and that question; no extra properties/advice. "
+                "A sentence saying 'you want earrings with two sapphires' or "
+                "'вы хотите серьги с двумя сапфирами' is NOT allowed: it treats "
+                "source-only stones as selected. "
+                "EXACT STYLE EXAMPLE for Russian saved earrings/gold/white: "
+                "'Сохранены серьги из белого золота. Вы упомянули два сапфира — "
+                "это количество для пары или для каждой серьги?' "
+                "EXACT STYLE EXAMPLE for English saved earrings/gold/white: "
+                "'I saved your white gold earrings. You mentioned two sapphires — "
+                "are those for the pair or for each earring?' "
+                "When state has NO saved facts, start with 'Пока параметры не сохранены.' "
+                "or 'No design details have been saved yet.' before mentioning the stones. "
+                "The acknowledgement and source-only sentence MUST be separate."
             )
         return {
             "model": self.config.request_model,
