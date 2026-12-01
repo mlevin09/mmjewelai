@@ -101,8 +101,7 @@ def test_changes(root, base, head, path, contracts, contract_components=()):
     contract = contracts.get(path)
     pair = [ast_hash(before), ast_hash(after)]
     reviewed_pairs = (
-        [contract["source_pair"], *contract.get("additional_source_pairs", [])]
-        if contract else []
+        [contract["source_pair"], *contract.get("additional_source_pairs", [])] if contract else []
     )
     if contract and pair in reviewed_pairs:
         # Direct changed tests still execute; only the reviewed scaffolding dependency
@@ -247,10 +246,12 @@ def select(root, changed, config, *, source_sha, merge_base):
                     elif pair in m.get("additional_source_pairs", []):
                         # Historical reviewed versions retain their own bounded
                         # test contracts; new code never inherits them implicitly.
-                        matching.append({
-                            **m,
-                            "components": m.get("additional_components", m["components"]),
-                        })
+                        matching.append(
+                            {
+                                **m,
+                                "components": m.get("additional_components", m["components"]),
+                            }
+                        )
                 if not matching:
                     blocked.append("shared_declaration_contract_changed:" + path)
                     mappings = []
