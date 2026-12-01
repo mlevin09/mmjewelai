@@ -32,15 +32,22 @@ from jewelai_api.settings import ArtifactVersions, RuntimeSettings
 
 
 @contextmanager
-def real_client(engine, config, *, conversation_model=None):
-    """Existing native app/fixtures with a scoped new adapter injection, no shared helper edit."""
+def real_client(
+    engine, config, *, conversation_model=None, knowledge_release_id="test-first-turn-kb2"
+):
+    """Native app with a test-only published KB2 pin and injected model transport."""
     legacy = FakeTextUnderstandingProvider()
+    if knowledge_release_id == "test-first-turn-kb2":
+        from first_turn_kb_fixtures import publish_source_fixture
+
+        publish_source_fixture(engine)
     app = create_app(
         RuntimeSettings(
             database_url="sqlite+pysqlite://",
             repository_root=ROOT,
             artifacts=ArtifactVersions(questions="2.0.0", rules="2.0.0"),
             prompt_enrichment=config,
+            first_turn_knowledge_release_id=knowledge_release_id,
             web_allowed_origins=("https://preprod.jewellai.online",),
         ),
         engine=engine,

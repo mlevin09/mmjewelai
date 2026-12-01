@@ -484,6 +484,7 @@ def test_controlled_gateway_first_turn_truthful_state_reply_and_reload(
         FakeTextUnderstandingProvider,
         FakeTokenVerifier,
     )
+    from first_turn_kb_fixtures import PIN, publish_source_fixture
     from test_natural_turn import get, post, prepare
 
     from jewelai_api import create_app
@@ -491,6 +492,7 @@ def test_controlled_gateway_first_turn_truthful_state_reply_and_reload(
     from jewelai_api.conversation_qwen import QwenConversationAdapter
     from jewelai_api.settings import ArtifactVersions, RuntimeSettings
 
+    publish_source_fixture(engine)
     original = (
         "Хочу серьги из белого золота с двумя сапфирами"
         if locale == "ru"
@@ -578,6 +580,7 @@ def test_controlled_gateway_first_turn_truthful_state_reply_and_reload(
                 environment="preprod",
                 artifacts=ArtifactVersions(questions="2.0.0", rules="2.0.0"),
                 prompt_enrichment=real_config,
+                first_turn_knowledge_release_id=PIN,
                 llm_control_enabled=True,
                 llm_registry_json=host.raw,
             ),

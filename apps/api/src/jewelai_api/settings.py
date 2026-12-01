@@ -92,6 +92,8 @@ class RuntimeSettings:
     completion_policy_path: Path | None = None
     completion_policy_sha256: str | None = None
     conversation: QwenConversationConfig | None = None
+    # Transient SO read pin only; does not enable a 2.0 durable session binding.
+    first_turn_knowledge_release_id: str | None = None
     llm_control_enabled: bool = False
     platform_operator_ids: tuple[UUID, ...] = ()
     llm_registry_json: str = "[]"
@@ -100,6 +102,15 @@ class RuntimeSettings:
     def __post_init__(self) -> None:
         from jewelai_domain.roles import RoleId
 
+        pin = self.first_turn_knowledge_release_id
+        if pin is not None and (
+            not isinstance(pin, str)
+            or not pin
+            or pin != pin.strip()
+            or len(pin) > 80
+            or pin == "active"
+        ):
+            raise ValueError("First-turn Knowledge requires an explicit published release ID")
         if type(self.llm_control_enabled) is not bool or any(
             type(v) is not UUID for v in self.platform_operator_ids
         ):
@@ -288,6 +299,7 @@ class RuntimeSettings:
                 else None
             ),
             prompt_enrichment=_parse_prompt_enrichment_config(),
+            first_turn_knowledge_release_id=os.getenv("FIRST_TURN_KNOWLEDGE_RELEASE_ID"),
             conversation=_conversation_config()
             if os.getenv("LLM_CONTROL_ENABLED", "false") == "false"
             else None,

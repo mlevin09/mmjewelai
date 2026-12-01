@@ -168,10 +168,12 @@ def test_admin_auth_http_configured_restart_and_existing_turn_history(
         FakeTokenVerifier,
     )
     from fastapi.testclient import TestClient
+    from first_turn_kb_fixtures import PIN, publish_source_fixture
 
     from jewelai_api import create_app
     from jewelai_api.settings import ArtifactVersions, RuntimeSettings
 
+    publish_source_fixture(engine)
     raw = json.dumps(profiles())
     d = Driver()
     c = ManagedRuntimeController(raw, d, tmp_path / "http.json", environment="development")
@@ -179,6 +181,7 @@ def test_admin_auth_http_configured_restart_and_existing_turn_history(
         repository_root=ROOT,
         artifacts=ArtifactVersions(questions="2.0.0", rules="2.0.0"),
         prompt_enrichment=real_config,
+        first_turn_knowledge_release_id=PIN,
         llm_control_enabled=True,
         llm_registry_json=raw,
     )

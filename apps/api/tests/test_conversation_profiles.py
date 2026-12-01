@@ -97,12 +97,16 @@ class Endpoint:
 
 @contextmanager
 def configured_client(engine, release, config):
+    from first_turn_kb_fixtures import PIN, publish_source_fixture
+
+    publish_source_fixture(engine)
     app = create_app(
         RuntimeSettings(
             database_url="sqlite+pysqlite://",
             repository_root=ROOT,
             artifacts=ArtifactVersions(questions="2.0.0", rules="2.0.0"),
             prompt_enrichment=release,
+            first_turn_knowledge_release_id=PIN,
             conversation=config,
         ),
         engine=engine,

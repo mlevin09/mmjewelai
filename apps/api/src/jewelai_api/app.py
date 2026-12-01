@@ -328,6 +328,15 @@ def create_app(
     configured_profiles = generation_profiles or GenerationProfileRegistry(
         settings.generation_profiles
     )
+    if prompt_enrichment_service is not None:
+        from jewelai_persistence.knowledge_kb import KnowledgeApi
+
+        from .first_turn_knowledge import FirstTurnKnowledge
+
+        prompt_enrichment_service.first_turn_knowledge = FirstTurnKnowledge(
+            KnowledgeApi(factory, "semantic_orchestrator"),
+            settings.first_turn_knowledge_release_id,
+        )
     if text_understanding_provider is None and settings.text_understanding is not None:
         api_key = os.getenv("GOOGLE_GENERATIVE_LANGUAGE_API_KEY")
         if not api_key:
@@ -1546,6 +1555,8 @@ def create_app(
             if isinstance(request, NaturalTurnRequest):
 
                 def controlled_execute(*args):
+                    from jewelai_domain.kb_contract import KnowledgeKbError
+
                     try:
                         if llm_control is None:
                             if conversation_model is not None:
@@ -1554,6 +1565,10 @@ def create_app(
                                 guard_startup_model(factory, settings.environment, *args[:3])
                             return execute_natural_turn(*args)
                         return llm_control.run_turn(*args[:4], execute_natural_turn)
+                    except KnowledgeKbError:
+                        raise HTTPException(
+                            503, "Published first-turn Knowledge is unavailable or unqualified"
+                        ) from None
                     except (ControlUnavailable, SQLAlchemyError):
                         raise HTTPException(
                             503, "Conversational inference is fenced or unavailable"

@@ -14,6 +14,50 @@ from .semantic_proposal import SemanticProposal, source_target_matches
 
 
 @dataclass(frozen=True)
+class FirstTurnKnowledge:
+    """Request-local KB2 access, not a replacement for the retained 1.x receipt."""
+
+    api: KnowledgeApi
+    release_id: str | None
+
+    def require_published(self):
+        return _published_release(self.api, self.release_id)
+
+    def validate_sources(self, proposal, **kwargs):
+        release, sources = read_first_turn_knowledge(self.api, self.release_id, proposal, **kwargs)
+        # Consume the qualified evidence only as a read prerequisite. It cannot
+        # add a fact, resolve stone ownership, or change recorded arbitration.
+        for source in sources:
+            if source.outcome != "qualified_read":
+                continue  # Missing/ambiguous coverage is never replaced by KB1.
+            if source.claims is None or any(
+                claim.release_id != release["release_id"]
+                or "prompt" not in claim.allowed_uses
+                or not claim.evidence_revision_ids
+                or claim.policy_revision_id not in release["policy_revision_ids"]
+                for claim in source.claims.claims
+            ):
+                raise KnowledgeKbError("release_unavailable", "KB2 evidence is not qualified")
+        return release, sources
+
+
+def _published_release(api, release_id):
+    if not release_id or release_id == "active":
+        raise KnowledgeKbError("release_not_found", "an explicit KB2 release pin is required")
+    release = api.get_release(release_id)
+    if (
+        release["release_id"] != release_id
+        or release["contract_version"] != "2.0.0"
+        or not release["available"]
+        or not release["policy_revision_ids"]
+        or not release["validation_profile_revision_ids"]
+        or "prompt" not in release["supported_uses"]
+    ):
+        raise KnowledgeKbError("release_unavailable", "first-turn qualification requires KB2")
+    return release
+
+
+@dataclass(frozen=True)
 class QualifiedSource:
     proposal_id: str
     outcome: str
@@ -38,11 +82,7 @@ def read_first_turn_knowledge(
     Parser agreement here permits retrieval, never a State write or allocation.
     Missing coverage remains explicit; an unpublished/missing pin fails closed.
     """
-    if not release_id or release_id == "active":
-        raise KnowledgeKbError("release_not_found", "an explicit KB2 release pin is required")
-    release = api.get_release(release_id)
-    if release["contract_version"] != "2.0.0":
-        raise KnowledgeKbError("release_unavailable", "first-turn qualification requires KB2")
+    release = _published_release(api, release_id)
     results = []
     for change in proposal.changes:
         phrase = (

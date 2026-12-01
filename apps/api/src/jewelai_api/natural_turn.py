@@ -1179,6 +1179,14 @@ def execute(service, sid, oid, request, model):
     if session.current_revision_id != request.expected_revision_id:
         raise StaleRevisionError("Current Product State changed")
     parent = repo.get_current_revision(sid, oid)
+    # New turns must read KB2 explicitly. Existing receipts return above and
+    # never depend on today's KB2 configuration or availability (issue #204).
+    knowledge = service.first_turn_knowledge
+    if knowledge is None:
+        from jewelai_domain.kb_contract import KnowledgeKbError
+
+        raise KnowledgeKbError("release_not_found", "first-turn KB2 is not configured")
+    knowledge.require_published()
     verified = service._load_release()
     binding = bind_verified_release(
         service.artifact_store,
@@ -1233,6 +1241,30 @@ def execute(service, sid, oid, request, model):
             meaning = SemanticProposal(based_on_revision=parent.revision_id, intent="uncertain")
         parsed = parsed_future.result() if parsed_future is not None else None
     observed = source_evidence(request, parsed, verified.compiled_runtime, session.locale)
+    release, qualified_sources = knowledge.validate_sources(
+        meaning,
+        text=request.original_text,
+        parsed=parsed,
+        dictionary=service.artifacts.dictionary,
+        locale=session.locale,
+    )
+    # The retained receipt/reply context still reconstructs exact 1.x bytes.
+    # KB2 advice in that context needs the versioned pin/replay contract (#204);
+    # do not hide extra model inputs behind its existing context_hash.
+    from .middleware import configure_json_logger
+
+    configure_json_logger("jewelai.knowledge").info(
+        "First-turn published Knowledge read completed",
+        extra={
+            "jewelai_fields": {
+                "event": "first_turn_knowledge_read",
+                "message_id": str(message_id),
+                "release_id": release["release_id"],
+                "checksum": release["checksum"],
+                "outcomes": [source.outcome for source in qualified_sources],
+            }
+        },
+    )
     decisions = arbitrate(
         meaning,
         text=request.original_text,
