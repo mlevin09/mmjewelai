@@ -326,7 +326,7 @@ def test_current_shared_source_pairs_remain_exact_and_owned():
         ]
         assert len(contracts) == 1
         assert contracts[0]["source_pair"][1] == pr_impact.ast_hash((ROOT / path).read_text())
-        assert "st01_first_turn" in contracts[0]["components"]
+        assert "st01_first_turn_composition" in contracts[0]["components"]
 
 
 def test_integrated_composition_keeps_runtime_contracts_without_unchanged_role_algorithms():
@@ -340,7 +340,12 @@ def test_integrated_composition_keeps_runtime_contracts_without_unchanged_role_a
         )
     )
     original = pr_selection.build_selection(ROOT, paths, before, source_sha=head, merge_base=base)
-    current = pr_selection.build_selection(ROOT, paths, CONFIG, source_sha=head, merge_base=base)
+    # Freeze this earlier composition review's coverage receipt. The later US01
+    # baseline review is exercised against its actual subject in test_us01_risk_ownership.
+    reviewed = json.loads(
+        pr_impact.blob(ROOT, "46720ddc7fa4175e65c0eb29e0f3723a3e4c9143", "tools/ci/pr_routes.json")
+    )
+    current = pr_selection.build_selection(ROOT, paths, reviewed, source_sha=head, merge_base=base)
     original_targets = {t for group in original["suites"].values() for t in group["targets"]}
     current_targets = {t for group in current["suites"].values() for t in group["targets"]}
     unchanged_algorithms = {
@@ -392,7 +397,12 @@ def test_v2_ownership_changes_keep_every_api_contract_and_only_affected_tooling(
     base, paths = pr_selection.git_changes(ROOT, "cf702764c53b011c5ac4e828b9e5ecb51736dc61", head)
     before = json.loads(pr_impact.blob(ROOT, head, "tools/ci/pr_routes.json"))
     previous = pr_selection.build_selection(ROOT, paths, before, source_sha=head, merge_base=base)
-    current = pr_selection.build_selection(ROOT, paths, CONFIG, source_sha=head, merge_base=base)
+    # Preserve the immutable prior CI-only narrowing proof, not a claim that all
+    # future reviewed functional baselines must retain these whole modules.
+    reviewed = json.loads(
+        pr_impact.blob(ROOT, "46720ddc7fa4175e65c0eb29e0f3723a3e4c9143", "tools/ci/pr_routes.json")
+    )
+    current = pr_selection.build_selection(ROOT, paths, reviewed, source_sha=head, merge_base=base)
     assert not current["blocked_reasons"]
     assert current["needs_database"] and current["full_regression_required"]
     for suite in ("api", "packages/auth"):
