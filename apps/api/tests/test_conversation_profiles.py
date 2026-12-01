@@ -15,6 +15,7 @@ from conftest import (
     FakeTokenVerifier,
 )
 from fastapi.testclient import TestClient
+from first_turn_kb_fixtures import PIN, publish_source_fixture
 from test_conversation_model import context_inputs as context_inputs
 from test_natural_turn import EN, Model, get, post, prepare, real_client
 from test_professional_knowledge_http import real_config as real_config
@@ -97,8 +98,6 @@ class Endpoint:
 
 @contextmanager
 def configured_client(engine, release, config):
-    from first_turn_kb_fixtures import PIN, publish_source_fixture
-
     publish_source_fixture(engine)
     app = create_app(
         RuntimeSettings(

@@ -1,5 +1,6 @@
 locals {
-  conversation = jsondecode(file("${path.module}/conversation.json"))
+  conversation                = jsondecode(var.st01_conversation_json != "" ? var.st01_conversation_json : file("${path.module}/conversation.json"))
+  openai_conversation_enabled = anytrue([for p in local.conversation.profiles : p.engine == "openai"])
   api_environment = merge(local.database_env, local.qwen_environment, {
     JEWELAI_ENVIRONMENT                   = var.deployment_environment
     JEWELAI_REPOSITORY_ROOT               = "/app"
@@ -22,7 +23,14 @@ locals {
     }, local.qwen_enabled ? {} : {
     ST01_CONVERSATION_ACTIVE_PROFILE = local.conversation.active_profile
     ST01_CONVERSATION_PROFILES_JSON  = jsonencode(local.conversation.profiles)
-    }, var.prompt_enrichment_release_json != "" ? {
+    LLM_CONTROL_ENABLED              = tostring(var.llm_control_enabled)
+    LLM_PLATFORM_OPERATOR_IDS_JSON   = jsonencode(var.llm_platform_operator_ids)
+    }, var.llm_controller_endpoint != "" ? {
+    LLM_CONTROLLER_ENDPOINT = var.llm_controller_endpoint
+    } : {}, var.first_turn_knowledge_release_id != "" ? {
+    FIRST_TURN_KNOWLEDGE_RELEASE_ID = var.first_turn_knowledge_release_id
+    FIRST_TURN_KNOWLEDGE_CHECKSUM   = var.first_turn_knowledge_checksum
+    } : {}, var.prompt_enrichment_release_json != "" ? {
     PROMPT_ENRICHMENT_ENABLED                        = "true"
     PROMPT_ENRICHMENT_KNOWLEDGE_ARTIFACT_ROOT        = "/app/knowledge-release/knowledge"
     PROMPT_ENRICHMENT_KNOWLEDGE_PACKAGE_ID           = local.enrichment_release.package_id
@@ -114,6 +122,19 @@ resource "google_cloud_run_v2_service" "api" {
         }
       }
 
+      dynamic "env" {
+        for_each = local.openai_conversation_enabled ? [1] : []
+        content {
+          name = "OPENAI_API_KEY"
+          value_source {
+            secret_key_ref {
+              secret  = data.google_secret_manager_secret.openai_api_key[0].secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
+
       env {
         name = "DATABASE_URL"
         value_source {
@@ -161,6 +182,23 @@ resource "google_cloud_run_v2_service" "api" {
   }
 
   lifecycle {
+    precondition {
+      condition = !local.openai_conversation_enabled || (
+        !local.qwen_enabled && var.llm_control_enabled &&
+        local.conversation.active_profile == "disabled" &&
+        var.first_turn_knowledge_release_id != "" &&
+        can(regex("^[0-9a-f]{64}$", var.first_turn_knowledge_checksum)) &&
+        var.prompt_enrichment_release_json != ""
+      )
+      error_message = "OpenAI conversation requires shared disabled bootstrap, exact KB2 id/checksum and retained enrichment release; direct Qwen is forbidden. Verify live model/KB2 before Admin activation."
+    }
+    precondition {
+      condition = alltrue([for p in local.conversation.profiles : p.engine != "openai" || (
+        contains(["gpt-4.1-mini-2025-04-14", "gpt-4.1-2025-04-14"], p.model) &&
+        try(p.auth_env, "OPENAI_API_KEY") == "OPENAI_API_KEY"
+      )])
+      error_message = "OpenAI profiles require explicitly supported snapshot IDs and Secret Manager injection."
+    }
     precondition {
       condition     = !local.qwen_enabled || local.conversation.active_profile == "disabled"
       error_message = "Direct ST-01 lab configuration cannot override a selected named LLM profile."

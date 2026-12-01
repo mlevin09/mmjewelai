@@ -50,6 +50,41 @@ function mount(request: ReturnType<typeof vi.fn>) {
 }
 
 describe("Admin LLM selection", () => {
+  it("distinguishes configured and verified model and Knowledge identities", async () => {
+    const request = vi.fn().mockResolvedValue({
+      ...initial,
+      active_profile: "openai-mini",
+      serving_profile: null,
+      verification: "unverified",
+      knowledge: {
+        status: "unverified",
+        configured_release_id: "kb2-review-pin",
+      },
+      profiles: [
+        {
+          profile_id: "openai-mini",
+          provider: "openai",
+          model: "gpt-4.1-mini-2025-04-14",
+          status: "unknown",
+          approved: true,
+        },
+      ],
+    });
+    mount(request);
+    expect(
+      await screen.findByText("Knowledge Library 2.0"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Configured release: kb2-review-pin"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Verified release: Unverified"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Verified serving route: Unverified / disabled"),
+    ).toBeInTheDocument();
+  });
+
   it("shows one active profile and requires confirmation before switching", async () => {
     const request = vi
       .fn()

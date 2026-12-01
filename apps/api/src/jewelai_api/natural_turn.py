@@ -411,7 +411,7 @@ def checked_reply(
     if (
         not isinstance(draft, UntrustedConversationDraft)
         or not 1 <= len(draft.text) <= 6000
-        or expected_provider not in {"qwen", "llama_cpp"}
+        or expected_provider not in {"qwen", "llama_cpp", "openai"}
         or draft.provider != expected_provider
         or draft.prompt_version != REPLY_VERSION
         or expected_model is not None
@@ -1251,6 +1251,7 @@ def execute(service, sid, oid, request, model):
     # The retained receipt/reply context still reconstructs exact 1.x bytes.
     # KB2 advice in that context needs the versioned pin/replay contract (#204);
     # do not hide extra model inputs behind its existing context_hash.
+    from .first_turn_knowledge import source_diagnostics
     from .middleware import configure_json_logger
 
     configure_json_logger("jewelai.knowledge").info(
@@ -1259,9 +1260,7 @@ def execute(service, sid, oid, request, model):
             "jewelai_fields": {
                 "event": "first_turn_knowledge_read",
                 "message_id": str(message_id),
-                "release_id": release["release_id"],
-                "checksum": release["checksum"],
-                "outcomes": [source.outcome for source in qualified_sources],
+                **source_diagnostics(release, qualified_sources),
             }
         },
     )

@@ -15,6 +15,16 @@ export type LlmAdminSnapshot = {
   active_profile: string | null;
   profiles: LlmProfile[];
   switching: boolean;
+  serving_profile?: string | null;
+  serving_provider?: string | null;
+  serving_model?: string | null;
+  verification?: string;
+  knowledge?: {
+    status: string;
+    configured_release_id?: string | null;
+    verified_release_id?: string | null;
+    verified_checksum?: string | null;
+  };
 };
 
 export function LlmAdminPage({ api }: { api: ApiClient }) {
@@ -96,7 +106,8 @@ export function LlmAdminPage({ api }: { api: ApiClient }) {
       setNotice(
         result.switching
           ? "Switch accepted. Refresh to confirm active runtime."
-          : result.active_profile === null
+          : result.active_profile === null ||
+              result.active_profile === "disabled"
             ? "Conversational LLM disabled — no active model."
             : result.active_profile === selected
               ? "Active model confirmed by the server."
@@ -135,17 +146,43 @@ export function LlmAdminPage({ api }: { api: ApiClient }) {
         <section className="panel" aria-label="LLM model selection">
           <div className="list-row">
             <div>
-              <h2>Active model</h2>
+              <h2>Selected model</h2>
               <p>{snapshot.active_profile || "Disabled — no active model"}</p>
             </div>
             <span className="badge">
               {snapshot.switching
                 ? "Switching"
-                : snapshot.active_profile === null
+                : snapshot.active_profile === null ||
+                    snapshot.active_profile === "disabled"
                   ? "No active model"
                   : "One active profile"}
             </span>
           </div>
+          {snapshot.verification && (
+            <p>
+              Verified serving route:{" "}
+              {snapshot.serving_profile
+                ? `${snapshot.serving_provider} · ${snapshot.serving_model} · ${snapshot.serving_profile}`
+                : "Unverified / disabled"}
+            </p>
+          )}
+          {snapshot.knowledge && (
+            <div>
+              <h2>Knowledge Library 2.0</h2>
+              <p>
+                Configured release:{" "}
+                {snapshot.knowledge.configured_release_id || "None"}
+              </p>
+              <p>
+                Verified release:{" "}
+                {snapshot.knowledge.verified_release_id || "Unverified"}
+              </p>
+              <p>Status: {snapshot.knowledge.status}</p>
+              {snapshot.knowledge.verified_checksum && (
+                <code>{snapshot.knowledge.verified_checksum}</code>
+              )}
+            </div>
+          )}
           <fieldset disabled={busy || snapshot.switching}>
             <legend>Available configurations</legend>
             {snapshot.profiles.map((profile) => (
@@ -168,7 +205,11 @@ export function LlmAdminPage({ api }: { api: ApiClient }) {
                 <span>
                   <strong>{profile.model}</strong>
                   <small>
-                    {profile.profile_id} · {profile.provider} · {profile.status}
+                    {profile.profile_id} · {profile.provider} ·{" "}
+                    {profile.provider === "openai" &&
+                    profile.status === "stopped"
+                      ? "Not routed"
+                      : profile.status}
                     {!profile.approved ? " · Not approved" : ""}
                   </small>
                 </span>

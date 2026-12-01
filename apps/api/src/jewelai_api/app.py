@@ -336,6 +336,7 @@ def create_app(
         prompt_enrichment_service.first_turn_knowledge = FirstTurnKnowledge(
             KnowledgeApi(factory, "semantic_orchestrator"),
             settings.first_turn_knowledge_release_id,
+            settings.first_turn_knowledge_checksum,
         )
     if text_understanding_provider is None and settings.text_understanding is not None:
         api_key = os.getenv("GOOGLE_GENERATIVE_LANGUAGE_API_KEY")
@@ -401,11 +402,7 @@ def create_app(
                 except TimeoutError:
                     pass
 
-        task = (
-            asyncio.create_task(reconcile())
-            if llm_control and llm_control.controller and llm_control.available
-            else None
-        )
+        task = asyncio.create_task(reconcile()) if llm_control and llm_control.available else None
         try:
             yield
         finally:
@@ -743,13 +740,56 @@ def create_app(
 
     PlatformOperator = Annotated[AuthenticatedPrincipal, Depends(platform_operator)]
 
+    def knowledge_diagnostics():
+        knowledge = getattr(prompt_enrichment_service, "first_turn_knowledge", None)
+        if knowledge is None:
+            return {
+                "status": "unconfigured",
+                "configured_release_id": settings.first_turn_knowledge_release_id,
+            }
+        try:
+            return knowledge.diagnostics()
+        except SQLAlchemyError:
+            return {
+                "status": "unverified",
+                "failure_code": "knowledge_storage_unavailable",
+                "configured_release_id": settings.first_turn_knowledge_release_id,
+            }
+
+    @app.get("/v1/admin/runtime")
+    def get_admin_runtime(operator: PlatformOperator, response: Response):
+        response.headers["Cache-Control"] = "no-store, private"
+        from .conversation_profiles import describe_registry
+
+        if llm_control:
+            try:
+                llm = llm_control.snapshot()
+            except (ControlUnavailable, SQLAlchemyError):
+                llm = {"verification": "control_storage_unavailable", "serving_profile": None}
+        else:
+            config = settings.conversation
+            llm = describe_registry(settings.llm_registry_json, "disabled")
+            llm.update(
+                selected_profile=config.profile_id if config else "disabled",
+                selected_provider=config.provider if config else None,
+                selected_model=config.model if config else None,
+                verification="startup_configuration_only",
+                serving_profile=None,
+            )
+        return {
+            "llm": llm,
+            "knowledge": knowledge_diagnostics(),
+            "persistence_backend": engine.dialect.name,
+            "control_mode": "shared" if llm_control else "startup",
+        }
+
     @app.get("/v1/admin/llm")
     def get_admin_llm(operator: PlatformOperator, response: Response):
         response.headers["Cache-Control"] = "no-store, private"
         if llm_control is None:
             raise HTTPException(503, "LLM control is disabled")
         try:
-            return llm_control.snapshot()
+            return {**llm_control.snapshot(), "knowledge": knowledge_diagnostics()}
         except (ControlUnavailable, SQLAlchemyError):
             raise HTTPException(503, "LLM control storage unavailable") from None
 
@@ -761,6 +801,20 @@ def create_app(
         if llm_control is None:
             raise HTTPException(503, "LLM control is disabled")
         try:
+            if any(
+                p["profile_id"] == request.profile_id and p["provider"] == "openai"
+                for p in llm_control.description["profiles"]
+            ):
+                kb = knowledge_diagnostics()
+                if (
+                    kb["status"] != "published_qualified_read"
+                    or not kb.get("configured_checksum")
+                    or kb["configured_checksum"] != kb.get("verified_checksum")
+                ):
+                    llm_control.store.rejected(
+                        operator.principal_id, request.profile_id, "knowledge_unverified"
+                    )
+                    raise HTTPException(503, "Verified published KB2 pin/checksum required")
             snapshot = llm_control.activate(
                 request.profile_id, str(request.expected_revision), operator.principal_id
             )
@@ -772,7 +826,7 @@ def create_app(
             raise HTTPException(503, "LLM control unavailable") from None
         if snapshot["switching"]:
             response.status_code = 202
-        return snapshot
+        return {**snapshot, "knowledge": knowledge_diagnostics()}
 
     def require_header_organization(
         request: Request,

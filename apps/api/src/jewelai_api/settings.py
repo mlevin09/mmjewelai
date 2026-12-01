@@ -18,6 +18,7 @@ from jewelai_domain import (
 from jewelai_generation_queue_gcp import CloudTasksGenerationConfig
 from jewelai_text_understanding_google import GoogleTextUnderstandingConfig
 
+from .conversation_openai import OpenAIConversationConfig
 from .conversation_qwen import QwenConversationConfig
 from .generation import GenerationProfile
 from .role_selection import STUDIO_ROLE_IDS
@@ -91,9 +92,10 @@ class RuntimeSettings:
     prompt_enrichment: PromptEnrichmentRuntimeConfig | None = None
     completion_policy_path: Path | None = None
     completion_policy_sha256: str | None = None
-    conversation: QwenConversationConfig | None = None
+    conversation: QwenConversationConfig | OpenAIConversationConfig | None = None
     # Transient SO read pin only; does not enable a 2.0 durable session binding.
     first_turn_knowledge_release_id: str | None = None
+    first_turn_knowledge_checksum: str | None = None
     llm_control_enabled: bool = False
     platform_operator_ids: tuple[UUID, ...] = ()
     llm_registry_json: str = "[]"
@@ -111,6 +113,14 @@ class RuntimeSettings:
             or pin == "active"
         ):
             raise ValueError("First-turn Knowledge requires an explicit published release ID")
+        checksum = self.first_turn_knowledge_checksum
+        if checksum is not None and (
+            pin is None
+            or not isinstance(checksum, str)
+            or len(checksum) != 64
+            or any(c not in "0123456789abcdef" for c in checksum)
+        ):
+            raise ValueError("Explicit KB2 release and SHA256 required")
         if type(self.llm_control_enabled) is not bool or any(
             type(v) is not UUID for v in self.platform_operator_ids
         ):
@@ -300,6 +310,7 @@ class RuntimeSettings:
             ),
             prompt_enrichment=_parse_prompt_enrichment_config(),
             first_turn_knowledge_release_id=os.getenv("FIRST_TURN_KNOWLEDGE_RELEASE_ID"),
+            first_turn_knowledge_checksum=os.getenv("FIRST_TURN_KNOWLEDGE_CHECKSUM"),
             conversation=_conversation_config()
             if os.getenv("LLM_CONTROL_ENABLED", "false") == "false"
             else None,

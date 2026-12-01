@@ -340,25 +340,10 @@ class QwenConversationAdapter:
             }
         # No Parser candidates, inferred targets, examples or template replies
         # are sent to the PRIMARY interpreter. Both interpreters see the same raw text.
-        payload = {
-            "model": self.config.model,
-            "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
-            ],
-            # Existing R1 neutral B512 operational reference (not product qualification).
-            **self.config.sampling_parameters(),
-            "max_tokens": (
-                self.config.max_tokens if phase == "meaning" else self.config.reply_max_tokens
-            ),
-            "stream": False,
-            "chat_template_kwargs": {"enable_thinking": self.config.enable_thinking},
-            "response_format": (
-                {"type": "json_object", "schema": schema}
-                if schema is not None
-                else {"type": "json_object"}
-            ),
-        }
+        payload = self._payload(system, data, phase=phase, schema=schema)
+        return self._send(payload)
+
+    def _send(self, payload):
         try:
             with self._client.stream(
                 "POST",
@@ -404,6 +389,30 @@ class QwenConversationAdapter:
             raise ConversationProviderError("upstream_connection") from None
         except (KeyError, TypeError, ValueError):
             raise ConversationProviderError("invalid_output") from None
+
+    def _payload(self, system, data, *, phase, schema):
+        return {
+            "model": self.config.model,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
+            ],
+            # Existing R1 neutral B512 operational reference (not product qualification).
+            **self.config.sampling_parameters(),
+            "max_tokens": (
+                self.config.max_tokens if phase == "meaning" else self.config.reply_max_tokens
+            ),
+            "stream": False,
+            "chat_template_kwargs": {"enable_thinking": self.config.enable_thinking},
+            "response_format": (
+                {"type": "json_object", "schema": schema}
+                if schema is not None
+                else {"type": "json_object"}
+            ),
+        }
+
+    def close(self):
+        self._client.close()
 
     def _observed(self, phase, context, function):
         from .middleware import configure_json_logger

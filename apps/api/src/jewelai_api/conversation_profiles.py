@@ -9,9 +9,14 @@ import json
 import os
 from dataclasses import asdict, fields
 
+from .conversation_openai import OpenAIConversationAdapter, OpenAIConversationConfig
 from .conversation_qwen import QwenConversationAdapter, QwenConversationConfig
 
-ADAPTERS = {"llama_cpp": QwenConversationAdapter, "qwen": QwenConversationAdapter}
+ADAPTERS = {
+    "llama_cpp": QwenConversationAdapter,
+    "qwen": QwenConversationAdapter,
+    "openai": OpenAIConversationAdapter,
+}
 
 
 def _unique_object(pairs):
@@ -29,8 +34,7 @@ def _load_registry(raw):
         if not isinstance(rows, list) or len(rows) > 16:
             raise ValueError
         registry = {}
-        allowed = {f.name for f in fields(QwenConversationConfig)} - {"provider"}
-        required = {
+        local_required = {
             "profile_id",
             "endpoint",
             "model",
@@ -39,14 +43,21 @@ def _load_registry(raw):
             "context_tokens",
         }
         for row in rows:
-            if not isinstance(row, dict) or set(row) - allowed - {"engine", "approved"}:
+            if not isinstance(row, dict) or row.get("engine") not in {"llama_cpp", "openai"}:
                 raise ValueError
-            if not required <= set(row) or row.get("engine") != "llama_cpp":
+            config_type = (
+                OpenAIConversationConfig if row["engine"] == "openai" else QwenConversationConfig
+            )
+            allowed = {f.name for f in fields(config_type)} - {"provider"}
+            required = {"profile_id", "model"} if row["engine"] == "openai" else local_required
+            if set(row) - allowed - {"engine", "approved"}:
+                raise ValueError
+            if not required <= set(row):
                 raise ValueError
             if type(row.get("approved")) is not bool:
                 raise ValueError
-            config = QwenConversationConfig(
-                **{k: v for k, v in row.items() if k in allowed}, provider="llama_cpp"
+            config = config_type(
+                **{k: v for k, v in row.items() if k in allowed}, provider=row["engine"]
             )
             if config.profile_id in registry:
                 raise ValueError

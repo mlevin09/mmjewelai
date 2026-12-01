@@ -25,6 +25,10 @@ class LeasedModel:
             return False
         if self.controller is not None:
             try:
+                if self.config.provider == "openai":
+                    return self.controller.inspect() == dict(
+                        profile_id=None, exclusive=True, quiesced=True
+                    )
                 return self.controller.inspect() == expected_identity(self.config)
             except Exception:
                 return False
@@ -57,6 +61,7 @@ class LlmAdminControl:
     ):
         self.registry, self.controller, self.model_factory = registry, controller, model_factory
         self.description = describe_registry(registry, "disabled")
+        self.has_local = any(p["provider"] != "openai" for p in self.description["profiles"])
         self.hash = self.description["configuration_sha256"]
         self.store = LlmControlStore(factory, environment)
         self.available = True
@@ -85,10 +90,33 @@ class LlmAdminControl:
                 observed = self.controller.inspect()
             except Exception:
                 pass  # No raw exception/response disclosure.
+        external_ready = False
+        if row["state"] == "ready" and row["registry_hash"] == self.hash and row["serving"]:
+            from .conversation_profiles import _load_registry
+
+            cfg = _load_registry(self.registry)[row["serving"]][0]
+            if cfg.provider == "openai":
+                adapter = self.model_factory(cfg)
+                try:
+                    adapter.verify_access()
+                    external_ready = (
+                        self.controller is None and not self.has_local
+                    ) or observed == dict(profile_id=None, exclusive=True, quiesced=True)
+                except Exception:
+                    pass
+                finally:
+                    adapter.close()
         profiles = []
         for p in self.description["profiles"]:
             status = "unknown"
-            if observed and observed.get("exclusive") is True and observed.get("quiesced") is True:
+            if p["provider"] == "openai":
+                if row["registry_hash"] == self.hash and row["state"] != "switching":
+                    status = "stopped" if p["profile_id"] != row["serving"] else "unknown"
+                    if p["profile_id"] == row["serving"] and external_ready:
+                        status = "running"
+            elif (
+                observed and observed.get("exclusive") is True and observed.get("quiesced") is True
+            ):
                 if observed.get("profile_id") is None:
                     status = "stopped"
                 elif (
@@ -100,11 +128,31 @@ class LlmAdminControl:
                     if observed == expected_identity(cfg):
                         status = "running" if p["profile_id"] == row["serving"] else "stopped"
             profiles.append({**p, "status": status})
+        # A slow observation cannot advertise the previous route after a concurrent CAS.
+        latest = self._read()
+        if latest["revision"] != row["revision"]:
+            row = latest
+            profiles = [{**p, "status": "unknown"} for p in profiles]
+        serving = next((p for p in profiles if p["status"] == "running"), None)
+        selected = next((p for p in profiles if p["profile_id"] == row["selected"]), None)
         return dict(
             revision=str(row["revision"]),
             active_profile=row["selected"] or "disabled",
             switching=row["state"] == "switching",
             profiles=profiles,
+            selected_provider=selected["provider"] if selected else None,
+            selected_model=selected["model"] if selected else None,
+            requested_profile=row["requested"] if row["state"] == "switching" else None,
+            serving_profile=serving["profile_id"] if serving else None,
+            serving_provider=serving["provider"] if serving else None,
+            serving_model=serving["model"] if serving else None,
+            verification=(
+                "vendor_model_access_and_activation_probe"
+                if serving and serving["provider"] == "openai"
+                else "local_controller_identity"
+                if serving
+                else "unverified"
+            ),
         )
 
     def activate(self, profile, revision, operator):
@@ -113,7 +161,7 @@ class LlmAdminControl:
         try:
             if selected:
                 select_profile(self.registry, selected)
-            if self.controller is None:
+            if self.has_local and self.controller is None:
                 raise ControlUnavailable("controller_unconfigured")
             self.store.begin(selected, revision, self.hash, operator)
         except (ValueError, ControlUnavailable) as exc:
@@ -135,10 +183,49 @@ class LlmAdminControl:
         return self.snapshot()
 
     def advance(self):
-        if self.controller is None or not self.available:
+        if not self.available or (self.has_local and self.controller is None):
             return
         transition = self.store.claim(self.hash)
         if not transition:
+            return
+        try:
+            cfg = (
+                select_profile(self.registry, transition["requested"])
+                if transition["requested"]
+                else None
+            )
+        except ValueError:
+            self.store.finish(transition, False, "profile_revalidation_failed")
+            return
+        if cfg is None or cfg.provider == "openai":
+            # The DB fence has already closed admissions and drained live leases.
+            # A mixed registry still MUST stop/attest its physical local slot.
+            try:
+                if self.controller is not None:
+                    stopped = self.controller.apply(
+                        self.store.environment,
+                        transition["fence"],
+                        str(transition["transition_id"]),
+                        None,
+                        self.hash,
+                    )
+                    if stopped != dict(profile_id=None, exclusive=True, quiesced=True):
+                        raise ControlUnavailable("local_quiescence_unverified")
+            except Exception:
+                self.store.finish(transition, False, "controller_reconciliation_required")
+                return
+            if cfg:
+                adapter = self.model_factory(cfg)
+                try:
+                    if adapter.config != cfg:
+                        raise ControlUnavailable("adapter_identity_mismatch")
+                    adapter.probe()
+                except Exception:
+                    self.store.finish(transition, False, "managed_model_unavailable", stopped=True)
+                    return
+                finally:
+                    adapter.close()
+            self.store.finish(transition, True)
             return
         try:
             result = self.controller.apply(
@@ -196,7 +283,11 @@ class LlmAdminControl:
                 from jewelai_persistence import StaleRevisionError
 
                 raise StaleRevisionError("Pending turn requires original runtime")
-            return execute(service, sid, oid, request, model)
+            try:
+                return execute(service, sid, oid, request, model)
+            finally:
+                if model and hasattr(model.model, "close"):
+                    model.model.close()
 
 
 def guard_startup_model(factory, environment, service, sid, oid):

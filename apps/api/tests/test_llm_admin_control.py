@@ -200,10 +200,12 @@ def test_admin_auth_http_configured_restart_and_existing_turn_history(
 
     with TestClient(build()) as client:
         assert client.get("/v1/admin/llm").status_code == 401
+        assert client.get("/v1/admin/runtime").status_code == 401
         client.headers["Authorization"] = "Bearer test-owner-a"
         # Existing tenant owner creation never grants platform authority.
         assert client.post("/organizations", json={"name": "Tenant owner"}).status_code == 201
         assert client.get("/v1/admin/llm").status_code == 403
+        assert client.get("/v1/admin/runtime").status_code == 403
         assert (
             client.post(
                 "/v1/admin/llm/activate",
@@ -244,6 +246,16 @@ def test_admin_auth_http_configured_restart_and_existing_turn_history(
         client.headers["Authorization"] = "Bearer test-owner-a"
         snapshot = client.get("/v1/admin/llm").json()
         assert snapshot["active_profile"] == "disabled"
+        metadata_response = client.get("/v1/admin/runtime")
+        assert metadata_response.status_code == 200
+        assert metadata_response.headers["Cache-Control"] == "no-store, private"
+        metadata = metadata_response.json()
+        assert metadata["knowledge"]["verified_release_id"] == PIN
+        assert metadata["knowledge"]["verified_checksum"]
+        assert metadata["llm"]["serving_profile"] is None
+        assert metadata["llm"]["verification"] == "unverified"
+        assert "auth_env" not in metadata_response.text and "endpoint" not in metadata_response.text
+
         response = client.post(
             "/v1/admin/llm/activate",
             json={"profile_id": "model-a", "expected_revision": snapshot["revision"]},

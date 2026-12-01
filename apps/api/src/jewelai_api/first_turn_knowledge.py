@@ -19,11 +19,16 @@ class FirstTurnKnowledge:
 
     api: KnowledgeApi
     release_id: str | None
+    expected_checksum: str | None = None
 
     def require_published(self):
-        return _published_release(self.api, self.release_id)
+        release = _published_release(self.api, self.release_id)
+        if self.expected_checksum is not None and release["checksum"] != self.expected_checksum:
+            raise KnowledgeKbError("payload_conflict", "KB2 configured checksum mismatch")
+        return release
 
     def validate_sources(self, proposal, **kwargs):
+        self.require_published()
         release, sources = read_first_turn_knowledge(self.api, self.release_id, proposal, **kwargs)
         # Consume the qualified evidence only as a read prerequisite. It cannot
         # add a fact, resolve stone ownership, or change recorded arbitration.
@@ -39,6 +44,51 @@ class FirstTurnKnowledge:
             ):
                 raise KnowledgeKbError("release_unavailable", "KB2 evidence is not qualified")
         return release, sources
+
+    def diagnostics(self):
+        result = {
+            "configured_release_id": self.release_id,
+            "configured_checksum": self.expected_checksum,
+            "verified_release_id": None,
+            "verified_checksum": None,
+            "status": "unconfigured" if not self.release_id else "unverified",
+        }
+        try:
+            release = self.require_published()
+        except KnowledgeKbError as exc:
+            return {**result, "failure_code": exc.code}
+        return {
+            **result,
+            "status": "published_qualified_read",
+            "verified_release_id": release["release_id"],
+            "verified_checksum": release["checksum"],
+            "policy_revision_ids": release["policy_revision_ids"],
+            "validation_profile_revision_ids": release["validation_profile_revision_ids"],
+        }
+
+
+def source_diagnostics(release, sources):
+    """Bounded identifiers only, no customer text/claim payload or new durable receipt."""
+    return {
+        "release_id": release["release_id"],
+        "checksum": release["checksum"],
+        "sources": [
+            {
+                "proposal_id": source.proposal_id,
+                "outcome": source.outcome,
+                "claims": [
+                    {
+                        "claim_id": claim.claim_id,
+                        "revision_id": claim.revision_id,
+                        "evidence_revision_ids": list(claim.evidence_revision_ids),
+                        "policy_revision_id": claim.policy_revision_id,
+                    }
+                    for claim in (source.claims.claims if source.claims else ())
+                ],
+            }
+            for source in sources
+        ],
+    }
 
 
 def _published_release(api, release_id):

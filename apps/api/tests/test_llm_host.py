@@ -658,3 +658,27 @@ def test_controlled_gateway_first_turn_truthful_state_reply_and_reload(
                 indent=2,
             )
         )
+
+
+def test_shared_registry_keeps_exact_local_manifest_and_rejects_vendor_lifecycle(host, tmp_path):
+    from test_conversation_openai import profile
+
+    raw = json.dumps([*json.loads(host.raw), profile()])
+    driver = SystemdRuntimeDriver(
+        _load_registry(raw),
+        {"model-a": host.profile},
+        runner=host.driver.runner,
+        client=host.driver.client,
+    )
+    driver.proc, driver.cgroups = host.driver.proc, host.driver.cgroups
+    controller = ManagedRuntimeController(
+        raw, driver, tmp_path / "mixed.json", environment="preprod"
+    )
+    assert set(driver.registry) == {"model-a"}
+    with pytest.raises(ControllerUnavailable, match="unapproved_profile"):
+        controller.apply("preprod", 1, str(uuid4()), "openai-mini", controller.registry_hash)
+    assert not host.events
+    assert controller.apply(
+        "preprod", 2, str(uuid4()), "model-a", controller.registry_hash
+    ) == expected_identity(host.config)
+    assert controller.apply("preprod", 3, str(uuid4()), None, controller.registry_hash) == STOPPED

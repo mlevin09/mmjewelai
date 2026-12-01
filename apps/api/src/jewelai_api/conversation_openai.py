@@ -1,0 +1,153 @@
+"""OpenAI text transport; typed interpretation and reply guards remain provider-neutral.
+
+No image calls, retries, aliases, redirects or model-selected endpoints. Vendor model
+IDs are observable identity, not claims about inaccessible vendor weight hashes.
+"""
+
+import hashlib
+import json
+import math
+import re
+from dataclasses import dataclass
+
+import httpx
+
+from .conversation_qwen import ConversationProviderError, QwenConversationAdapter
+
+
+@dataclass(frozen=True)
+class OpenAIConversationConfig:
+    profile_id: str
+    model: str
+    endpoint: str = "https://api.openai.com/v1/chat/completions"
+    provider: str = "openai"
+    auth_mode: str = "bearer_env"
+    auth_env: str = "OPENAI_API_KEY"
+    timeout_seconds: float = 18
+    max_tokens: int = 1024
+    reply_max_tokens: int = 512
+    max_response_bytes: int = 65536
+    temperature: float = 0
+    # Deliberately no fictional model digest or vendor build attestation.
+    model_sha256: None = None
+    runtime_build: str = "openai-chat-completions/1"
+
+    def __post_init__(self):
+        if (
+            not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", self.profile_id)
+            or self.profile_id == "disabled"
+            or self.provider != "openai"
+            or self.endpoint != "https://api.openai.com/v1/chat/completions"
+            # Explicitly supported non-reasoning wire; other models fail closed.
+            or self.model not in {"gpt-4.1-mini-2025-04-14", "gpt-4.1-2025-04-14"}
+            or self.auth_mode != "bearer_env"
+            or self.auth_env != "OPENAI_API_KEY"
+            or self.model_sha256 is not None
+            or self.runtime_build != "openai-chat-completions/1"
+            or type(self.timeout_seconds) not in (int, float)
+            or not math.isfinite(self.timeout_seconds)
+            or not 0 < self.timeout_seconds <= 20
+            or type(self.temperature) not in (int, float)
+            or not math.isfinite(self.temperature)
+            or not 0 <= self.temperature <= 2
+            or type(self.max_tokens) is not int
+            or not 64 <= self.max_tokens <= 2048
+            or type(self.reply_max_tokens) is not int
+            or not 64 <= self.reply_max_tokens <= 1024
+            or type(self.max_response_bytes) is not int
+            or not 1024 <= self.max_response_bytes <= 65536
+        ):
+            raise ValueError("Unsupported or unbounded OpenAI text profile")
+
+
+class OpenAIConversationAdapter(QwenConversationAdapter):
+    """Reuse source phrases, SemanticProposal validation and exact returned-model check."""
+
+    def __init__(self, config, *, client=None):
+        super().__init__(
+            config,
+            client=client
+            or httpx.Client(
+                timeout=config.timeout_seconds, follow_redirects=False, trust_env=False
+            ),
+        )
+
+    def bind_runtime(self, environment, fence, registry_hash):
+        # Lease/fence enforcement is local to JewelAI. Never send tenant/control
+        # metadata to a vendor or pretend that it can stop the vendor's workers.
+        pass
+
+    def sampling_snapshot(self):
+        return {
+            "profile": self.config.profile_id,
+            "engine": "openai",
+            "temperature": self.config.temperature,
+            "max_tokens": self.config.max_tokens,
+            "reply_max_tokens": self.config.reply_max_tokens,
+            "timeout_seconds": self.config.timeout_seconds,
+            "max_attempts": 1,
+            "stream": False,
+            "store": False,
+            "endpoint_sha256": hashlib.sha256(self.config.endpoint.encode()).hexdigest(),
+        }
+
+    def _payload(self, system, data, *, phase, schema):
+        if phase == "meaning":
+            system += (
+                " Canonical jewelry_type is earrings (plural), never earring. "
+                "White gold is metal.material gold and metal.color white; quote each separately. "
+                "Sapphire is stone.material sapphire. These are translations, not defaults. "
+                "Only include them when explicitly stated. No inferred component or allocation."
+            )
+        else:
+            system += (
+                " Explicitly mention each saved jewelry type and metal material/color. "
+                "Call source-only stones mentioned/requested, not saved. "
+                "Ask about ambiguous distribution without asserting either allocation."
+            )
+        return {
+            "model": self.config.model,
+            "messages": [
+                {"role": "system", "content": system + " JSON schema: " + json.dumps(schema)},
+                {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
+            ],
+            "temperature": self.config.temperature,
+            "max_completion_tokens": (
+                self.config.max_tokens if phase == "meaning" else self.config.reply_max_tokens
+            ),
+            "response_format": {"type": "json_object"},
+            "stream": False,
+            "store": False,
+        }
+
+    def verify_access(self):
+        """Read-only exact model access check, never quality/weight attestation."""
+        try:
+            with self._client.stream(
+                "GET",
+                "https://api.openai.com/v1/models/" + self.config.model,
+                headers=self._headers(),
+                timeout=5,
+                follow_redirects=False,
+            ) as response:
+                if response.status_code != 200:
+                    raise ConversationProviderError("model_access_unverified")
+                body = bytearray()
+                for chunk in response.iter_bytes():
+                    body.extend(chunk)
+                    if len(body) > self.config.max_response_bytes:
+                        raise ConversationProviderError("invalid_output")
+            if json.loads(body).get("id") != self.config.model:
+                raise ValueError
+        except (httpx.RequestError, ValueError, TypeError, AttributeError):
+            raise ConversationProviderError("model_access_unverified") from None
+
+    def probe(self):
+        """Activation-only synthetic inference checks the supported wire and model ID."""
+        self.verify_access()
+        payload = self._payload(
+            'Return exactly JSON {"ok":true}.', {}, phase="reply", schema={"type": "object"}
+        )
+        payload["max_completion_tokens"] = 64
+        if self._send(payload) != {"ok": True}:
+            raise ConversationProviderError("model_probe_failed")
