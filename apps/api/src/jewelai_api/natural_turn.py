@@ -390,6 +390,8 @@ def checked_reply(
     locale=None,
     observations=(),
     expected_model=None,
+    new_delivery=False,
+    expected_provider="qwen",
 ):
     """Critical fact checking, not a neutral-word vocabulary or template selector.
 
@@ -409,7 +411,8 @@ def checked_reply(
     if (
         not isinstance(draft, UntrustedConversationDraft)
         or not 1 <= len(draft.text) <= 6000
-        or draft.provider != "qwen"
+        or expected_provider not in {"qwen", "llama_cpp", "openai"}
+        or draft.provider != expected_provider
         or draft.prompt_version != REPLY_VERSION
         or expected_model is not None
         and draft.model != expected_model
@@ -464,12 +467,17 @@ def checked_reply(
                 )
             )
         )
+        assertion = sentence
+        if new_delivery:
+            assertion, questioned = _reply_assertion_scope(
+                draft.text, c.evidence.start, c.evidence.end
+            )
         uncertain = questioned or bool(
             re.search(
                 r"\b(?:unresolved|unconfirmed|unclear|not yet|not saved|not accepted|mentioned|"
                 r"request includes|request mentions|уточн\w*|не определ\w*|не сохран\w*|"
                 r"не принят\w*|упомян\w*)\b",
-                sentence,
+                assertion,
                 re.I,
             )
         )
@@ -507,10 +515,12 @@ def checked_reply(
         if not any(a <= m.start() < m.end() <= b for a, b in covered):
             with _source_governance("1.3.0"):
                 left, right = _sentence_bounds(draft.text, m.start(), m.end())
-            if (
-                float(m.group().replace(",", ".")) not in counts
-                or "?" not in draft.text[left : right + 1]
-            ):
+            questioned = (
+                _reply_assertion_scope(draft.text, m.start(), m.end())[1]
+                if new_delivery
+                else "?" in draft.text[left : right + 1]
+            )
+            if float(m.group().replace(",", ".")) not in counts or not questioned:
                 raise ValueError("Reply contains unchecked numeric facts")
     if counts and not any(o.kind == "stone" for o in observations):
         raise ValueError("Unresolved count lost its source entity")
@@ -541,12 +551,20 @@ def checked_reply(
             raise ValueError("Reply did not address the unresolved quantity scope")
         # A question about EACH/PAIR/TOTAL is fine; affirming an allocation is
         # not. A question elsewhere in the reply cannot qualify this sentence.
-        for match in re.finditer(r"\b(?:each|per|every|total|кажд\w*|всего)\b", draft.text, re.I):
+        allocation = r"each|per|every|total|кажд\w*|всего"
+        if new_delivery:
+            allocation += r"|pairs?|пар[аыуе]"
+        for match in re.finditer(rf"\b(?:{allocation})\b", draft.text, re.I):
             if match.span() in scoped_quantifiers:
                 continue  # Universal over saved facts, not allocation over stone instances.
             with _source_governance("1.3.0"):
                 left, right = _sentence_bounds(draft.text, match.start(), match.end())
-            if "?" not in draft.text[left : right + 1]:
+            questioned = (
+                _reply_assertion_scope(draft.text, match.start(), match.end())[1]
+                if new_delivery
+                else "?" in draft.text[left : right + 1]
+            )
+            if not questioned:
                 raise ValueError("Reply asserts an unresolved quantity scope")
     # With unresolved stone scope, a response must actually ask/retain uncertainty;
     # it cannot silently present a guessed distribution as an accepted design.
@@ -554,7 +572,315 @@ def checked_reply(
         r"\?|\b(?:unresolved|unclear|уточн\w*|не определ\w*)\b", draft.text, re.I
     ):
         raise ValueError("Reply omitted consequential source uncertainty")
+    if new_delivery:
+        stone_ids = {
+            c.concept_id for c in runtime.domain_knowledge if c.kind == "gemstone_material"
+        }
+        product_terms = [
+            c
+            for c in parsed.candidates
+            if c.target in known and c.normalized_values == (known[c.target].value,)
+        ]
+        metal_phrases = []
+        for material in product_terms:
+            if material.target != "metal.material":
+                continue
+            start, end = material.evidence.start, material.evidence.end
+            for color in product_terms:
+                if (
+                    color.target == "metal.color"
+                    and color.evidence.end < start
+                    and draft.text[color.evidence.end : start].isspace()
+                ):
+                    start = color.evidence.start
+            metal_phrases.append(draft.text[start:end])
+        check_new_reply_claims(
+            draft.text,
+            stone_phrases=tuple(
+                c.evidence.text
+                for c in parsed.candidates
+                if stone_ids.intersection(c.normalized_values)
+            ),
+            product_phrases=tuple(
+                c.evidence.text for c in product_terms if c.target == "jewelry_type"
+            ),
+            metal_phrases=tuple(metal_phrases),
+            color_phrases=tuple(
+                c.evidence.text for c in product_terms if c.target == "metal.color"
+            ),
+        )
     return draft
+
+
+def _separate_reply_parentheticals(text):
+    """Keep enclosing syntax intact while isolating nested question scope.
+
+    Spaces preserve offsets and join the subject/predicate around an aside.
+    Return only outermost asides; the caller checks their nested scopes in turn.
+    """
+    pairs = {"(": ")", "[": "]"}
+    stack, spans = [], []
+    for match in re.finditer(r"[()\[\]]", text):
+        mark = match.group()
+        if mark in pairs:
+            if not stack:
+                start = match.start()
+            stack.append(pairs[mark])
+        else:
+            if not stack or stack.pop() != mark:
+                raise ValueError("Reply has unbalanced parenthetical scope")
+            if not stack:
+                spans.append((start, match.end()))
+    if stack:
+        raise ValueError("Reply has unbalanced parenthetical scope")
+    outer = list(text)
+    for start, end in spans:
+        outer[start:end] = " " * (end - start)
+    return "".join(outer), [(start, text[start + 1 : end - 1]) for start, end in spans]
+
+
+# Reply-only syntax; never change Parser1.3 or retained-reply verification.
+# Keep decimal dots inside their assertion, and bound adjacent questions even
+# when punctuation has no following whitespace.
+_REPLY_SENTENCE_BOUNDARY = r"(?<=[.!?;])(?<!\d\.)\s*|(?<=\.)(?!\d)\s*|\n"
+
+
+def _reply_assertion_scope(text, start, end):
+    """Return the enclosing assertion's text and question status for a span.
+
+    A parenthetical is an independent scope in both directions. Use the same
+    offset-preserving projection for parsed facts, numeric evidence and quantity
+    scope tokens, rather than adding allocation words to a property vocabulary.
+    This is a new-delivery check only: historical replies keep their old proof.
+    """
+    while True:
+        outer, asides = _separate_reply_parentheticals(text)
+        child = next(
+            ((at, inner) for at, inner in asides if at < start and end <= at + len(inner) + 1),
+            None,
+        )
+        if child is None:
+            break
+        at, text = child
+        start, end = start - at - 1, end - at - 1
+
+    left, right = 0, len(outer)
+    for boundary in re.finditer(_REPLY_SENTENCE_BOUNDARY, outer):
+        if boundary.end() <= start:
+            left = boundary.end()
+        elif boundary.start() >= end:
+            right = boundary.start()
+            break
+
+    # Independent clauses cannot borrow a later question or uncertainty. Keep
+    # alternatives with a shared predicate ("for the pair or for each earring")
+    # together; a new subject/interrogative begins its own assertion.
+    clause_boundary = (
+        r"(?<!\d),(?!\d)|:|\b(?:but|however|although|though|whereas|но|однако|хотя)\b|"
+        r"\b(?:and|or|и|или)\b(?=\s+(?:are|is|should|how|which|they|their|"
+        r"как|сколько|какие|какой|они|их)\b)"
+    )
+    breaks = [
+        (left + m.start(), left + m.end())
+        for m in re.finditer(clause_boundary, outer[left:right], re.I)
+    ]
+    for at, after in breaks:
+        if after <= start:
+            left = after
+        elif at >= end:
+            right = at
+            break
+
+    # "Two per earring (origin unknown?) Are they ...?" has two questions,
+    # neither of which asks about the preceding allocation assertion. An
+    # enclosing explicit question ("Are two ... (origin unknown?) per ...?")
+    # can still continue around an aside.
+    question_head = re.match(
+        r"\s*(?:как|сколько|какие|какой|how|which|are|is|should)\b", outer[left:right], re.I
+    )
+    if not question_head:
+        for at, inner in asides:
+            if end <= at < right and "?" in inner:
+                right = at
+    scope = outer[left:right]
+    return scope, bool(question_head or "?" in scope)
+
+
+def check_new_reply_claims(
+    text, *, stone_phrases=(), product_phrases=(), metal_phrases=(), color_phrases=()
+):
+    """Close generic-entity/pronoun gaps in the lexical jewelry fact checker.
+
+    In ST-01 only type/body metal/color can be committed. A generic reference
+    ("the stones", "they") must not smuggle in placement/origin/measurement
+    assertions that a Dictionary-based parser cannot bind to a gemstone ID.
+    Apply at delivery only: a stricter authoring check cannot invalidate an
+    immutable historical reply. This remains a bounded check, not a general
+    professional-knowledge or linguistic truth oracle.
+    """
+    generic = re.compile(r"\b(?:stones?|gems?|камн\w*|камень|самоцвет\w*)\b", re.I)
+    pronoun = re.compile(r"\b(?:they|their|они|их|у\s+них)\b", re.I)
+    property_claim = re.compile(
+        r"\b(?:origin|dimensions?|size|length|width|height|depth|weight|carats?|"
+        r"colou?r|shape|treatment|natural|synthetic|heated|sit|lie|placed|position\w*|"
+        r"along|around|from|come|measure\w*|weigh\w*|tiny|small|large|"
+        r"происхожд\w*|размер\w*|длин\w*|ширин\w*|высот\w*|глубин\w*|вес\w*|"
+        r"карат\w*|цвет\w*|форм\w*|обработ\w*|натуральн\w*|синтетическ\w*|"
+        r"добы\w*|размещ\w*|располож\w*|вдоль|вокруг|из|небольш\w*)\b",
+        re.I,
+    )
+    # Split independent assertions before evaluating uncertainty. An unrelated
+    # question/negative in the same response cannot qualify a positive claim.
+    uncertainty = re.compile(
+        r"\b(?:unresolved|unspecified|unclear|unknown|unconfirmed|"
+        r"not\s+(?:yet\s+)?(?:set|specified|determined|assigned|allocated|saved|accepted)|"
+        r"не\s+(?:определ\w*|указан\w*|извест\w*|задан\w*|сохран\w*|принят\w*)|"
+        r"неизвест\w*|требу\w*\s+уточнен\w*)\b",
+        re.I,
+    )
+    # Uncertainty qualifies a property phrase, not its entire clause. Restrict
+    # the complement to property nouns: "unknown origin" must leave "sit along
+    # the rim" visible, and "расположение неизвестно" must not mask "расположены".
+    property_noun = (
+        r"\b(?:origin|placements?|positions?|dimensions?|size|length|width|height|"
+        r"depth|weight|carats?|colou?r|shape|treatment|quantity|count|"
+        r"происхождени\w*|расположени\w*|размещени\w*|размер\w*|длин[аыуеой]+|"
+        r"ширин\w*|высот\w*|глубин\w*|вес[а-яё]*|карат\w*|цвет\w*|форм\w*|"
+        r"обработк\w*|количеств\w*)\b"
+    )
+    property_list = property_noun + (
+        rf"(?:\s+(?:and|or|и|или)\s+(?:(?:their|их)\s+)?{property_noun})*"
+    )
+    stone_owner = (
+        "(?:"
+        + "|".join(
+            [generic.pattern] + [r"(?<!\w)" + re.escape(p) + r"(?!\w)" for p in stone_phrases]
+        )
+        + ")"
+    )
+    uncertain_properties = re.compile(
+        rf"(?:{uncertainty.pattern})\s+{property_list}|"
+        rf"{property_list}(?:\s+(?:of\s+)?(?:the\s+)?{stone_owner})?"
+        rf"\s+(?:(?:is|are|remains?)\s+)?(?:{uncertainty.pattern})",
+        re.I,
+    )
+
+    def first_mention(phrases, clause):
+        matches = (re.search(r"(?<!\w)" + re.escape(p) + r"(?!\w)", clause, re.I) for p in phrases)
+        return min((m for m in matches if m is not None), key=lambda m: m.start(), default=None)
+
+    # Punctuation bounds question scope even without following whitespace.
+    # Keep a dot between digits inside its sentence (e.g. a decimal in a question).
+    pending = [(text, None, False)]
+    for scope, antecedent, inherited_entity in pending:
+        scope, parentheticals = _separate_reply_parentheticals(scope)
+        # Capture separators so an aside inherits the entity of its enclosing
+        # clause, never that clause's question mark or uncertainty qualifier.
+        sentences = re.split(f"({_REPLY_SENTENCE_BOUNDARY})", scope)
+        offset = 0
+        for index in range(0, len(sentences), 2):
+            sentence, sentence_offset = sentences[index], offset
+            separator = sentences[index + 1] if index + 1 < len(sentences) else ""
+            offset += len(sentence) + len(separator)
+            # Entity scope survives coordination/ellipsis, but uncertainty does not.
+            # Keep shared-predicate lists ("origin and placement are unknown") whole.
+            # Concessive clauses also carry independent assertions: "although their
+            # origin is unknown" cannot qualify an earlier placement assertion.
+            # Colons and semicolons separate assertions even without whitespace;
+            # neither can lend an adjacent clause's uncertainty to a stone claim.
+            # Split a conjunction after a completed uncertainty predicate or before
+            # a fresh pronoun/predicate, including omitted subjects ("and sit ...").
+            clauses = []
+            start = 0
+            uncertain_spans = tuple(m.span() for m in uncertain_properties.finditer(sentence))
+            for join in re.finditer(
+                r"[,:;]|\b(?:and|or|but|however|although|though|whereas|"
+                r"и|или|но|однако|хотя|несмотря\s+на\s+то\s+что|тогда\s+как)\b",
+                sentence,
+                re.I,
+            ):
+                if any(a <= join.start() < join.end() <= b for a, b in uncertain_spans):
+                    continue  # A property list shares its own uncertainty modifier.
+                left, right = sentence[start : join.start()], sentence[join.end() :]
+                if (
+                    join.group().casefold() not in {"and", "or", "и", "или"}
+                    or uncertainty.search(left)
+                    or pronoun.match(right.lstrip())
+                    or re.search(
+                        r"\b(?:is|are|sit|lie|come|placed|measure\w*|weigh\w*|"
+                        r"along|around|вдоль|вокруг|размещены|расположены|добыты)\b",
+                        left,
+                        re.I,
+                    )
+                    and (property_claim.search(right) or pronoun.search(right))
+                ):
+                    clauses.append((left, start))
+                    start = join.end()
+            clauses.append((sentence[start:], start))
+            entity_context = inherited_entity
+            for clause, clause_start in clauses:
+                named_stone = bool(generic.search(clause) or first_mention(stone_phrases, clause))
+                product_reference = first_mention(product_phrases, clause)
+                property_reference = property_claim.search(clause)
+                if named_stone:
+                    antecedent = "stone"
+                elif product_reference is not None and (
+                    property_reference is None
+                    or product_reference.start() < property_reference.start()
+                ):
+                    # A product named after a property ("they are made from gold
+                    # for earrings") is not the subject of that property.
+                    antecedent = "product"
+                entity_context = entity_context or bool(named_stone or pronoun.search(clause))
+                checked_clause = clause
+                if antecedent == "product" and not named_stone:
+                    # A product pronoun may repeat its State-verified composition.
+                    # Mask only that complement, not the clause: placement/origin
+                    # assertions still fail independently, including coordination.
+                    for phrase in metal_phrases:
+                        checked_clause = re.sub(
+                            r"\b(?:from|из)\s+" + re.escape(phrase) + r"(?!\w)",
+                            lambda match: " " * len(match.group()),
+                            checked_clause,
+                            flags=re.I,
+                        )
+                    if first_mention(color_phrases, clause):
+                        checked_clause = re.sub(
+                            r"\b(?:colou?r|цвет\w*)\b",
+                            lambda match: " " * len(match.group()),
+                            checked_clause,
+                            flags=re.I,
+                        )
+                checked_clause = uncertain_properties.sub(
+                    lambda match: " " * len(match.group()), checked_clause
+                )
+                if "?" not in clause and (
+                    generic.search(clause)
+                    and not uncertainty.search(clause)
+                    or entity_context
+                    and property_claim.search(checked_clause)
+                ):
+                    raise ValueError("Reply asserts an uncommitted generic stone property")
+                clause_end = sentence_offset + clause_start + len(clause)
+                if clause_start + len(clause) == len(sentence):
+                    # Sentence separators consume whitespace, including a masked
+                    # aside after punctuation. That aside still needs checking.
+                    clause_end += len(separator)
+                for position, inner in parentheticals:
+                    if sentence_offset + clause_start <= position < clause_end:
+                        # A later question after the aside cannot reach back
+                        # through its question boundary to qualify an assertion.
+                        prefix = checked_clause[: position - sentence_offset - clause_start]
+                        if (
+                            "?" in inner
+                            and "?" not in prefix
+                            and entity_context
+                            and property_claim.search(prefix)
+                        ):
+                            raise ValueError("Reply asserts an uncommitted generic stone property")
+                        pending.append(
+                            (inner, antecedent, entity_context or antecedent is not None)
+                        )
 
 
 class NaturalTurnRead(StrictEvidenceModel):
@@ -676,31 +1002,51 @@ def _evaluate_record(service, repo, sid, oid, record):
         if [o.model_dump(mode="json") for o in observed] != p["observations"]:
             raise ValueError("Source meaning evidence mismatch")
         meaning = SemanticProposal.model_validate(p["meaning"])
-        decisions = arbitrate(
-            meaning,
-            text=request.original_text,
-            parsed=parsed,
-            revision=parent,
-            dictionary=service.artifacts.dictionary,
-            runtime=verified.compiled_runtime,
-            locale=session.locale,
-            selections=request.selections,
-        )
-        facts = decided_facts(meaning, decisions)
-        if [f.model_dump(mode="json") for f in facts] != p["eligible_facts"]:
-            raise ValueError("SO arbitration or source authority mismatch")
         source = MessageSource(
             message_id=str(message.message_id),
             recorded_at=message.created_at.replace(tzinfo=UTC)
             if message.created_at.tzinfo is None
             else message.created_at,
         )
-        design, matrix = matrix_transition(service, parent, source, facts, verified)
-        decisions = matrix_arbitration(decisions, matrix)
-        if [d.model_dump(mode="json") for d in decisions] != p["arbitration"]:
-            raise ValueError("Final SO/Matrix decision mismatch")
-        if design != result.design or p["matrix"] != matrix.model_dump(mode="json"):
-            raise ValueError("Matrix/State mismatch")
+        # Historical receipts keep the exact conservative pilot decisions.
+        # Each proof path must reproduce the WHOLE retained arbitration,
+        # Matrix and State, never just a hash or an ACCEPT subset. No new
+        # payload fields, schema versions or historical rewrites are needed.
+        # Retain the pre-correction ST-01 proof as well as the original pilot.
+        # These fallbacks verify historical bytes only; writers always check
+        # contradictions across the complete source.
+        for legacy, cross_span, source_values in (
+            (False, True, True),
+            (False, True, False),
+            (False, False, False),
+            (True, False, False),
+        ):
+            decisions = arbitrate(
+                meaning,
+                text=request.original_text,
+                parsed=parsed,
+                revision=parent,
+                dictionary=service.artifacts.dictionary,
+                runtime=verified.compiled_runtime,
+                locale=session.locale,
+                selections=request.selections,
+                _legacy_source_proof=legacy,
+                _cross_span_checks=cross_span,
+                _source_value_checks=source_values,
+            )
+            facts = decided_facts(meaning, decisions)
+            if [f.model_dump(mode="json") for f in facts] != p["eligible_facts"]:
+                continue
+            design, matrix = matrix_transition(service, parent, source, facts, verified)
+            decisions = matrix_arbitration(decisions, matrix)
+            if (
+                [d.model_dump(mode="json") for d in decisions] == p["arbitration"]
+                and design == result.design
+                and p["matrix"] == matrix.model_dump(mode="json")
+            ):
+                break
+        else:
+            raise ValueError("SO/Matrix/State proof mismatch")
         if result.revision_id != parent.revision_id and (
             result.parent_revision_id != parent.revision_id or result.event.source != source
         ):
@@ -781,6 +1127,7 @@ def read(service, sid, oid):
                         locale=session.locale,
                         observations=observed,
                         expected_model=record["input"]["model_runtime"]["model"],
+                        expected_provider=record["input"]["model_runtime"]["provider"],
                     )
                 except ValueError as exc:
                     raise EnrichmentIntegrityError("US-01 model provenance mismatch") from exc
@@ -832,6 +1179,14 @@ def execute(service, sid, oid, request, model):
     if session.current_revision_id != request.expected_revision_id:
         raise StaleRevisionError("Current Product State changed")
     parent = repo.get_current_revision(sid, oid)
+    # New turns must read KB2 explicitly. Existing receipts return above and
+    # never depend on today's KB2 configuration or availability (issue #204).
+    knowledge = service.first_turn_knowledge
+    if knowledge is None:
+        from jewelai_domain.kb_contract import KnowledgeKbError
+
+        raise KnowledgeKbError("release_not_found", "first-turn KB2 is not configured")
+    knowledge.require_published()
     verified = service._load_release()
     binding = bind_verified_release(
         service.artifact_store,
@@ -859,26 +1214,56 @@ def execute(service, sid, oid, request, model):
             "turn_id": str(request.turn_id),
         },
     )
-    meaning_origin, failure = "model", None
-    try:
-        if model is None:
-            raise ConversationProviderError("not_configured")
-        meaning = SemanticProposal.model_validate(model.interpret(interpretation_context))
-    except (ConversationProviderError, ValueError) as exc:
-        meaning_origin, failure = "unavailable", getattr(exc, "code", "invalid_semantics")
-        # No Parser-as-primary fallback: failed interpretation cannot authorize values.
-        meaning = SemanticProposal(based_on_revision=parent.revision_id, intent="uncertain")
-    parsed = (
-        parse_full_message(
-            request.original_text,
-            locale=session.locale,
-            dictionary=service.artifacts.dictionary,
-            knowledge_runtime=verified.compiled_runtime,
+    # Only the pure independent Parser runs in a worker. Model admission,
+    # controller fencing and all database work stay on the request thread.
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="st01-parser") as pool:
+        parsed_future = (
+            pool.submit(
+                parse_full_message,
+                request.original_text,
+                locale=session.locale,
+                dictionary=service.artifacts.dictionary,
+                knowledge_runtime=verified.compiled_runtime,
+            )
+            if request.original_text.strip()
+            else None
         )
-        if request.original_text.strip()
-        else None
-    )
+        meaning_origin, failure = "model", None
+        try:
+            if model is None:
+                raise ConversationProviderError("not_configured")
+            meaning = SemanticProposal.model_validate(model.interpret(interpretation_context))
+        except (ConversationProviderError, ValueError) as exc:
+            meaning_origin, failure = "unavailable", getattr(exc, "code", "invalid_semantics")
+            # No Parser-as-primary fallback: failed interpretation cannot authorize values.
+            meaning = SemanticProposal(based_on_revision=parent.revision_id, intent="uncertain")
+        parsed = parsed_future.result() if parsed_future is not None else None
     observed = source_evidence(request, parsed, verified.compiled_runtime, session.locale)
+    release, qualified_sources = knowledge.validate_sources(
+        meaning,
+        text=request.original_text,
+        parsed=parsed,
+        dictionary=service.artifacts.dictionary,
+        locale=session.locale,
+    )
+    # The retained receipt/reply context still reconstructs exact 1.x bytes.
+    # KB2 advice in that context needs the versioned pin/replay contract (#204);
+    # do not hide extra model inputs behind its existing context_hash.
+    from .first_turn_knowledge import source_diagnostics
+    from .middleware import configure_json_logger
+
+    configure_json_logger("jewelai.knowledge").info(
+        "First-turn published Knowledge read completed",
+        extra={
+            "jewelai_fields": {
+                "event": "first_turn_knowledge_read",
+                "message_id": str(message_id),
+                **source_diagnostics(release, qualified_sources),
+            }
+        },
+    )
     decisions = arbitrate(
         meaning,
         text=request.original_text,
@@ -893,7 +1278,7 @@ def execute(service, sid, oid, request, model):
     conflict = any(d.outcome == "CLARIFY" for d in decisions)
     config = getattr(model, "config", None)
     model_runtime = {
-        "provider": "qwen",
+        "provider": getattr(config, "provider", "qwen"),
         "model": getattr(config, "model", None),
         "model_sha256": getattr(config, "model_sha256", None),
         "runtime_build": getattr(config, "runtime_build", None),
@@ -1012,8 +1397,25 @@ def deliver_pending(service, sid, oid, request, model, *, created):
         meaning=meaning,
         decisions=decisions,
     )
-    origin, failure, provider, model_id, text = "model", None, "qwen", None, None
+    # A pending old turn cannot be silently completed by a different runtime.
+    # Delivered historical receipts are read above without any current-model dependency.
+    if model is not None:
+        config = getattr(model, "config", None)
+        actual = {
+            "provider": getattr(config, "provider", "qwen"),
+            "model": getattr(config, "model", None),
+            "model_sha256": getattr(config, "model_sha256", None),
+            "runtime_build": getattr(config, "runtime_build", None),
+            "sampling": model.sampling_snapshot() if hasattr(model, "sampling_snapshot") else None,
+        }
+        if actual != model_runtime:
+            raise StaleRevisionError("Pending reply requires its originally committed runtime")
+    origin, failure, provider, model_id, text = "model", None, model_runtime["provider"], None, None
     try:
+        if p["meaning_origin"] != "model":
+            # No successful semantic interpretation means the first turn is
+            # degraded even if a later wording call could produce fluent text.
+            raise ConversationProviderError(p["meaning_failure_code"] or "invalid_semantics")
         if model is None:
             raise ConversationProviderError("not_configured")
         draft = checked_reply(
@@ -1025,6 +1427,8 @@ def deliver_pending(service, sid, oid, request, model, *, created):
             locale=session.locale,
             observations=observed,
             expected_model=model_runtime["model"],
+            new_delivery=True,
+            expected_provider=model_runtime["provider"],
         )
         model_id, text = draft.model, draft.text
     except (ConversationProviderError, ValueError) as exc:

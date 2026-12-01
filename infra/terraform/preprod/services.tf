@@ -1,5 +1,7 @@
 locals {
-  api_environment = merge(local.database_env, {
+  conversation                = jsondecode(var.st01_conversation_json != "" ? var.st01_conversation_json : file("${path.module}/conversation.json"))
+  openai_conversation_enabled = anytrue([for p in local.conversation.profiles : p.engine == "openai"])
+  api_environment = merge(local.database_env, local.qwen_environment, {
     JEWELAI_ENVIRONMENT                   = var.deployment_environment
     JEWELAI_REPOSITORY_ROOT               = "/app"
     GCP_PROJECT_ID                        = var.project_id
@@ -18,10 +20,16 @@ locals {
     GENERATION_TASK_OIDC_AUDIENCE         = google_cloud_run_v2_service.worker.uri
     GENERATION_PROFILES_JSON              = var.generation_profiles_json
     STT_SERVICE_URL                       = local.stt_enabled ? google_cloud_run_v2_service.stt[0].uri : ""
-    }, local.google_generation_enabled ? {
-    TEXT_UNDERSTANDING_PROVIDER               = "google"
-    GOOGLE_TEXT_UNDERSTANDING_MODEL           = "gemini-3.1-flash-lite"
-    GOOGLE_TEXT_UNDERSTANDING_TIMEOUT_SECONDS = "30"
+    }, local.qwen_enabled ? {} : {
+    ST01_CONVERSATION_ACTIVE_PROFILE = local.conversation.active_profile
+    ST01_CONVERSATION_PROFILES_JSON  = jsonencode(local.conversation.profiles)
+    LLM_CONTROL_ENABLED              = tostring(var.llm_control_enabled)
+    LLM_PLATFORM_OPERATOR_IDS_JSON   = jsonencode(var.llm_platform_operator_ids)
+    }, var.llm_controller_endpoint != "" ? {
+    LLM_CONTROLLER_ENDPOINT = var.llm_controller_endpoint
+    } : {}, var.first_turn_knowledge_release_id != "" ? {
+    FIRST_TURN_KNOWLEDGE_RELEASE_ID = var.first_turn_knowledge_release_id
+    FIRST_TURN_KNOWLEDGE_CHECKSUM   = var.first_turn_knowledge_checksum
     } : {}, var.prompt_enrichment_release_json != "" ? {
     PROMPT_ENRICHMENT_ENABLED                        = "true"
     PROMPT_ENRICHMENT_KNOWLEDGE_ARTIFACT_ROOT        = "/app/knowledge-release/knowledge"
@@ -75,12 +83,12 @@ resource "google_cloud_run_v2_service" "api" {
     max_instance_request_concurrency = var.api_concurrency
 
     dynamic "vpc_access" {
-      for_each = local.stt_enabled ? [1] : []
+      for_each = local.stt_enabled || local.qwen_enabled ? [1] : []
       content {
         egress = "PRIVATE_RANGES_ONLY"
         network_interfaces {
-          network    = google_compute_network.stt["caller"].name
-          subnetwork = google_compute_subnetwork.stt["caller"].name
+          network    = local.stt_enabled ? google_compute_network.stt["caller"].name : var.st01_qwen.network
+          subnetwork = local.stt_enabled ? google_compute_subnetwork.stt["caller"].name : var.st01_qwen.subnetwork
         }
       }
     }
@@ -114,6 +122,19 @@ resource "google_cloud_run_v2_service" "api" {
         }
       }
 
+      dynamic "env" {
+        for_each = local.openai_conversation_enabled ? [1] : []
+        content {
+          name = "OPENAI_API_KEY"
+          value_source {
+            secret_key_ref {
+              secret  = data.google_secret_manager_secret.openai_api_key[0].secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
+
       env {
         name = "DATABASE_URL"
         value_source {
@@ -124,18 +145,6 @@ resource "google_cloud_run_v2_service" "api" {
         }
       }
 
-      dynamic "env" {
-        for_each = local.google_generation_enabled ? [1] : []
-        content {
-          name = "GOOGLE_GENERATIVE_LANGUAGE_API_KEY"
-          value_source {
-            secret_key_ref {
-              secret  = local.google_generative_language_secret_resource_id
-              version = "latest"
-            }
-          }
-        }
-      }
 
       volume_mounts {
         name       = "cloudsql"
@@ -173,6 +182,41 @@ resource "google_cloud_run_v2_service" "api" {
   }
 
   lifecycle {
+    precondition {
+      condition = !local.openai_conversation_enabled || (
+        !local.qwen_enabled && var.llm_control_enabled &&
+        local.conversation.active_profile == "disabled" &&
+        var.first_turn_knowledge_release_id != "" &&
+        can(regex("^[0-9a-f]{64}$", var.first_turn_knowledge_checksum)) &&
+        var.prompt_enrichment_release_json != ""
+      )
+      error_message = "OpenAI conversation requires shared disabled bootstrap, exact KB2 id/checksum and retained enrichment release; direct Qwen is forbidden. Verify live model/KB2 before Admin activation."
+    }
+    precondition {
+      condition = alltrue([for p in local.conversation.profiles : p.engine != "openai" || (
+        contains(["gpt-4.1-mini-2025-04-14", "gpt-4.1-2025-04-14"], p.model) &&
+        try(p.auth_env, "OPENAI_API_KEY") == "OPENAI_API_KEY"
+      )])
+      error_message = "OpenAI profiles require explicitly supported snapshot IDs and Secret Manager injection."
+    }
+    precondition {
+      condition     = !local.qwen_enabled || local.conversation.active_profile == "disabled"
+      error_message = "Direct ST-01 lab configuration cannot override a selected named LLM profile."
+    }
+    precondition {
+      condition = var.st01_qwen == null ? true : (
+        var.api_max_instances * var.api_concurrency <= var.st01_qwen.serving_slots
+      )
+      error_message = "ST-01 runtime capacity must cover the configured maximum API concurrency; do not queue a one-slot CPU lab behind 200 callers. Review capacity and API limits explicitly."
+    }
+    precondition {
+      condition = var.st01_qwen == null ? true : (local.stt_enabled ? (
+        var.st01_qwen.network == google_compute_network.stt["caller"].name &&
+        var.st01_qwen.subnetwork == google_compute_subnetwork.stt["caller"].name
+      ) : true)
+      error_message = "Qwen must use the existing STT caller VPC when STT is enabled; verify private reachability without replacing that interface."
+    }
+
     precondition {
       condition     = (var.api_max_instances + var.worker_max_instances + 5) * (var.db_pool_size + var.db_max_overflow) <= var.database_max_connections - 10
       error_message = "API, worker, and five job pool capacity must leave at least ten Cloud SQL connections for operators."

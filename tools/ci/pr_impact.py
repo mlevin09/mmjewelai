@@ -66,6 +66,26 @@ def ast_hash(source):
     return hashlib.sha256(json.dumps(units(source), sort_keys=True).encode()).hexdigest()
 
 
+def ownership_only_config_change(root, base, head, path):
+    """The v2 owner map has a narrower consumer than the shared v1/v2 configuration.
+
+    Inspect both complete committed blobs, not changed lines or the caller's
+    proposed config. Unknown keys, version changes and shared routing changes
+    retain complete tooling coverage.
+    """
+    try:
+        before, after = (json.loads(blob(root, revision, path)) for revision in (base, head))
+    except (ValueError, TypeError):
+        return False
+    return (
+        isinstance(before, dict)
+        and isinstance(after, dict)
+        and before.get("version") == after.get("version") == 2
+        and {k: v for k, v in before.items() if k != "ownership"}
+        == {k: v for k, v in after.items() if k != "ownership"}
+    )
+
+
 def test_changes(root, base, head, path, contracts, contract_components=()):
     """Whole parametrized functions, never guessed parameter subsets or file-import expansion.
 
@@ -79,7 +99,11 @@ def test_changes(root, base, head, path, contracts, contract_components=()):
     if not delta:
         return [], [], []
     contract = contracts.get(path)
-    if contract and [ast_hash(before), ast_hash(after)] == contract["source_pair"]:
+    pair = [ast_hash(before), ast_hash(after)]
+    reviewed_pairs = (
+        [contract["source_pair"], *contract.get("additional_source_pairs", [])] if contract else []
+    )
+    if contract and pair in reviewed_pairs:
         # Direct changed tests still execute; only the reviewed scaffolding dependency
         # fan-out is replaced by its declared contract/invariant tests.
         own = [
@@ -167,7 +191,21 @@ def select(root, changed, config, *, source_sha, merge_base):
             used.add(isolated)
             continue
         if path.startswith("tools/ci/") or path.startswith(".github/workflows/"):
-            component("ci", path)
+            if path.startswith("tools/ci/tests/") and path.endswith(".py"):
+                direct, _, errors = test_changes(root, merge_base, source_sha, path, {})
+                for target in direct:
+                    add(target, "changed_native_function_all_parameters:" + path)
+                blocked.extend(errors)
+                used.add("ci")
+                evidence[path] = dict(kind="test_declarations", targets=direct)
+            elif "ci_ownership" in components and (
+                path == "tools/ci/pr_impact.py"
+                or path == "tools/ci/pr_routes.json"
+                and ownership_only_config_change(root, merge_base, source_sha, path)
+            ):
+                component("ci_ownership", path)
+            else:
+                component("ci", path)
             continue
         if "/tests/" in path or path.startswith("tests/"):
             if path.endswith(".py"):
@@ -195,14 +233,32 @@ def select(root, changed, config, *, source_sha, merge_base):
             continue
         mappings = [m for m in owners["sources"] if fnmatch.fnmatchcase(path, m["path"])]
         if path.endswith(".py") and mappings:
-            for m in mappings:
-                if "source_pair" in m and m["source_pair"] != [
+            pinned = [m for m in mappings if "source_pair" in m]
+            if pinned:
+                pair = [
                     ast_hash(blob(root, merge_base, path)),
                     ast_hash(blob(root, source_sha, path)),
-                ]:
+                ]
+                matching = []
+                for m in pinned:
+                    if pair == m["source_pair"]:
+                        matching.append(m)
+                    elif pair in m.get("additional_source_pairs", []):
+                        # Historical reviewed versions retain their own bounded
+                        # test contracts; new code never inherits them implicitly.
+                        matching.append(
+                            {
+                                **m,
+                                "components": m.get("additional_components", m["components"]),
+                            }
+                        )
+                if not matching:
                     blocked.append("shared_declaration_contract_changed:" + path)
                     mappings = []
-                    break
+                else:
+                    # Preserve immutable historical approvals and independently
+                    # reviewed new pairs; never authorize a different source pair.
+                    mappings = matching + [m for m in mappings if "source_pair" not in m]
             delta = changes(root, merge_base, source_sha, path)
             evidence[path] = dict(kind="python_declarations", changed=delta)
             for declaration in delta:
@@ -224,7 +280,7 @@ def select(root, changed, config, *, source_sha, merge_base):
                 for c in m["components"]:
                     component(c, "complete_resource_owner:" + path)
         # Shared safety is a named contract, never every API endpoint.
-    if used - {"ci", *config["isolated_components"]}:
+    if used - {"ci", "ci_ownership", *config["isolated_components"]}:
         component("state_safety", "cross_component_invariants")
     if relevant and not targets and not blocked:
         blocked.append("empty_owned_selection")

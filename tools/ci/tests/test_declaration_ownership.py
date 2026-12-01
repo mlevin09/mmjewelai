@@ -326,4 +326,181 @@ def test_current_shared_source_pairs_remain_exact_and_owned():
         ]
         assert len(contracts) == 1
         assert contracts[0]["source_pair"][1] == pr_impact.ast_hash((ROOT / path).read_text())
-        assert "st01_first_turn" in contracts[0]["components"]
+        assert "st01_first_turn_composition" in contracts[0]["components"]
+
+
+def test_integrated_composition_keeps_runtime_contracts_without_unchanged_role_algorithms():
+    # Immutable failing PR206 source: current configuration must own its complete
+    # merge-base diff, not just the final integration commit or a sampled test set.
+    head = "e67cc0b7324e6c1289fd284026d04f8966d3e122"
+    base, paths = pr_selection.git_changes(ROOT, "5a6eab430fbfe1b0d50d82c6347a0e966eddf86c", head)
+    before = json.loads(
+        subprocess.check_output(
+            ["git", "show", head + ":tools/ci/pr_routes.json"], cwd=ROOT, text=True
+        )
+    )
+    original = pr_selection.build_selection(ROOT, paths, before, source_sha=head, merge_base=base)
+    # Freeze this earlier composition review's coverage receipt. The later US01
+    # baseline review is exercised against its actual subject in test_us01_risk_ownership.
+    reviewed = json.loads(
+        pr_impact.blob(ROOT, "46720ddc7fa4175e65c0eb29e0f3723a3e4c9143", "tools/ci/pr_routes.json")
+    )
+    current = pr_selection.build_selection(ROOT, paths, reviewed, source_sha=head, merge_base=base)
+    original_targets = {t for group in original["suites"].values() for t in group["targets"]}
+    current_targets = {t for group in current["suites"].values() for t in group["targets"]}
+    unchanged_algorithms = {
+        "packages/domain/tests/test_roles.py",
+        "packages/domain/tests/test_questions.py",
+        "packages/domain/tests/test_questions_v2.py",
+        "packages/domain/tests/test_rules.py",
+        "packages/domain/tests/test_rules_v2.py",
+        "packages/domain/tests/test_revisions.py",
+        "packages/domain/tests/test_canonical_lock_policy.py",
+    }
+    assert not current["blocked_reasons"]
+    assert current["needs_database"] and current["full_regression_required"]
+    owned_tooling = {
+        "tools/ci/tests/test_declaration_ownership.py",
+        "tools/ci/tests/test_runtime_reliability.py",
+        "tools/ci/tests/test_pr_selection.py::test_selected_execution_fail_closed",
+        "tools/ci/tests/test_pr_selection.py::test_automatic_risk_budget_rejects_oversized_selection_before_execution",
+    }
+    assert (
+        current_targets
+        == (original_targets - unchanged_algorithms - {"tools/ci/tests"}) | owned_tooling
+    )
+    assert "apps/api/tests/test_current_roles.py" in current_targets
+    assert "apps/api/tests/test_current_roles_postgres.py" in current_targets
+
+
+def test_composition_registration_does_not_cover_future_role_setting_changes(monkeypatch):
+    head = "e67cc0b7324e6c1289fd284026d04f8966d3e122"
+    base = "cf702764c53b011c5ac4e828b9e5ecb51736dc61"
+    path = "apps/api/src/jewelai_api/settings.py"
+    native_blob = pr_impact.blob
+
+    def changed_setting(root, revision, filename):
+        source = native_blob(root, revision, filename)
+        if revision == head and filename == path:
+            source = source.replace(
+                "len(self.studio_role_ids) != 9", "len(self.studio_role_ids) != 8"
+            )
+        return source
+
+    monkeypatch.setattr(pr_impact, "blob", changed_setting)
+    result = pr_selection.build_selection(ROOT, [path], CONFIG, source_sha=head, merge_base=base)
+    assert "shared_declaration_contract_changed:" + path in result["blocked_reasons"]
+
+
+def test_v2_ownership_changes_keep_every_api_contract_and_only_affected_tooling():
+    head = "b91160753d2b037d22bdbaaf4e1d398904aeec1a"
+    base, paths = pr_selection.git_changes(ROOT, "cf702764c53b011c5ac4e828b9e5ecb51736dc61", head)
+    before = json.loads(pr_impact.blob(ROOT, head, "tools/ci/pr_routes.json"))
+    previous = pr_selection.build_selection(ROOT, paths, before, source_sha=head, merge_base=base)
+    # Preserve the immutable prior CI-only narrowing proof, not a claim that all
+    # future reviewed functional baselines must retain these whole modules.
+    reviewed = json.loads(
+        pr_impact.blob(ROOT, "46720ddc7fa4175e65c0eb29e0f3723a3e4c9143", "tools/ci/pr_routes.json")
+    )
+    current = pr_selection.build_selection(ROOT, paths, reviewed, source_sha=head, merge_base=base)
+    assert not current["blocked_reasons"]
+    assert current["needs_database"] and current["full_regression_required"]
+    for suite in ("api", "packages/auth"):
+        assert current["suites"][suite] == previous["suites"][suite]
+    assert current["suites"]["packages/domain"]["targets"] == [
+        "packages/domain/tests/test_knowledge_kb_contract.py"
+    ]
+    assert current["suites"]["ci"]["targets"] == [
+        "tools/ci/tests/test_declaration_ownership.py",
+        "tools/ci/tests/test_pr_selection.py::test_automatic_risk_budget_rejects_oversized_selection_before_execution",
+        "tools/ci/tests/test_pr_selection.py::test_selected_execution_fail_closed",
+        "tools/ci/tests/test_runtime_reliability.py",
+    ]
+
+
+def test_v2_ci_scope_is_not_backend_and_other_tooling_retains_full_coverage(monkeypatch):
+    head = "b91160753d2b037d22bdbaaf4e1d398904aeec1a"
+    base = "cf702764c53b011c5ac4e828b9e5ecb51736dc61"
+    for path in ("tools/ci/pr_impact.py", "tools/ci/pr_routes.json"):
+        result = pr_selection.build_selection(
+            ROOT, [path], CONFIG, source_sha=head, merge_base=base
+        )
+        assert set(result["suites"]) == {"ci"}
+        assert not result["needs_database"] and not result["blocked_reasons"]
+        assert "tools/ci/tests" not in result["suites"]["ci"]["targets"]
+    for path in (
+        "tools/ci/pr_selection.py",
+        "tools/ci/pr_checks.py",
+        "tools/ci/api_timings.py",
+        "tools/ci/api_partitions.py",
+        "tools/ci/full_units.py",
+        "tools/ci/qualification.py",
+        "tools/ci/isolation.json",
+        "tools/ci/timing_weights.json",
+        "tools/ci/new_tool.py",
+        ".github/workflows/runtime-api.yml",
+    ):
+        result = pr_selection.build_selection(
+            ROOT, [path], CONFIG, source_sha=head, merge_base=base
+        )
+        assert result["suites"]["ci"]["targets"] == ["tools/ci/tests"]
+        assert not result["needs_database"]
+    path = "tools/ci/tests/test_runtime_reliability.py"
+    before = '@pytest.mark.parametrize("x", [1, 2])\ndef test_changed(x):\n assert x\n'
+    after = before.replace("[1, 2]", "[1, 2, 3]")
+    monkeypatch.setattr(pr_impact, "blob", lambda root, rev, p: before if rev == base else after)
+    result = pr_selection.build_selection(ROOT, [path], CONFIG, source_sha=head, merge_base=base)
+    assert result["suites"]["ci"]["targets"] == [path + "::test_changed"]
+    assert not result["blocked_reasons"] and not result["needs_database"]
+
+
+def test_nonownership_config_changes_restore_complete_tooling(monkeypatch):
+    path = "tools/ci/pr_routes.json"
+    before = json.loads(json.dumps(CONFIG))
+    after = json.loads(json.dumps(CONFIG))
+    monkeypatch.setattr(
+        pr_impact, "blob", lambda root, rev, p: json.dumps(before if rev == BASE else after)
+    )
+    for key in (
+        "version",
+        "delegated_prefixes",
+        "isolated_components",
+        "buckets",
+        "fixture_scopes",
+        "new_policy",
+    ):
+        after = {**before, key: "changed"}
+        result = pr_selection.build_selection(
+            ROOT, [path], CONFIG, source_sha=ROLES, merge_base=BASE
+        )
+        assert result["suites"]["ci"]["targets"] == ["tools/ci/tests"]
+
+
+@pytest.mark.parametrize("change", ["helper", "module", "deleted_test"])
+def test_ci_native_support_drift_cannot_hide_consumers(monkeypatch, change):
+    path = "tools/ci/tests/test_declaration_ownership.py"
+    before = "def helper():\n return 1\ndef test_example():\n assert helper() == 1\n"
+    after = {
+        "helper": before.replace("return 1", "return 2"),
+        "module": "FLAG = False\n" + before,
+        "deleted_test": "def helper():\n return 1\n",
+    }[change]
+    monkeypatch.setattr(pr_impact, "blob", lambda root, rev, p: before if rev == BASE else after)
+    result = pr_selection.build_selection(ROOT, [path], CONFIG, source_sha=ROLES, merge_base=BASE)
+    assert result["blocked_reasons"]
+
+
+@pytest.mark.parametrize("module", ["locks.py", "revisions.py", "preservation.py"])
+def test_direct_state_algorithm_changes_still_own_complete_domain(monkeypatch, module):
+    monkeypatch.setattr(
+        pr_impact, "blob", lambda root, rev, p: "" if rev == BASE else "def changed():\n return 1\n"
+    )
+    result = pr_selection.build_selection(
+        ROOT,
+        ["packages/domain/src/jewelai_domain/" + module],
+        CONFIG,
+        source_sha=ROLES,
+        merge_base=BASE,
+    )
+    assert not result["blocked_reasons"]
+    assert "packages/domain/tests" in result["suites"]["packages/domain"]["targets"]

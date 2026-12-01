@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 from collections.abc import Callable
+from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
@@ -257,9 +258,11 @@ def create_app(
     generation_task_publisher: GenerationTaskPublisher | None = None,
     text_understanding_provider: TextUnderstandingProvider | None = None,
     conversation_model=None,
+    llm_runtime_controller=None,
     prompt_enrichment_service: PromptEnrichmentRuntimeService | None = None,
     completion_registry=None,
     role_registry=None,
+    knowledge_http=None,
 ) -> FastAPI:
     settings = settings or RuntimeSettings.from_environment(
         require_oidc=token_verifier is None,
@@ -325,6 +328,16 @@ def create_app(
     configured_profiles = generation_profiles or GenerationProfileRegistry(
         settings.generation_profiles
     )
+    if prompt_enrichment_service is not None:
+        from jewelai_persistence.knowledge_kb import KnowledgeApi
+
+        from .first_turn_knowledge import FirstTurnKnowledge
+
+        prompt_enrichment_service.first_turn_knowledge = FirstTurnKnowledge(
+            KnowledgeApi(factory, "semantic_orchestrator"),
+            settings.first_turn_knowledge_release_id,
+            settings.first_turn_knowledge_checksum,
+        )
     if text_understanding_provider is None and settings.text_understanding is not None:
         api_key = os.getenv("GOOGLE_GENERATIVE_LANGUAGE_API_KEY")
         if not api_key:
@@ -335,10 +348,27 @@ def create_app(
             settings.text_understanding,
             api_key=api_key,
         )
-    if conversation_model is None and settings.conversation is not None:
-        from .conversation_qwen import QwenConversationAdapter
+    if (
+        not settings.llm_control_enabled
+        and conversation_model is None
+        and settings.conversation is not None
+    ):
+        from .conversation_profiles import compose_conversation_model
 
-        conversation_model = QwenConversationAdapter(settings.conversation)
+        conversation_model = compose_conversation_model(settings.conversation)
+
+    llm_control = None
+    if settings.llm_control_enabled:
+        from .llm_admin import LlmAdminControl
+        from .llm_controller import HttpsRuntimeController
+
+        if llm_runtime_controller is None and settings.llm_controller_endpoint:
+            llm_runtime_controller = HttpsRuntimeController(
+                settings.llm_controller_endpoint, settings.llm_controller_endpoint
+            )
+        llm_control = LlmAdminControl(
+            factory, settings.environment, settings.llm_registry_json, llm_runtime_controller
+        )
 
     service = RuntimeService(
         repository,
@@ -353,7 +383,34 @@ def create_app(
         generation_task_publisher=generation_task_publisher,
         text_understanding_provider=text_understanding_provider,
     )
-    app = FastAPI(title="JewelAI V2 API", version="1.0.0")
+
+    @asynccontextmanager
+    async def lifespan(_):
+        stop = asyncio.Event()
+
+        async def reconcile():
+            from jewelai_persistence.llm_control import ControlUnavailable
+            from sqlalchemy.exc import SQLAlchemyError
+
+            while not stop.is_set():
+                try:
+                    await asyncio.to_thread(llm_control.advance)
+                except (SQLAlchemyError, ControlUnavailable):
+                    pass  # Storage outage never clears the durable inference fence.
+                try:
+                    await asyncio.wait_for(stop.wait(), timeout=2)
+                except TimeoutError:
+                    pass
+
+        task = asyncio.create_task(reconcile()) if llm_control and llm_control.available else None
+        try:
+            yield
+        finally:
+            stop.set()
+            if task:
+                await task
+
+    app = FastAPI(title="JewelAI V2 API", version="1.0.0", lifespan=lifespan)
     preparation_service = GenerationPreparationService(repository, prompt_enrichment_service)
 
     @app.exception_handler(PreparationConflictError)
@@ -423,6 +480,7 @@ def create_app(
     app.state.service = service
     app.state.prompt_enrichment_service = prompt_enrichment_service
     app.state.engine = engine
+    app.state.llm_control = llm_control
 
     @app.exception_handler(NotFoundError)
     async def not_found_handler(_, exc):
@@ -666,6 +724,110 @@ def create_app(
 
     Authenticated = Annotated[AuthenticatedPrincipal, Depends(get_authenticated_principal)]
 
+    from jewelai_persistence.llm_control import ControlConflict, ControlUnavailable
+    from pydantic import BaseModel, ConfigDict, Field
+    from sqlalchemy.exc import SQLAlchemyError
+
+    class ActivateLlmRequest(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        profile_id: str = Field(min_length=1, max_length=64, pattern=r"^[a-z][a-z0-9_-]*$")
+        expected_revision: UUID
+
+    def platform_operator(principal: Authenticated):
+        if principal.principal_id not in settings.platform_operator_ids:
+            raise AuthorizationDeniedError("Platform operator permission required")
+        return principal
+
+    PlatformOperator = Annotated[AuthenticatedPrincipal, Depends(platform_operator)]
+
+    def knowledge_diagnostics():
+        knowledge = getattr(prompt_enrichment_service, "first_turn_knowledge", None)
+        if knowledge is None:
+            return {
+                "status": "unconfigured",
+                "configured_release_id": settings.first_turn_knowledge_release_id,
+            }
+        try:
+            return knowledge.diagnostics()
+        except SQLAlchemyError:
+            return {
+                "status": "unverified",
+                "failure_code": "knowledge_storage_unavailable",
+                "configured_release_id": settings.first_turn_knowledge_release_id,
+            }
+
+    @app.get("/v1/admin/runtime")
+    def get_admin_runtime(operator: PlatformOperator, response: Response):
+        response.headers["Cache-Control"] = "no-store, private"
+        from .conversation_profiles import describe_registry
+
+        if llm_control:
+            try:
+                llm = llm_control.snapshot()
+            except (ControlUnavailable, SQLAlchemyError):
+                llm = {"verification": "control_storage_unavailable", "serving_profile": None}
+        else:
+            config = settings.conversation
+            llm = describe_registry(settings.llm_registry_json, "disabled")
+            llm.update(
+                selected_profile=config.profile_id if config else "disabled",
+                selected_provider=config.provider if config else None,
+                selected_model=config.model if config else None,
+                verification="startup_configuration_only",
+                serving_profile=None,
+            )
+        return {
+            "llm": llm,
+            "knowledge": knowledge_diagnostics(),
+            "persistence_backend": engine.dialect.name,
+            "control_mode": "shared" if llm_control else "startup",
+        }
+
+    @app.get("/v1/admin/llm")
+    def get_admin_llm(operator: PlatformOperator, response: Response):
+        response.headers["Cache-Control"] = "no-store, private"
+        if llm_control is None:
+            raise HTTPException(503, "LLM control is disabled")
+        try:
+            return {**llm_control.snapshot(), "knowledge": knowledge_diagnostics()}
+        except (ControlUnavailable, SQLAlchemyError):
+            raise HTTPException(503, "LLM control storage unavailable") from None
+
+    @app.post("/v1/admin/llm/activate")
+    def activate_admin_llm(
+        request: ActivateLlmRequest, operator: PlatformOperator, response: Response
+    ):
+        response.headers["Cache-Control"] = "no-store, private"
+        if llm_control is None:
+            raise HTTPException(503, "LLM control is disabled")
+        try:
+            if any(
+                p["profile_id"] == request.profile_id and p["provider"] == "openai"
+                for p in llm_control.description["profiles"]
+            ):
+                kb = knowledge_diagnostics()
+                if (
+                    kb["status"] != "published_qualified_read"
+                    or not kb.get("configured_checksum")
+                    or kb["configured_checksum"] != kb.get("verified_checksum")
+                ):
+                    llm_control.store.rejected(
+                        operator.principal_id, request.profile_id, "knowledge_unverified"
+                    )
+                    raise HTTPException(503, "Verified published KB2 pin/checksum required")
+            snapshot = llm_control.activate(
+                request.profile_id, str(request.expected_revision), operator.principal_id
+            )
+        except ControlConflict:
+            raise HTTPException(409, "Stale revision or conflicting transition") from None
+        except ValueError:
+            raise HTTPException(422, "Profile is invalid, unapproved or inaccessible") from None
+        except (ControlUnavailable, SQLAlchemyError):
+            raise HTTPException(503, "LLM control unavailable") from None
+        if snapshot["switching"]:
+            response.status_code = 202
+        return {**snapshot, "knowledge": knowledge_diagnostics()}
+
     def require_header_organization(
         request: Request,
         principal: Authenticated,
@@ -716,6 +878,24 @@ def create_app(
             "conversation_policy": None,
             "authorization_effect": "none",
         }
+
+    # Knowledge Library 2.0 read-only HTTP surface (ADR 0048); disabled unless configured.
+    from .knowledge_routes import KnowledgeHttpConfig, register_knowledge_routes
+
+    knowledge_config = knowledge_http or KnowledgeHttpConfig.from_environment()
+    if knowledge_config.enabled:
+        from .knowledge_routes import existing_consumer_principal
+
+        def knowledge_principal(
+            credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+        ):
+            if credentials is None or credentials.scheme.lower() != "bearer":
+                raise AuthenticationError("Bearer authentication is required")
+            identity = token_verifier.verify(credentials.credentials)
+            return existing_consumer_principal(factory, identity)
+
+        KnowledgeAuthenticated = Annotated[AuthenticatedPrincipal, Depends(knowledge_principal)]
+        register_knowledge_routes(app, KnowledgeAuthenticated, factory, knowledge_config)
 
     @app.get("/ui/catalog", response_model=UiCatalogResponse)
     def get_ui_catalog(_: Authenticated):
@@ -872,16 +1052,30 @@ def create_app(
     async def transcribe_session_audio(
         session_id: UUID,
         organization_id: AuthorizedOrganization,
+        request: Request,
         audio: Annotated[UploadFile, File()],
         language: str | None = None,
     ):
         """Return editable speech text without modifying a session or persisting audio."""
+        import math
         import re
+        import time
 
         import requests
         from google.auth.transport.requests import Request as GoogleAuthRequest
         from google.oauth2.id_token import fetch_id_token
 
+        started = time.perf_counter()
+        timings = {
+            "event": "speech_transcription",
+            "request_id": request.state.request_id,
+            "audio_read_ms": None,
+            "auth_ms": None,
+            "upstream_ms": None,
+            "processing_ms": None,
+            "upstream_status": None,
+            "outcome": "rejected",
+        }
         # AuthorizedOrganization validates tenant membership and the active session.
         try:
             service_url = os.getenv("STT_SERVICE_URL", "")
@@ -892,13 +1086,18 @@ def create_app(
                 return _error_response(415, "unsupported_audio", "Unsupported speech format")
             if language not in (None, "ru", "en"):
                 return _error_response(422, "unsupported_language", "Unsupported language")
+            reading = time.perf_counter()
             content = await audio.read(10 * 1024 * 1024 + 1)
+            timings["audio_read_ms"] = round((time.perf_counter() - reading) * 1000, 3)
             if not content or len(content) > 10 * 1024 * 1024:
                 return _error_response(413, "audio_too_large", "Speech recording exceeds limits")
 
             # Only the server receives Google service identity; no external inference API.
             def call_stt():
+                authorizing = time.perf_counter()
                 token = fetch_id_token(GoogleAuthRequest(), service_url)
+                timings["auth_ms"] = round((time.perf_counter() - authorizing) * 1000, 3)
+                upstream = time.perf_counter()
                 with requests.post(
                     service_url + "/internal/v1/transcriptions",
                     params={"language": language} if language else None,
@@ -908,6 +1107,7 @@ def create_app(
                     allow_redirects=False,
                     stream=True,
                 ) as response:
+                    timings["upstream_status"] = response.status_code
                     if response.status_code != 200:
                         raise ValueError("stt_response_unavailable")
                     body = bytearray()
@@ -916,6 +1116,7 @@ def create_app(
                             raise ValueError("stt_response_unavailable")
                         body.extend(chunk)
                     payload = json.loads(body)
+                timings["upstream_ms"] = round((time.perf_counter() - upstream) * 1000, 3)
                 if (
                     not isinstance(payload, dict)
                     or payload.get("schema_version") != "1.0.0"
@@ -924,17 +1125,29 @@ def create_app(
                     or len(payload["text"]) > 8192
                 ):
                     raise ValueError("invalid_stt_response")
+                processing = payload.get("processing_ms")
+                if (
+                    type(processing) in (int, float)
+                    and math.isfinite(processing)
+                    and 0 <= processing <= 60000
+                ):
+                    timings["processing_ms"] = processing
+                timings["outcome"] = payload["status"]
                 return {key: payload[key] for key in ("schema_version", "status", "text")}
 
             try:
                 return await asyncio.to_thread(call_stt)
             except requests.Timeout:
+                timings["outcome"] = "timeout"
                 return _error_response(504, "stt_timeout", "Speech service timed out")
             except Exception:
+                timings["outcome"] = "unavailable"
                 # Upstream text, credentials and internal error details are never returned.
                 return _error_response(503, "stt_unavailable", "Speech service unavailable")
         finally:
             await audio.close()
+            timings["total_ms"] = round((time.perf_counter() - started) * 1000, 3)
+            api_logger.info("Speech transcription completed", extra={"jewelai_fields": timings})
 
     @app.post("/sessions/{session_id}/messages", response_model=MessageResponse, status_code=201)
     def create_message(
@@ -1360,7 +1573,9 @@ def create_app(
                 prompt_enrichment_service,
                 session_id,
                 organization_id,
-                model_configured=conversation_model is not None,
+                model_configured=llm_control.configured()
+                if llm_control
+                else conversation_model is not None,
             )
 
         @app.post(
@@ -1392,8 +1607,29 @@ def create_app(
         ):
             response.headers["Cache-Control"] = "no-store, private"
             if isinstance(request, NaturalTurnRequest):
+
+                def controlled_execute(*args):
+                    from jewelai_domain.kb_contract import KnowledgeKbError
+
+                    try:
+                        if llm_control is None:
+                            if conversation_model is not None:
+                                from .llm_admin import guard_startup_model
+
+                                guard_startup_model(factory, settings.environment, *args[:3])
+                            return execute_natural_turn(*args)
+                        return llm_control.run_turn(*args[:4], execute_natural_turn)
+                    except KnowledgeKbError:
+                        raise HTTPException(
+                            503, "Published first-turn Knowledge is unavailable or unqualified"
+                        ) from None
+                    except (ControlUnavailable, SQLAlchemyError):
+                        raise HTTPException(
+                            503, "Conversational inference is fenced or unavailable"
+                        ) from None
+
                 result, created = checked_natural_call(
-                    execute_natural_turn,
+                    controlled_execute,
                     prompt_enrichment_service,
                     session_id,
                     organization_id,

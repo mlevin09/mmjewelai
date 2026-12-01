@@ -5,6 +5,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from jewelai_assets_gcs import GcsAssetStorageConfig
 from jewelai_auth_identity_platform import IdentityPlatformConfig
@@ -17,6 +18,7 @@ from jewelai_domain import (
 from jewelai_generation_queue_gcp import CloudTasksGenerationConfig
 from jewelai_text_understanding_google import GoogleTextUnderstandingConfig
 
+from .conversation_openai import OpenAIConversationConfig
 from .conversation_qwen import QwenConversationConfig
 from .generation import GenerationProfile
 from .role_selection import STUDIO_ROLE_IDS
@@ -90,10 +92,43 @@ class RuntimeSettings:
     prompt_enrichment: PromptEnrichmentRuntimeConfig | None = None
     completion_policy_path: Path | None = None
     completion_policy_sha256: str | None = None
-    conversation: QwenConversationConfig | None = None
+    conversation: QwenConversationConfig | OpenAIConversationConfig | None = None
+    # Transient SO read pin only; does not enable a 2.0 durable session binding.
+    first_turn_knowledge_release_id: str | None = None
+    first_turn_knowledge_checksum: str | None = None
+    llm_control_enabled: bool = False
+    platform_operator_ids: tuple[UUID, ...] = ()
+    llm_registry_json: str = "[]"
+    llm_controller_endpoint: str | None = None
 
     def __post_init__(self) -> None:
         from jewelai_domain.roles import RoleId
+
+        pin = self.first_turn_knowledge_release_id
+        if pin is not None and (
+            not isinstance(pin, str)
+            or not pin
+            or pin != pin.strip()
+            or len(pin) > 80
+            or pin == "active"
+        ):
+            raise ValueError("First-turn Knowledge requires an explicit published release ID")
+        checksum = self.first_turn_knowledge_checksum
+        if checksum is not None and (
+            pin is None
+            or not isinstance(checksum, str)
+            or len(checksum) != 64
+            or any(c not in "0123456789abcdef" for c in checksum)
+        ):
+            raise ValueError("Explicit KB2 release and SHA256 required")
+        if type(self.llm_control_enabled) is not bool or any(
+            type(v) is not UUID for v in self.platform_operator_ids
+        ):
+            raise ValueError("Explicit UUID platform operator configuration required")
+        if self.llm_control_enabled:
+            from .conversation_profiles import describe_registry
+
+            describe_registry(self.llm_registry_json, "disabled")
 
         if len(self.studio_role_ids) != 9 or len(set(self.studio_role_ids)) != 9:
             raise ValueError("Studio requires nine unique role selections")
@@ -274,11 +309,29 @@ class RuntimeSettings:
                 else None
             ),
             prompt_enrichment=_parse_prompt_enrichment_config(),
-            conversation=_conversation_config(),
+            first_turn_knowledge_release_id=os.getenv("FIRST_TURN_KNOWLEDGE_RELEASE_ID"),
+            first_turn_knowledge_checksum=os.getenv("FIRST_TURN_KNOWLEDGE_CHECKSUM"),
+            conversation=_conversation_config()
+            if os.getenv("LLM_CONTROL_ENABLED", "false") == "false"
+            else None,
+            llm_control_enabled=_llm_control_enabled(),
+            platform_operator_ids=_platform_operator_ids(),
+            llm_registry_json=os.getenv("ST01_CONVERSATION_PROFILES_JSON", "[]"),
+            llm_controller_endpoint=os.getenv("LLM_CONTROLLER_ENDPOINT"),
         )
 
 
 def _conversation_config():
+    from .conversation_profiles import select_profile
+
+    raw = os.getenv("ST01_CONVERSATION_PROFILES_JSON")
+    active = os.getenv("ST01_CONVERSATION_ACTIVE_PROFILE")
+    if raw is not None or active is not None:
+        if active == "disabled":
+            return select_profile(raw or "[]", active)
+        if not raw or not active or os.getenv("ST01_CONVERSATION_PROVIDER") is not None:
+            raise ValueError("Explicit unambiguous conversational profile selection required")
+        return select_profile(raw, active)
     provider = os.getenv("ST01_CONVERSATION_PROVIDER")
     if provider is None:
         return None
@@ -288,7 +341,19 @@ def _conversation_config():
     values = {name.lower(): os.getenv("ST01_CONVERSATION_" + name) for name in names}
     if not all(values.values()):
         raise ValueError("Qwen requires explicit endpoint/model/artifact/runtime pins")
-    return QwenConversationConfig(**values)
+    config = QwenConversationConfig(
+        **values,
+        timeout_seconds=float(os.getenv("ST01_CONVERSATION_TIMEOUT_SECONDS", "20")),
+        max_tokens=int(os.getenv("ST01_CONVERSATION_MAX_TOKENS", "512")),
+        reply_max_tokens=int(os.getenv("ST01_CONVERSATION_REPLY_MAX_TOKENS", "192")),
+    )
+    if os.getenv("K_SERVICE"):
+        import ipaddress
+        from urllib.parse import urlsplit
+
+        if ipaddress.ip_address(urlsplit(config.endpoint).hostname).is_loopback:
+            raise ValueError("Cloud Run Qwen endpoint cannot be an operator loopback tunnel")
+    return config
 
 
 def _strict_bounded_integer(value: str | None, *, default: int, maximum: int, name: str) -> int:
@@ -416,3 +481,23 @@ def _completion_policy_path():
     if not path:
         raise ValueError("Explicit approved completion registry path is required")
     return Path(path)
+
+
+def _llm_control_enabled():
+    value = os.getenv("LLM_CONTROL_ENABLED", "false")
+    if value not in {"true", "false"}:
+        raise ValueError("LLM_CONTROL_ENABLED requires true or false")
+    return value == "true"
+
+
+def _platform_operator_ids():
+    try:
+        raw = json.loads(os.getenv("LLM_PLATFORM_OPERATOR_IDS_JSON", "[]"))
+        if not isinstance(raw, list) or len(raw) > 256 or any(type(v) is not str for v in raw):
+            raise ValueError
+        ids = tuple(UUID(value) for value in raw)
+        if len(ids) != len(set(ids)):
+            raise ValueError
+        return ids
+    except (TypeError, ValueError):
+        raise ValueError("Explicit UUID platform operator list required") from None

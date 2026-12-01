@@ -453,14 +453,12 @@
       },
       "state_safety": {
         "tests": [
-          "packages/domain/tests/test_revisions.py",
-          "packages/domain/tests/test_canonical_lock_policy.py",
           "apps/api/tests/test_api.py::test_revision_transition_history_locking_and_stale_conflict",
           "apps/api/tests/test_api.py::test_text_intake_cannot_replace_a_locked_field",
           "apps/api/tests/test_keep_atomicity.py::test_rejected_final_snapshot_rolls_back_all_staged_rows_and_pin",
           "apps/api/tests/test_f05_positive_completion.py::test_positive_completion_minimal_http[J7]"
         ],
-        "evidence": "Cross-component invariants: KEEP/LOCK authority, CAS, rollback, real persisted RU correction/restart/final-output journey. No full F05 Cartesian history matrix needed for catalog/composition changes.",
+        "evidence": "Cross-component persisted HTTP invariants: KEEP/LOCK authority, CAS, rollback, real RU correction/restart/final-output journey. These exercise changed callers of unchanged canonical primitives. Direct lock, revision, preservation, model, schema and state-path changes retain the canonical owner and complete native Domain tests; no parameter sampling or invariant is removed.",
         "postgres": true,
         "release": false
       },
@@ -693,16 +691,158 @@
       },
       "us01_semantic_turn": {
         "tests": [
-          "apps/api/tests/test_natural_turn.py",
-          "apps/api/tests/test_natural_turn_postgres.py",
-          "apps/api/tests/test_semantic_proposal.py",
-          "apps/api/tests/test_conversation_qwen.py",
-          "apps/api/tests/test_conversation_model.py",
-          "apps/api/tests/test_first_turn_intent.py"
+          "apps/api/tests/test_conversation_model.py::test_adapter_context_separates_actual_state_from_recognized_input",
+          "apps/api/tests/test_conversation_model.py::test_context_refuses_tampered_knowledge_binding",
+          "apps/api/tests/test_conversation_model.py::test_fake_adapter_returns_only_an_untrusted_draft_and_cannot_save_state",
+          "apps/api/tests/test_conversation_openai.py::test_gpt4o_mini_logs_exact_identity_without_credentials_or_content",
+          "apps/api/tests/test_conversation_openai.py::test_gpt4o_mini_rejects_unpinned_or_substituted_identity",
+          "apps/api/tests/test_conversation_openai.py::test_openai_wire_through_so_matrix_commit_reply_and_reload",
+          "apps/api/tests/test_conversation_openai.py::test_status_never_promotes_configuration_when_credentials_or_probe_disappear",
+          "apps/api/tests/test_conversation_profiles.py::test_active_profiles_a_b_a_route_and_read_actual_receipts_unchanged",
+          "apps/api/tests/test_conversation_profiles.py::test_authenticated_profile_private_transport_and_safe_telemetry",
+          "apps/api/tests/test_conversation_profiles.py::test_disabled_and_ambiguous_configuration",
+          "apps/api/tests/test_conversation_profiles.py::test_missing_runtime_credential_never_sends_inference",
+          "apps/api/tests/test_conversation_profiles.py::test_pending_reply_cannot_cross_runtime_identity_then_recovers",
+          "apps/api/tests/test_conversation_profiles.py::test_profile_configuration_fails_closed",
+          "apps/api/tests/test_conversation_profiles.py::test_read_only_registry_separates_config_from_health_and_never_acquires_secrets",
+          "apps/api/tests/test_conversation_qwen.py::test_cloud_run_cannot_use_operator_loopback",
+          "apps/api/tests/test_conversation_qwen.py::test_default_transport_ignores_ambient_proxies",
+          "apps/api/tests/test_conversation_qwen.py::test_explicit_configuration_default_disabled_no_google_key",
+          "apps/api/tests/test_conversation_qwen.py::test_incomplete_invalid_or_injected_output_fails_closed",
+          "apps/api/tests/test_conversation_qwen.py::test_invalid_runtime_budget_fails_startup",
+          "apps/api/tests/test_conversation_qwen.py::test_network_failure_never_exposes_exception",
+          "apps/api/tests/test_conversation_qwen.py::test_no_external_provider_metadata_or_credential_urls",
+          "apps/api/tests/test_conversation_qwen.py::test_reserved_addresses_are_not_private_runtime_endpoints",
+          "apps/api/tests/test_conversation_qwen.py::test_runtime_limits_are_explicit_and_fit_preprod",
+          "apps/api/tests/test_conversation_qwen.py::test_safe_status_single_attempt_no_body_or_redirect",
+          "apps/api/tests/test_conversation_qwen.py::test_schema_is_not_a_substitute_for_typed_validation",
+          "apps/api/tests/test_conversation_qwen.py::test_semantic_grammar_preserves_untrusted_boundary",
+          "apps/api/tests/test_conversation_qwen.py::test_st01_never_selects_legacy_provider",
+          "apps/api/tests/test_conversation_qwen.py::test_two_phases_raw_independence_and_committed_context",
+          "apps/api/tests/test_natural_turn.py::test_all_inputs_share_so_matrix_commit_reply_and_disk_restart",
+          "apps/api/tests/test_natural_turn.py::test_bad_semantic_source_cannot_write_and_current_cas_tenant_guards",
+          "apps/api/tests/test_natural_turn.py::test_compact_qwen_wire_uses_real_so_commit_and_retained_reply",
+          "apps/api/tests/test_natural_turn.py::test_existing_locked_value_cannot_be_replaced_by_meaning_or_reply",
+          "apps/api/tests/test_natural_turn.py::test_information_question_never_commits_discussed_cut",
+          "apps/api/tests/test_natural_turn.py::test_mixed_conflict_and_recommendations_are_not_consent",
+          "apps/api/tests/test_natural_turn.py::test_model_failure_after_state_commit_returns_truthful_retained_reply",
+          "apps/api/tests/test_natural_turn.py::test_old_fallback_receipt_is_not_reinterpreted_or_regenerated",
+          "apps/api/tests/test_natural_turn.py::test_p1a_save_assertion_order_negation_and_immutable_reload",
+          "apps/api/tests/test_natural_turn.py::test_quantity_question_scope_http_history",
+          "apps/api/tests/test_natural_turn.py::test_rehashed_current_source_or_delivery_tampering_is_rejected",
+          "apps/api/tests/test_natural_turn.py::test_rejected_precommit_read_is_atomic_and_delivery_failure_is_honest",
+          "apps/api/tests/test_natural_turn.py::test_st01_failed_primary_interpretation_never_gets_model_success_label",
+          "apps/api/tests/test_natural_turn.py::test_st01_full_idea_and_optional_type_have_identical_committed_facts",
+          "apps/api/tests/test_natural_turn.py::test_st01_old_mixed_decisions_and_reply_bytes_survive_new_reader",
+          "apps/api/tests/test_natural_turn.py::test_st01_uncommitted_stone_properties_are_not_displayed",
+          "apps/api/tests/test_natural_turn.py::test_uncertainty_qualifies_only_its_property",
+          "apps/api/tests/test_natural_turn_knowledge.py::test_knowledge_permission_failure_cannot_fall_back_to_kb1",
+          "apps/api/tests/test_natural_turn_knowledge.py::test_missing_or_unpublished_kb2_fails_before_model_or_writes",
+          "apps/api/tests/test_natural_turn_knowledge.py::test_published_kb2_is_read_by_actual_first_turn",
+          "apps/api/tests/test_natural_turn_knowledge.py::test_published_release_without_qualification_is_not_usable",
+          "apps/api/tests/test_natural_turn_knowledge.py::test_release_retired_during_interpretation_cannot_commit",
+          "apps/api/tests/test_natural_turn_postgres.py::test_us01_actual_migration_network_outside_locks_and_write_once",
+          "apps/api/tests/test_natural_turn_postgres.py::test_us01_precommit_failure_rolls_back_and_lost_delivery_retains_commit_postgres",
+          "apps/api/tests/test_semantic_proposal.py::test_compact_quotes_are_anchored_by_so_and_original_proposal_is_unchanged",
+          "apps/api/tests/test_semantic_proposal.py::test_cross_span_alternative_cannot_be_omitted_by_model",
+          "apps/api/tests/test_semantic_proposal.py::test_cross_span_prohibition_respects_value_qualifiers_and_owner",
+          "apps/api/tests/test_semantic_proposal.py::test_explicit_product_accepts_but_stone_allocation_is_not_invented",
+          "apps/api/tests/test_semantic_proposal.py::test_interpreter_agreement_never_overrides_source_intent_or_owner",
+          "apps/api/tests/test_semantic_proposal.py::test_malformed_or_nonselection_proposals_never_write",
+          "apps/api/tests/test_semantic_proposal.py::test_missing_or_repeated_quote_cannot_select_arbitrary_occurrence",
+          "apps/api/tests/test_semantic_proposal.py::test_missing_parser_candidate_is_not_an_automatic_veto",
+          "apps/api/tests/test_semantic_proposal.py::test_same_metal_at_different_sources_cannot_borrow_product_ownership",
+          "apps/api/tests/test_semantic_proposal.py::test_stone_source_contradiction_is_not_reported_as_allocation"
         ],
-        "evidence": "Owner-approved additive US-01 schema2 source/dual-interpretation/SO/Matrix/State commit and write-once natural delivery. Complete native modules own raw text and structured/transcript sources, independent Parser1.3, conservative lexical/component proof (including missing Parser candidates), recommendations/questions, lock/source integrity, CAS/idempotency, rollback, retained reply/restart and mocked bounded private Qwen HTTP. PostgreSQL module reuses the unchanged independently verified disposable gate for migration0023, non-blocking model phases and immutability/downgrade; real model/live UI remain separate operational evidence. No Full gate or CI algorithm is weakened.",
+        "evidence": "PR206 integrated semantic transition, reviewed against cf702764 -> 46720ddc. Named native functions retain every parameter. This baseline owns real RU/EN HTTP State/reply/reload, source-only claims/uncertainty, ambiguity/wrong gemstones, CAS/tenant/LOCK, rollback/history, published-only KB2, private/model identity and PG durability. Direct test edits are independently unioned and never reduced. Only unchanged _checked_saved_assertions lexical permutations and redundant older HTTP wording/input matrices are excluded; positive/negative save-claim HTTP/reload remains. Every narrowed executable source is exact-pair pinned; unrelated persistence owners retain us01_semantic_turn_full. KB2, migrations, authorization and LLM control retain their separate complete owners. Test success is not independent acceptance.",
         "postgres": true,
-        "release": true
+        "release": true,
+        "risk_coverage": {
+          "source_state_reload": [
+            "apps/api/tests/test_natural_turn.py::test_all_inputs_share_so_matrix_commit_reply_and_disk_restart",
+            "apps/api/tests/test_natural_turn.py::test_compact_qwen_wire_uses_real_so_commit_and_retained_reply",
+            "apps/api/tests/test_natural_turn.py::test_st01_full_idea_and_optional_type_have_identical_committed_facts"
+          ],
+          "authority_cas_tenant_lock": [
+            "apps/api/tests/test_natural_turn.py::test_mixed_conflict_and_recommendations_are_not_consent",
+            "apps/api/tests/test_natural_turn.py::test_bad_semantic_source_cannot_write_and_current_cas_tenant_guards",
+            "apps/api/tests/test_natural_turn.py::test_information_question_never_commits_discussed_cut",
+            "apps/api/tests/test_natural_turn.py::test_existing_locked_value_cannot_be_replaced_by_meaning_or_reply",
+            "apps/api/tests/test_natural_turn.py::test_rejected_precommit_read_is_atomic_and_delivery_failure_is_honest"
+          ],
+          "source_only_claims_uncertainty": [
+            "apps/api/tests/test_natural_turn.py::test_p1a_save_assertion_order_negation_and_immutable_reload",
+            "apps/api/tests/test_natural_turn.py::test_st01_uncommitted_stone_properties_are_not_displayed",
+            "apps/api/tests/test_natural_turn.py::test_uncertainty_qualifies_only_its_property",
+            "apps/api/tests/test_natural_turn.py::test_quantity_question_scope_http_history"
+          ],
+          "history_and_fallback": [
+            "apps/api/tests/test_natural_turn.py::test_old_fallback_receipt_is_not_reinterpreted_or_regenerated",
+            "apps/api/tests/test_natural_turn.py::test_model_failure_after_state_commit_returns_truthful_retained_reply",
+            "apps/api/tests/test_natural_turn.py::test_rehashed_current_source_or_delivery_tampering_is_rejected",
+            "apps/api/tests/test_natural_turn.py::test_st01_old_mixed_decisions_and_reply_bytes_survive_new_reader",
+            "apps/api/tests/test_natural_turn.py::test_st01_failed_primary_interpretation_never_gets_model_success_label"
+          ],
+          "semantic_source_ambiguity": [
+            "apps/api/tests/test_semantic_proposal.py::test_explicit_product_accepts_but_stone_allocation_is_not_invented",
+            "apps/api/tests/test_semantic_proposal.py::test_missing_parser_candidate_is_not_an_automatic_veto",
+            "apps/api/tests/test_semantic_proposal.py::test_compact_quotes_are_anchored_by_so_and_original_proposal_is_unchanged",
+            "apps/api/tests/test_semantic_proposal.py::test_missing_or_repeated_quote_cannot_select_arbitrary_occurrence",
+            "apps/api/tests/test_semantic_proposal.py::test_interpreter_agreement_never_overrides_source_intent_or_owner",
+            "apps/api/tests/test_semantic_proposal.py::test_malformed_or_nonselection_proposals_never_write",
+            "apps/api/tests/test_semantic_proposal.py::test_same_metal_at_different_sources_cannot_borrow_product_ownership",
+            "apps/api/tests/test_semantic_proposal.py::test_stone_source_contradiction_is_not_reported_as_allocation",
+            "apps/api/tests/test_semantic_proposal.py::test_cross_span_prohibition_respects_value_qualifiers_and_owner",
+            "apps/api/tests/test_semantic_proposal.py::test_cross_span_alternative_cannot_be_omitted_by_model"
+          ],
+          "qwen_transport_identity": [
+            "apps/api/tests/test_conversation_qwen.py::test_two_phases_raw_independence_and_committed_context",
+            "apps/api/tests/test_conversation_qwen.py::test_safe_status_single_attempt_no_body_or_redirect",
+            "apps/api/tests/test_conversation_qwen.py::test_network_failure_never_exposes_exception",
+            "apps/api/tests/test_conversation_qwen.py::test_incomplete_invalid_or_injected_output_fails_closed",
+            "apps/api/tests/test_conversation_qwen.py::test_no_external_provider_metadata_or_credential_urls",
+            "apps/api/tests/test_conversation_qwen.py::test_explicit_configuration_default_disabled_no_google_key",
+            "apps/api/tests/test_conversation_qwen.py::test_st01_never_selects_legacy_provider",
+            "apps/api/tests/test_conversation_qwen.py::test_runtime_limits_are_explicit_and_fit_preprod",
+            "apps/api/tests/test_conversation_qwen.py::test_invalid_runtime_budget_fails_startup",
+            "apps/api/tests/test_conversation_qwen.py::test_cloud_run_cannot_use_operator_loopback",
+            "apps/api/tests/test_conversation_qwen.py::test_reserved_addresses_are_not_private_runtime_endpoints",
+            "apps/api/tests/test_conversation_qwen.py::test_default_transport_ignores_ambient_proxies",
+            "apps/api/tests/test_conversation_qwen.py::test_semantic_grammar_preserves_untrusted_boundary",
+            "apps/api/tests/test_conversation_qwen.py::test_schema_is_not_a_substitute_for_typed_validation"
+          ],
+          "model_context_authority": [
+            "apps/api/tests/test_conversation_model.py::test_adapter_context_separates_actual_state_from_recognized_input",
+            "apps/api/tests/test_conversation_model.py::test_fake_adapter_returns_only_an_untrusted_draft_and_cannot_save_state",
+            "apps/api/tests/test_conversation_model.py::test_context_refuses_tampered_knowledge_binding"
+          ],
+          "private_profile_control": [
+            "apps/api/tests/test_conversation_profiles.py::test_active_profiles_a_b_a_route_and_read_actual_receipts_unchanged",
+            "apps/api/tests/test_conversation_profiles.py::test_profile_configuration_fails_closed",
+            "apps/api/tests/test_conversation_profiles.py::test_disabled_and_ambiguous_configuration",
+            "apps/api/tests/test_conversation_profiles.py::test_authenticated_profile_private_transport_and_safe_telemetry",
+            "apps/api/tests/test_conversation_profiles.py::test_pending_reply_cannot_cross_runtime_identity_then_recovers",
+            "apps/api/tests/test_conversation_profiles.py::test_missing_runtime_credential_never_sends_inference",
+            "apps/api/tests/test_conversation_profiles.py::test_read_only_registry_separates_config_from_health_and_never_acquires_secrets"
+          ],
+          "published_kb2": [
+            "apps/api/tests/test_natural_turn_knowledge.py::test_published_kb2_is_read_by_actual_first_turn",
+            "apps/api/tests/test_natural_turn_knowledge.py::test_missing_or_unpublished_kb2_fails_before_model_or_writes",
+            "apps/api/tests/test_natural_turn_knowledge.py::test_release_retired_during_interpretation_cannot_commit",
+            "apps/api/tests/test_natural_turn_knowledge.py::test_knowledge_permission_failure_cannot_fall_back_to_kb1",
+            "apps/api/tests/test_natural_turn_knowledge.py::test_published_release_without_qualification_is_not_usable"
+          ],
+          "managed_identity_secret_control": [
+            "apps/api/tests/test_conversation_openai.py::test_openai_wire_through_so_matrix_commit_reply_and_reload",
+            "apps/api/tests/test_conversation_openai.py::test_gpt4o_mini_rejects_unpinned_or_substituted_identity",
+            "apps/api/tests/test_conversation_openai.py::test_gpt4o_mini_logs_exact_identity_without_credentials_or_content",
+            "apps/api/tests/test_conversation_openai.py::test_status_never_promotes_configuration_when_credentials_or_probe_disappear"
+          ],
+          "postgres_durability": [
+            "apps/api/tests/test_natural_turn_postgres.py::test_us01_actual_migration_network_outside_locks_and_write_once",
+            "apps/api/tests/test_natural_turn_postgres.py::test_us01_precommit_failure_rolls_back_and_lost_delivery_retains_commit_postgres"
+          ]
+        }
       },
       "prompt_enrichment_runtime": {
         "tests": [
@@ -763,6 +903,88 @@
         "evidence": "Native smart-defaults candidate tests and the prompts tests that drive its completion consumer.",
         "postgres": false,
         "release": false
+      },
+      "knowledge_kb": {
+        "tests": [
+          "packages/domain/tests/test_knowledge_kb_contract.py",
+          "apps/api/tests/test_knowledge_kb_postgres.py",
+          "apps/api/tests/test_knowledge_kb_corpus_postgres.py",
+          "apps/api/tests/test_knowledge_kb_http_postgres.py",
+          "apps/api/tests/test_knowledge_kb_remediation.py"
+        ],
+        "evidence": "ADR 0048 Knowledge Library Contract 2.0. Domain tests own the deterministic contract, policy revision 1, scope/value normalization and every validation profile. The PG module owns migration 0024 triggers, immutable release membership, publish/diff/revert/activate, pilot seed re-qualification, legacy mapping, release pinning, typed errors, caller/purpose authorization, read-only API and package export/import behind the unchanged disposable-PostgreSQL gate. No Product State, Parser, Dictionary, Rules or Knowledge 1.x behaviour changes. The corpus PG module loads all 17 682 v1.6.2 K-IDs, publishes kb-2.1.0 and owns completeness, statuses and real-entity policies. The HTTP PG module owns the opt-in read-only /knowledge routes over the real app: disabled by default, bearer auth, server-fixed caller, typed errors, no writes.",
+        "postgres": true,
+        "release": true
+      },
+      "stt_proxy": {
+        "tests": [
+          "apps/api/tests/test_stt_proxy.py"
+        ],
+        "evidence": "Complete authenticated STT proxy tests own no-write, bounds, upstream errors, private numeric timing and unchanged editable-text API. No live inference or activation is certified.",
+        "postgres": false,
+        "release": false
+      },
+      "llm_control": {
+        "tests": [
+          "apps/api/tests/test_llm_admin_control.py",
+          "apps/api/tests/test_llm_admin_control_postgres.py"
+        ],
+        "evidence": "Complete new platform control scope: actual HTTP immutable-principal authorization, sanitized snapshots, pinned RU/EN model-double routing and readback, shared CAS/admission/fencing, A-B-A/disabled, controller failure/recovery, configuration/storage denial and internal workload authentication. PostgreSQL uses unchanged disposable gate and actual all-migration upgrade/check, append-only audit, retention refusal, row-lock competing admins and network-outside-lock proof. No live model quality/activation claim. Existing bootstrap, authorization, US01 and Full obligations remain mandatory.",
+        "postgres": true,
+        "release": true
+      },
+      "role_composition": {
+        "tests": [
+          "apps/api/tests/test_current_roles.py",
+          "apps/api/tests/test_current_roles_postgres.py"
+        ],
+        "evidence": "Exact source-pinned app/settings integration adds KB2 HTTP, single-active LLM control, Qwen profiles and STT telemetry; it does not change role selection, catalogs, question policy or rule algorithms. Retain complete role HTTP/catalog/restart/CAS and PostgreSQL integration checks. Direct role/question/rule source changes still select their complete existing owners; any shared source-pair drift blocks for review.",
+        "postgres": true,
+        "release": true
+      },
+      "ci_ownership": {
+        "tests": [
+          "tools/ci/tests/test_declaration_ownership.py",
+          "tools/ci/tests/test_runtime_reliability.py",
+          "tools/ci/tests/test_pr_selection.py::test_selected_execution_fail_closed",
+          "tools/ci/tests/test_pr_selection.py::test_automatic_risk_budget_rejects_oversized_selection_before_execution",
+          "tools/ci/tests/test_us01_risk_ownership.py"
+        ],
+        "evidence": "Complete v2 declaration/ownership and native runtime routing contracts, plus all existing selected-execution failure cases and the unchanged 800-case boundary. Applies only to pr_impact.py and committed v2 config changes confined to ownership. Shared v1/v2 selection, runner, timing, partitions, qualification, workflows and unknown CI sources retain full tooling coverage. Direct changed native tests always include every parameter; unreviewed helper/module/deletion changes block.",
+        "postgres": false,
+        "release": false
+      },
+      "us01_semantic_turn_full": {
+        "tests": [
+          "apps/api/tests/test_natural_turn.py",
+          "apps/api/tests/test_natural_turn_postgres.py",
+          "apps/api/tests/test_semantic_proposal.py",
+          "apps/api/tests/test_conversation_qwen.py",
+          "apps/api/tests/test_conversation_model.py",
+          "apps/api/tests/test_first_turn_intent.py",
+          "apps/api/tests/test_conversation_profiles.py"
+        ],
+        "evidence": "Historical complete owner retained for source families outside the reviewed integrated transition. Owner-approved additive US-01 schema2 source/dual-interpretation/SO/Matrix/State commit and write-once natural delivery. Complete native modules own raw text and structured/transcript sources, independent Parser1.3, conservative lexical/component proof (including missing Parser candidates), recommendations/questions, lock/source integrity, CAS/idempotency, rollback, retained reply/restart and mocked bounded private Qwen HTTP. PostgreSQL module reuses the unchanged independently verified disposable gate for migration0023, non-blocking model phases and immutability/downgrade; real model/live UI remain separate operational evidence. No Full gate or CI algorithm is weakened.",
+        "postgres": true,
+        "release": true
+      },
+      "st01_first_turn_composition": {
+        "tests": [
+          "apps/api/tests/test_first_turn.py::test_first_turn_commits_source_bound_creation_and_exact_reply_reload",
+          "apps/api/tests/test_first_turn.py::test_raw_first_turn_cas_initialized_and_tenant_guards_do_not_append",
+          "apps/api/tests/test_first_turn.py::test_source_scope_stale_cas_and_tenant_protection",
+          "apps/api/tests/test_first_turn.py::test_original_reply_is_historical_after_existing_native_correction",
+          "apps/api/tests/test_first_turn.py::test_binding_preserves_existing_authority",
+          "apps/api/tests/test_first_turn_intent.py::test_information_intent_preserves_request_without_selecting_after_reload",
+          "apps/api/tests/test_first_turn_intent.py::test_approved_creation_still_commits_only_three_source_backed_values",
+          "apps/api/tests/test_first_turn_postgres.py",
+          "apps/api/tests/test_conversation.py",
+          "apps/api/tests/test_conversation_model.py",
+          "apps/api/tests/test_keep_atomicity.py::test_rejected_final_snapshot_rolls_back_all_staged_rows_and_pin"
+        ],
+        "evidence": "Exact app/models composition pairs only. first_turn.py, creation_facts/grammar, schema1 persistence and fixtures are unchanged in this integrated transition. Keep RU/EN exact source, original reply/restart/native correction, negative information intent, no inferred stones, CAS/tenant and existing-authority tests plus complete PG/schema1 migration, conversation and model-context contracts. Direct legacy implementation changes still select st01_first_turn with all historical grammar/input/receipt matrices. No test deletion or parameter sampling.",
+        "postgres": true,
+        "release": true
       }
     },
     "sources": [
@@ -809,24 +1031,6 @@
         ]
       },
       {
-        "path": "apps/api/src/jewelai_api/app.py",
-        "declarations": [
-          "@module",
-          "create_app"
-        ],
-        "components": [
-          "roles",
-          "bootstrap",
-          "authorization",
-          "st01_first_turn",
-          "us01_semantic_turn"
-        ],
-        "source_pair": [
-          "d2d5929c873201851ee6939a03ab2308519cfc604c395df606a87f024919ff8d",
-          "cc7d278aab941f73e0f04e419a15bc7b18924406760d99b4b45a5959cef0e42c"
-        ]
-      },
-      {
         "path": "apps/api/src/jewelai_api/services.py",
         "declarations": [
           "@module",
@@ -841,23 +1045,6 @@
         "source_pair": [
           "73dec3df1a47556dad0e26226cb4ac345e1b09c42f411577e804b40a714c1543",
           "2be731802148d911ea8e3634a6cd77497ae6ffd0006081a3079212dc74042a86"
-        ]
-      },
-      {
-        "path": "apps/api/src/jewelai_api/settings.py",
-        "declarations": [
-          "@module",
-          "RuntimeSettings",
-          "RuntimeSettings.__post_init__"
-        ],
-        "components": [
-          "roles",
-          "bootstrap",
-          "us01_semantic_turn"
-        ],
-        "source_pair": [
-          "1bc33248dbeb79367c831c36e4615461c0a64b75271d6693727002a0c9f8c14c",
-          "c8560e438e761f5bce6105bc1bfd9457107579ef1127305f9384073e30e185d8"
         ]
       },
       {
@@ -907,12 +1094,12 @@
         "components": [
           "roles",
           "migration",
-          "st01_first_turn",
+          "st01_first_turn_composition",
           "us01_semantic_turn"
         ],
         "source_pair": [
-          "d5a885fa6d494ce5ba1158cdd444f24fd01927ff87acc392c7ab4cf6150046b3",
-          "5ab7e3f72ab157ea18193e7881db9e4c5fd2c7ddc4a573a7f9f2814305ff038c"
+          "5ab7e3f72ab157ea18193e7881db9e4c5fd2c7ddc4a573a7f9f2814305ff038c",
+          "a08a460758c5f81b1aaef8dec9cf0218ae4b24598b9c4a3386842990fe8d5db2"
         ]
       },
       {
@@ -1334,6 +1521,19 @@
         ],
         "components": [
           "us01_semantic_turn"
+        ],
+        "source_pair": [
+          "ee138ec9f5656b76dd2ca2daac01f90724d2ab6087e7905e9990388b1a59004e",
+          "5762232f94ac60c05ae49e88b3616776087d57accf00f993d4a47457ebc428b8"
+        ],
+        "additional_source_pairs": [
+          [
+            "ee138ec9f5656b76dd2ca2daac01f90724d2ab6087e7905e9990388b1a59004e",
+            "ca59d0bbf46c01ff0dfb961ba1fefcee23c4c1e4d07b149ea73aec9637ccbc39"
+          ]
+        ],
+        "additional_components": [
+          "us01_semantic_turn_full"
         ]
       },
       {
@@ -1343,6 +1543,19 @@
         ],
         "components": [
           "us01_semantic_turn"
+        ],
+        "source_pair": [
+          "7a1773c6391a277b48f173c0f30001cb337c9fd6f7ab0ca4764414271b805346",
+          "e05bb3fc03e3c44104467f602361f4c7d0dd4eb8fb74110b794cb410d356e3b2"
+        ],
+        "additional_source_pairs": [
+          [
+            "7a1773c6391a277b48f173c0f30001cb337c9fd6f7ab0ca4764414271b805346",
+            "fb18283c4d3169d45095db8130bcf332e5db8c939a212a3b1d28d4ae5593eabc"
+          ]
+        ],
+        "additional_components": [
+          "us01_semantic_turn_full"
         ]
       },
       {
@@ -1352,6 +1565,19 @@
         ],
         "components": [
           "us01_semantic_turn"
+        ],
+        "source_pair": [
+          "afbdaa84f9d3845307864d3f64e121b83146f3a3cb76a8ac630800dc0831dff2",
+          "e6fdbb4af5a62b4e55e471b359ee88ae775b43bb297df53a8c18c7c35d1ea8c5"
+        ],
+        "additional_source_pairs": [
+          [
+            "afbdaa84f9d3845307864d3f64e121b83146f3a3cb76a8ac630800dc0831dff2",
+            "f278a00b88c93c707fb389b9c51696ed54256f526709c58b99acc71f08610c3f"
+          ]
+        ],
+        "additional_components": [
+          "us01_semantic_turn_full"
         ]
       },
       {
@@ -1360,7 +1586,7 @@
           "*"
         ],
         "components": [
-          "us01_semantic_turn"
+          "us01_semantic_turn_full"
         ]
       },
       {
@@ -1369,7 +1595,7 @@
           "*"
         ],
         "components": [
-          "us01_semantic_turn",
+          "us01_semantic_turn_full",
           "migration"
         ]
       },
@@ -1379,7 +1605,7 @@
           "InitialConversationTurnRow"
         ],
         "components": [
-          "us01_semantic_turn",
+          "us01_semantic_turn_full",
           "migration"
         ]
       },
@@ -1393,7 +1619,7 @@
           "PersistenceRepository._require_native_workflow"
         ],
         "components": [
-          "us01_semantic_turn",
+          "us01_semantic_turn_full",
           "state_safety"
         ]
       },
@@ -1405,7 +1631,23 @@
         ],
         "components": [
           "us01_semantic_turn",
-          "bootstrap"
+          "bootstrap",
+          "llm_control"
+        ],
+        "source_pair": [
+          "c8560e438e761f5bce6105bc1bfd9457107579ef1127305f9384073e30e185d8",
+          "2df94b5925cd5da1159acb8db56b18e54d02978a62df02967cd3f537ed188024"
+        ],
+        "additional_source_pairs": [
+          [
+            "c8560e438e761f5bce6105bc1bfd9457107579ef1127305f9384073e30e185d8",
+            "7844818aed9f0d040c734e5f83ba14baa96cb0c546aa7b7c866607329c852a08"
+          ]
+        ],
+        "additional_components": [
+          "us01_semantic_turn_full",
+          "bootstrap",
+          "llm_control"
         ]
       },
       {
@@ -1506,6 +1748,325 @@
         "components": [
           "smart_defaults"
         ]
+      },
+      {
+        "path": "packages/domain/src/jewelai_domain/kb_contract.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "knowledge_kb"
+        ]
+      },
+      {
+        "path": "packages/persistence/src/jewelai_persistence/kb_models.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "knowledge_kb",
+          "migration"
+        ]
+      },
+      {
+        "path": "packages/persistence/src/jewelai_persistence/knowledge_kb.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "knowledge_kb"
+        ]
+      },
+      {
+        "path": "packages/persistence/src/jewelai_persistence/knowledge_kb_pilot.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "knowledge_kb"
+        ]
+      },
+      {
+        "path": "packages/persistence/migrations/versions/0024_knowledge_kb_foundation.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "knowledge_kb",
+          "migration"
+        ]
+      },
+      {
+        "path": "packages/persistence/migrations/env.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "knowledge_kb",
+          "migration"
+        ]
+      },
+      {
+        "path": "tools/knowledge_kb/build_pilot_seed.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "knowledge_kb"
+        ]
+      },
+      {
+        "path": "tools/knowledge_kb/build_corpus_seed.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "knowledge_kb"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/knowledge_routes.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "knowledge_kb"
+        ]
+      },
+      {
+        "path": "packages/domain/src/jewelai_domain/kb_evidence.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "knowledge_kb"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/conversation_profiles.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "us01_semantic_turn",
+          "bootstrap"
+        ],
+        "source_pair": [
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "e0cc7a270710633fc5f5e6317b3606eab0a4e5dfaddcfd497f024f95c4767343"
+        ],
+        "additional_source_pairs": [
+          [
+            "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+            "e2a767d36564487957d2efecbe598dbbca903279f755208f172c45749e544bf6"
+          ]
+        ],
+        "additional_components": [
+          "us01_semantic_turn_full",
+          "bootstrap"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/llm_admin.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "llm_control"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/llm_controller.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "llm_control"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/llm_controller_app.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "llm_control"
+        ]
+      },
+      {
+        "path": "packages/persistence/src/jewelai_persistence/llm_control.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "llm_control"
+        ]
+      },
+      {
+        "path": "packages/persistence/migrations/versions/0025_llm_control.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "llm_control"
+        ]
+      },
+      {
+        "path": "packages/persistence/src/jewelai_persistence/models.py",
+        "declarations": [
+          "LlmEnvironmentRow",
+          "LlmActivationAuditRow",
+          "LlmInferenceLeaseRow"
+        ],
+        "components": [
+          "llm_control"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/settings.py",
+        "declarations": [
+          "_llm_control_enabled",
+          "_platform_operator_ids"
+        ],
+        "components": [
+          "llm_control",
+          "bootstrap"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/first_turn_knowledge.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "knowledge_kb",
+          "us01_semantic_turn"
+        ],
+        "source_pair": [
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "714c1332aaab6c6137356a1c62ce15e6efaede0bce37888a8377c453c4393494"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/llm_host.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "llm_control",
+          "us01_semantic_turn"
+        ],
+        "source_pair": [
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "ca3e9a6dee922549c40c061e31231955780a45fad89935983951990930d0c9f2"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/llm_host_app.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "llm_control",
+          "us01_semantic_turn"
+        ],
+        "source_pair": [
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "79f6974f16e7a3f0ba1392e5633488ef9a0605cea0122c895ddd2c97ccd706b0"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/prompt_enrichment_runtime.py",
+        "declarations": [
+          "PromptEnrichmentRuntimeService.__init__"
+        ],
+        "components": [
+          "bootstrap",
+          "us01_semantic_turn",
+          "knowledge_kb"
+        ],
+        "source_pair": [
+          "b6d220e99ea9b5909533819c3a0804dc3acd2deea0a8f69a8261ee43cbfa766c",
+          "85e9c6032093a7f6c42d1e01967f15795e5a4e1935e0ef69da64e0d16525de35"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/conversation_openai.py",
+        "declarations": [
+          "*"
+        ],
+        "components": [
+          "llm_control",
+          "us01_semantic_turn"
+        ],
+        "source_pair": [
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "d7953e9c6cd17875bd6f87c3bc0113af6d124b593549ea491b1c89f55566406a"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/app.py",
+        "declarations": [
+          "@module",
+          "create_app"
+        ],
+        "components": [
+          "bootstrap",
+          "authorization",
+          "st01_first_turn_composition",
+          "us01_semantic_turn",
+          "knowledge_kb",
+          "llm_control"
+        ],
+        "source_pair": [
+          "cc7d278aab941f73e0f04e419a15bc7b18924406760d99b4b45a5959cef0e42c",
+          "98272fff90fdff6424d88b310b100492f7a06ede4cf73736ecb9da03d70b08c9"
+        ],
+        "additional_source_pairs": [
+          [
+            "cc7d278aab941f73e0f04e419a15bc7b18924406760d99b4b45a5959cef0e42c",
+            "e14afd25a8549c8b4dee8e0978d405753ed53c8725ee7d24739b1b206ae5ddb4"
+          ]
+        ],
+        "additional_components": [
+          "bootstrap",
+          "authorization",
+          "st01_first_turn",
+          "us01_semantic_turn",
+          "knowledge_kb",
+          "llm_control",
+          "role_composition",
+          "stt_proxy"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/settings.py",
+        "declarations": [
+          "@module",
+          "RuntimeSettings",
+          "RuntimeSettings.__post_init__"
+        ],
+        "components": [
+          "bootstrap",
+          "us01_semantic_turn",
+          "llm_control"
+        ],
+        "source_pair": [
+          "c8560e438e761f5bce6105bc1bfd9457107579ef1127305f9384073e30e185d8",
+          "2df94b5925cd5da1159acb8db56b18e54d02978a62df02967cd3f537ed188024"
+        ],
+        "additional_source_pairs": [
+          [
+            "c8560e438e761f5bce6105bc1bfd9457107579ef1127305f9384073e30e185d8",
+            "7844818aed9f0d040c734e5f83ba14baa96cb0c546aa7b7c866607329c852a08"
+          ]
+        ],
+        "additional_components": [
+          "bootstrap",
+          "us01_semantic_turn",
+          "llm_control",
+          "role_composition"
+        ]
       }
     ],
     "resources": [
@@ -1595,6 +2156,26 @@
           "bootstrap"
         ],
         "evidence": "Only declares httpx>=0.28,<1 directly for the new private conversational HTTP client. This same library/range is already runtime-required by jewelai-text-understanding-google; no new library/provider or test dependency is introduced. Bootstrap/adapter/configuration and full native US-01 owners validate composition; mandatory release qualification is retained."
+      },
+      {
+        "path": "data/knowledge-kb/*",
+        "components": [
+          "knowledge_kb"
+        ]
+      },
+      {
+        "path": "specs/knowledge-library-kb/*",
+        "components": [
+          "knowledge_kb"
+        ]
+      },
+      {
+        "path": "tools/benchmarks/st01_live.py",
+        "components": [
+          "us01_semantic_turn",
+          "knowledge_kb",
+          "llm_control"
+        ]
       }
     ],
     "test_support": {
@@ -1861,6 +2442,51 @@
         "source_pair": [
           "eccb8ce5e1e102c88748a30257032e3da723eb22bbc157bbd986841567a1cc5c",
           "f8930d9c7ea050b558691ea69ab98ead97618c1291ff9a5194952ca87c25004b"
+        ]
+      },
+      "apps/api/tests/test_natural_turn.py": {
+        "source_pair": [
+          "4a274642df6bff5635510dcab318f9e8e79b329be13abdf3ab1343ff790f4444",
+          "80ba68c1a0b6156ef27f854044bbdd7cf856917cdd2749e096537b242eb741ea"
+        ],
+        "components": [
+          "us01_semantic_turn",
+          "state_safety"
+        ],
+        "additional_source_pairs": [
+          [
+            "4a274642df6bff5635510dcab318f9e8e79b329be13abdf3ab1343ff790f4444",
+            "0932dd32c7f7b65225b91a786070e89fe92dbe95d407eeb92d12de440138dd39"
+          ]
+        ]
+      },
+      "apps/api/tests/test_conversation_qwen.py": {
+        "source_pair": [
+          "1ba9775372f3c9be60a008696972625e06506e904da3073c1e21b4b550603b8a",
+          "b7e7c3d1a62d9718e6e2c455a9855a11079b6530a863d22154ed3eb0924499ca"
+        ],
+        "components": [
+          "us01_semantic_turn",
+          "state_safety"
+        ]
+      },
+      "apps/api/tests/test_conversation_profiles.py": {
+        "source_pair": [
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "344d3bc326a81ce9c341288a9882922c5139b1383f756e9165ba8533f260d1d6"
+        ],
+        "components": [
+          "us01_semantic_turn"
+        ]
+      },
+      "apps/api/tests/first_turn_kb_fixtures.py": {
+        "source_pair": [
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "ce78701293050c8b0a818bf7a1cb5e884dc90ad9c110481f4f29f9b3e8741402"
+        ],
+        "components": [
+          "knowledge_kb",
+          "us01_semantic_turn"
         ]
       }
     },

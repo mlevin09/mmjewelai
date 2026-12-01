@@ -60,3 +60,29 @@ source с наложением только candidate CI tooling/workflows. Он
 Изменения descriptor запускают ограниченный замер; обычный CI-only Runtime не выполняет
 API bodies. Product files/shared data не меняются; PostgreSQL выполняется serial через
 независимый gate.
+
+## Уточнение ownership — 30 ноября 2026
+
+Контекст: integrated ST-01 на `b91160753d` выбирает 995 cases при неизменном
+ограничении 800. Все 697 API cases защищают изменённое поведение; исключать их
+или выбирать отдельные параметры не обосновано. Безусловные объединения components
+добавляют unit tests неизменённых canonical primitives и несвязанные v1
+selection/timing/partition tools.
+
+Решение: сохранить persisted HTTP state invariants для изменённых callers;
+изменения canonical algorithms по-прежнему выбирают complete Domain tests через
+существующих owners. `pr_impact.py` и изменения конфигурации v2 только внутри
+`ownership` выбирают полные declaration-ownership/runtime-routing tests и
+существующие execution-failure/budget-boundary cases. Сравнивается полный committed
+JSON before/after; любое shared или неизвестное изменение конфигурации сохраняет
+полный CI tooling. Остальные tooling, runner, timing, qualification и workflows
+сохраняют полного owner. Изменённые CI test functions включают все параметры;
+непроверенные helper/import changes и удаления блокируются. CI-only ownership
+changes не выбирают backend/database tests.
+
+Отклонены увеличение cap, дробление исполнения для его обхода, удаление API cases
+и принятие SKIP. Последствия: routing исполняется и проверяется позитивными и
+adversarial tests; будущие более широкие изменения могут снова превысить cap.
+PostgreSQL gate, точный collection/execution accounting, required checks,
+independent review и отдельная release qualification сохранены. Локальный успех
+routing не подтверждает hosted CI, PostgreSQL или ST-01 product delivery.

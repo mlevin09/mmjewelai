@@ -382,3 +382,49 @@ variable "google_generative_language_secret_id" {
     error_message = "The preprod stack requires the existing jewelai-preprod-google-generative-language-api-key secret."
   }
 }
+variable "st01_conversation_json" {
+  description = "Explicit existing conversation registry override; empty retains disabled conversation.json. No secrets."
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.st01_conversation_json == "" || can(jsondecode(var.st01_conversation_json).profiles)
+    error_message = "Supply JSON with active_profile and profiles."
+  }
+}
+
+variable "llm_control_enabled" {
+  type    = bool
+  default = false
+}
+
+variable "llm_platform_operator_ids" {
+  description = "Existing immutable platform principal UUIDs. Empty denies all."
+  type        = list(string)
+  default     = []
+}
+
+variable "llm_controller_endpoint" {
+  description = "Existing private authenticated local host controller, required for any local profiles."
+  type        = string
+  default     = ""
+}
+
+variable "first_turn_knowledge_release_id" {
+  description = "Verified explicit published KB2 release; never active or a test fixture."
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.first_turn_knowledge_release_id != "active"
+    error_message = "Use an immutable published release ID."
+  }
+}
+
+variable "first_turn_knowledge_checksum" {
+  description = "Independently verified published KB2 checksum."
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.first_turn_knowledge_checksum == "" || can(regex("^[0-9a-f]{64}$", var.first_turn_knowledge_checksum))
+    error_message = "Use a lowercase SHA256."
+  }
+}

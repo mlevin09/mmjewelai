@@ -61,3 +61,27 @@ subject SHA and selector SHA and cannot qualify a release or override PR #178's
 required status. Its descriptor changes trigger the bounded measurement; ordinary
 CI-only Runtime checks do not execute API bodies. No product files or shared data
 are modified, and all PostgreSQL execution remains serial and independently gated.
+
+## Scoped ownership repair — 30 November 2026
+
+Context: integrated ST-01 at `b91160753d` selects 995 cases against the unchanged
+800-case guardrail. All 697 API cases protect changed behavior; suppressing or
+sampling them is not justified. Unchanged canonical primitive units and unrelated
+v1 selection/timing/partition tools are pulled in by unconditional component unions.
+
+Decision: retain the persisted HTTP state invariants for changed callers; select
+complete Domain tests when canonical algorithms change through their existing
+owners. Route `pr_impact.py` and v2 configuration changes confined to `ownership`
+to complete declaration-ownership/runtime-routing tests plus existing execution
+failure and budget-boundary cases. Compare complete committed JSON before/after;
+any shared or unknown configuration change retains full CI tooling. Other tooling,
+runner, timing, qualification and workflows retain their full owner. Changed CI
+test functions retain every parameter; unreviewed helper/import changes and
+deletions block. CI-only ownership changes never select backend/database tests.
+
+Alternatives rejected: raising the cap, splitting execution to evade it, dropping
+API cases, and accepting skips. Consequences: routing is executable and covered by
+positive and adversarial tests; future broader changes may still exceed the cap.
+PostgreSQL gate, exact collection/execution accounting, required checks, independent
+review and separate release qualification remain unchanged. Local routing success
+does not certify hosted CI, PostgreSQL or ST-01 product delivery.

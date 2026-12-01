@@ -190,25 +190,25 @@ _require(
     'default     = "jewelai-preprod-google-generative-language-api-key"',
     "exact existing preprod Google secret ID",
 )
-_require(
+_forbid(
     preprod_services,
-    'TEXT_UNDERSTANDING_PROVIDER               = "google"',
-    "explicit preprod text-understanding provider",
+    'TEXT_UNDERSTANDING_PROVIDER',
+    "no Google Text Understanding in the preprod conversational API",
 )
-_require(
+_forbid(
     preprod_services,
-    'GOOGLE_TEXT_UNDERSTANDING_MODEL           = "gemini-3.1-flash-lite"',
-    "explicit preprod text-understanding model",
+    'GOOGLE_TEXT_UNDERSTANDING_MODEL',
+    "no Google Text Understanding model in the preprod conversational API",
 )
 _require(
     preprod_services,
     'name = "GOOGLE_GENERATIVE_LANGUAGE_API_KEY"',
-    "API receives the existing Google secret through Secret Manager",
+    "Google image worker keeps its separate generation credential",
 )
 _require(
     preprod_iam,
-    'toset(["api", "worker"])',
-    "Google secret access is limited to the API and generation worker",
+    'for_each  = local.google_generation_enabled ? toset(["worker"]) : toset([])',
+    "Google generation secret belongs to worker, not the conversational API",
 )
 # Cost-qualified preprod defaults must not silently restore the old HA/two-core bill.
 _require(
@@ -750,8 +750,8 @@ preprod_google_access = _resource(
 )
 _require(
     preprod_google_access,
-    'toset(["api", "worker"])',
-    "preprod Google secret limited to API text intake and generation worker",
+    'toset(["worker"])',
+    "preprod Google generation secret limited to image worker",
 )
 _require(
     preprod_google_access,
@@ -767,5 +767,21 @@ _forbid(cleanup_access, 'runtime["worker"].email', "worker object delete")
 database_access = _resource(iam, "google_secret_manager_secret_iam_member", "database_url")
 _forbid(database_access, '"web"', "web Secret Manager access")
 _forbid(database_access, '"task"', "task-delivery Secret Manager access")
+
+qwen = _read_preprod("qwen.tf")
+_require(qwen, "default     = null", "ST-01 disabled until explicit runtime selection")
+_require(qwen, 'ST01_CONVERSATION_PROVIDER         = "qwen"', "machine Qwen only")
+_require(preprod_services, "merge(local.database_env, local.qwen_environment,", "API Qwen wiring")
+_require(
+    preprod_services,
+    "var.api_max_instances * var.api_concurrency <= var.st01_qwen.serving_slots",
+    "finite serving capacity",
+)
+_require(
+    preprod_services,
+    'local.stt_enabled ? google_compute_network.stt["caller"].name : var.st01_qwen.network',
+    "preserve STT caller VPC",
+)
+_forbid(qwen, 'resource "', "Qwen config must not silently provision cloud services")
 
 print("Production, preprod bootstrap, and preprod Terraform safety invariants passed")

@@ -26,6 +26,7 @@ import {
 
 import { ApiClient, ApiError } from "./api";
 import { EnrichmentWorkspace } from "./EnrichmentWorkspace";
+import { LlmAdminPage } from "./LlmAdminPage";
 import { useAuth } from "./auth";
 import { getWebRuntimeConfig } from "./config";
 import { applyQuestionAnswer, type QuestionAnswer } from "./designUpdates";
@@ -291,6 +292,11 @@ function Shell() {
       <Outlet />
     </div>
   );
+}
+
+function AdminModelRoute() {
+  const api = useApi();
+  return <LlmAdminPage api={api} />;
 }
 
 function Dashboard() {
@@ -1547,6 +1553,7 @@ export function App() {
         <Route element={<Protected />}>
           <Route element={<Shell />}>
             <Route index element={<Dashboard />} />
+            <Route path="admin/llm" element={<AdminModelRoute />} />
             <Route
               path="organizations/:organizationId"
               element={<OrganizationProjects />}

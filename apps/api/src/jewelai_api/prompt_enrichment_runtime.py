@@ -170,6 +170,7 @@ class PromptEnrichmentRuntimeService:
         clock: Callable[[], datetime],
         uuid_factory: Callable[[], UUID],
         continuation_enabled: bool = False,
+        first_turn_knowledge=None,
     ):
         self.repository = repository
         self.artifacts = artifacts
@@ -181,6 +182,7 @@ class PromptEnrichmentRuntimeService:
         self._clock = clock
         self._uuid = uuid_factory
         self.continuation_enabled = continuation_enabled
+        self.first_turn_knowledge = first_turn_knowledge
 
     def _commit_verified(self, commit, build, **kwargs):
         """Construct the complete result against staged rows before their commit.

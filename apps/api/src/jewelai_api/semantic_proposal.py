@@ -102,6 +102,14 @@ _BINDINGS = {
 }
 
 
+def source_target_matches(model_target, parser_target):
+    """Compare lexical gemstone evidence without adopting Parser attachment hints."""
+    return model_target == parser_target or (
+        model_target == "stone.material"
+        and parser_target in {"center_stone.material", "side_stones.{group_id}.stones.material"}
+    )
+
+
 def _qualified_mapping(change, dictionary, runtime, locale):
     """A DIRECT release mapping or existing Dictionary supplies lexical meaning.
 
@@ -137,8 +145,128 @@ def _qualified_mapping(change, dictionary, runtime, locale):
     return ()
 
 
+def _source_conflicts(change, text, parsed):
+    """Find same-object contradictions outside the model's chosen source span.
+
+    Parser target hints alone cannot attach component metal to the body. Reuse
+    its original-offset ownership boundaries/anchors, and compare adjacent
+    material/color pairs as a conjunction: rejecting yellow gold does not reject
+    white gold. No negative candidate becomes a positive update or a winner.
+    """
+    from jewelai_parser import ownership_context, source_governance
+
+    if parsed is None or change.target not in _BINDINGS:
+        return (), ()
+
+    def body_scope(candidate):
+        span = candidate.evidence
+        left, right, anchors = ownership_context(text, span.start, span.end)
+        return not any(
+            left <= a < b <= right and owner not in {"product", "product_body"}
+            for a, b, owner, _ in anchors
+        )
+
+    def qualifiers(span, classification):
+        import re
+
+        other_target = {
+            "metal.material": "metal.color",
+            "metal.color": "metal.material",
+        }.get(change.target)
+        values = set()
+        if other_target is None:
+            return values
+        colors = {}
+        for other in parsed.candidates:
+            if (
+                other.target != other_target
+                or other.subject != "product_body"
+                or other.classification not in classification
+                or other.certainty != "explicit"
+                or not body_scope(other)
+            ):
+                continue
+            colors[(other.evidence.start, other.evidence.end)] = other.normalized_values
+            # Only immediate pre-material color / post-color material. A color
+            # elsewhere in the assertion must not qualify this prohibition.
+            start, end = (
+                (other.evidence.end, span.start)
+                if change.target == "metal.material"
+                else (span.end, other.evidence.start)
+            )
+            if start < end and text[start:end].isspace():
+                values.update(other.normalized_values)
+        if change.target == "metal.material":
+            # A coordinated modifier list shares its material: "no white and
+            # yellow gold" prohibits both, not just the nearest yellow token.
+            boundary = span.start
+            adjacent = True
+            for (start, end), normalized in sorted(colors.items(), reverse=True):
+                if end >= boundary:
+                    continue
+                gap = text[end:boundary]
+                if not (
+                    gap.isspace()
+                    if adjacent
+                    else re.fullmatch(r"\s*(?:and|or|и|или|,)\s*", gap, re.I)
+                ):
+                    break
+                values.update(normalized)
+                boundary, adjacent = start, False
+        return values
+
+    with source_governance(parsed.parse_version):
+        positive_qualifiers = (
+            qualifiers(change.source, {"requirement", "preference"})
+            if change.source is not None
+            else set()
+        )
+        conflicts = []
+        competing = []
+        for candidate in parsed.candidates:
+            if (
+                candidate.target != change.target
+                or candidate.subject != _BINDINGS[change.target][0]
+                or not body_scope(candidate)
+            ):
+                continue
+            # The model may omit a second value entirely. It cannot thereby
+            # choose the first value, even across a sentence/semicolon boundary.
+            # A rejected other value or a component's metal is not competition.
+            if candidate.classification in {"requirement", "preference"} and set(
+                candidate.normalized_values
+            ) - {str(change.value)}:
+                competing.append(candidate)
+            if (
+                candidate.classification != "prohibition"
+                or candidate.certainty != "explicit"
+                or str(change.value) not in candidate.normalized_values
+            ):
+                continue
+            negative_qualifiers = qualifiers(candidate.evidence, {"prohibition"})
+            if (
+                len(positive_qualifiers) == 1
+                and negative_qualifiers
+                and positive_qualifiers.isdisjoint(negative_qualifiers)
+            ):
+                continue
+            conflicts.append(candidate)
+        return tuple(conflicts), tuple(competing)
+
+
 def arbitrate(
-    proposal, *, text, parsed, revision, dictionary, runtime=None, locale="en", selections=()
+    proposal,
+    *,
+    text,
+    parsed,
+    revision,
+    dictionary,
+    runtime=None,
+    locale="en",
+    selections=(),
+    _legacy_source_proof=False,
+    _cross_span_checks=True,
+    _source_value_checks=True,
 ):
     """Compare actual independent evidence; agreement is not consent or authority.
 
@@ -149,9 +277,15 @@ def arbitrate(
     from .first_turn import (
         _CREATION,
         CreationFact,
+        _complete_nominal_tail,
+        _creation_assertion_end,
         _direct_creation_subject,
         creation_body_ownership,
     )
+
+    # Historical modes reproduce a complete historical proof, never a hybrid
+    # with current gemstone peer mapping. These switches are read-only internals.
+    _source_value_checks = _source_value_checks and _cross_span_checks and not _legacy_source_proof
 
     # Offsets are SO evidence, not model arithmetic. A compact model may quote
     # a phrase; only a UNIQUE exact occurrence can establish its source span.
@@ -178,11 +312,44 @@ def arbitrate(
     results = []
     products = [c for c in proposal.changes if c.target == "jewelry_type"]
     product = products[0] if len(products) == 1 else None
+    if not _legacy_source_proof and products and len({c.value for c in products}) == 1:
+        # A matching widget and raw phrase name the same product. Use a raw
+        # occurrence to verify body ownership, while each proposal keeps its
+        # original, separately checked source in the retained evidence.
+        product = next((c for c in products if c.source is not None), products[0])
+        if product.selection_index is not None and parsed is not None:
+            peers = [
+                c
+                for c in parsed.candidates
+                if c.target == "jewelry_type"
+                and c.normalized_values == (product.value,)
+                and c.certainty == "explicit"
+                and c.classification in {"requirement", "preference"}
+            ]
+            spans = {(c.evidence.start, c.evidence.end, c.evidence.text) for c in peers}
+            if len(spans) == 1:
+                start, end, phrase = next(iter(spans))
+                candidate = product.model_copy(
+                    update={
+                        "source": SourceSpan(start=start, end=end, text=phrase),
+                        "selection_index": None,
+                    }
+                )
+                if _qualified_mapping(candidate, dictionary, runtime, locale):
+                    product = candidate
     predicate = _CREATION.match(text)
+    if not _legacy_source_proof and predicate is None:
+        # A nominal initial design idea needs no imperative boilerplate. The
+        # same complete nominal grammar still rejects questions, alternatives,
+        # informational heads and unsupported actions; model intent is checked
+        # independently for every change below.
+        predicate = re.match(r"^\s*", text)
     source_selected = bool(
-        product is not None
+        parsed is not None
+        and product is not None
         and product.source is not None
         and predicate is not None
+        and (_legacy_source_proof or text[_creation_assertion_end(text, predicate) :][:1] != "?")
         and _direct_creation_subject(
             parsed,
             CreationFact(
@@ -197,6 +364,8 @@ def arbitrate(
             predicate,
         )
     )
+    literal_selection = False
+    literal_materials, literal_colors = [], []
     if product is not None and product.selection_index is not None and selections:
         # A separately retained dropdown can accompany a bare literal metal
         # phrase. Require full raw-span coverage: no hidden question, negation,
@@ -209,6 +378,11 @@ def arbitrate(
                 and change.disposition == "selection"
                 and change.operation == "set"
                 and text[change.source.start : change.source.end] == change.source.text
+                and (
+                    _legacy_source_proof
+                    or change.component == "product_body"
+                    and _qualified_mapping(change, dictionary, runtime, locale)
+                )
             ):
                 remaining[change.source.start : change.source.end] = " " * (
                     change.source.end - change.source.start
@@ -216,6 +390,41 @@ def arbitrate(
         import re
 
         source_selected = not re.sub(r"[\s.!]", "", "".join(remaining))
+        literal_selection = source_selected
+        if not _legacy_source_proof:
+            # With a typed product, prove the body phrase at the start of the
+            # original text. Stone adjuncts may follow, but cannot borrow that
+            # phrase's body ownership. Nothing is erased on the model's say-so.
+            def literal_sources(target):
+                return tuple(
+                    c.source
+                    for c in proposal.changes
+                    if c.target == target
+                    and c.source is not None
+                    and c.component == "product_body"
+                    and c.disposition == "selection"
+                    and c.operation == "set"
+                    and text[c.source.start : c.source.end] == c.source.text
+                    and _qualified_mapping(c, dictionary, runtime, locale)
+                )
+
+            for material in literal_sources("metal.material"):
+                for color in (None, *literal_sources("metal.color")):
+                    start = material.start
+                    if color is not None:
+                        if color.end > material.start or text[color.end : material.start].strip():
+                            continue
+                        start = color.start
+                    end = len(text.rstrip(" \t\r\n.!"))
+                    if (
+                        not text[:start].strip()
+                        and parsed is not None
+                        and _complete_nominal_tail(parsed, material.end, end)
+                    ):
+                        literal_materials.append(material)
+                        if color is not None:
+                            literal_colors.append(color)
+            source_selected = literal_selection = bool(literal_materials)
 
     def verified_sources(target):
         return tuple(
@@ -229,15 +438,18 @@ def arbitrate(
 
     materials = verified_sources("metal.material")
     colors = (None, *verified_sources("metal.color"))
-    literal_selection = bool(product and product.selection_index is not None and source_selected)
     for c in proposal.changes:
         # Ownership belongs to this exact source occurrence, not the first
         # same-valued material/color proposal elsewhere in the utterance.
-        body_owned = literal_selection or any(
+        body_owned = (
+            literal_selection and (_legacy_source_proof or c.source in literal_materials)
+        ) or any(
             creation_body_ownership(text, product.source if product else None, c.source, color)[0]
             for color in colors
         )
-        color_owned = literal_selection or any(
+        color_owned = (
+            literal_selection and (_legacy_source_proof or c.source in literal_colors)
+        ) or any(
             creation_body_ownership(text, product.source if product else None, material, c.source)[
                 1
             ]
@@ -250,21 +462,34 @@ def arbitrate(
                 if c.source is not None
                 and p.evidence.start < c.source.end
                 and c.source.start < p.evidence.end
-                and p.target == c.target
+                and (
+                    source_target_matches(c.target, p.target)
+                    if _source_value_checks
+                    else p.target == c.target
+                )
             )
             if parsed
             else ()
         )
-        ids = tuple(p.candidate_id for p in peers)
+        prohibitions, alternatives = (
+            _source_conflicts(c, text, parsed) if _cross_span_checks else ((), ())
+        )
+        ids = tuple(dict.fromkeys(p.candidate_id for p in (*peers, *prohibitions, *alternatives)))
         mappings = ()
         if proposal.based_on_revision != revision.revision_id:
             outcome, reason = "NO_COMMIT", "invalid_revision"
-        elif c.source is not None and text[c.source.start : c.source.end] != c.source.text:
+        elif c.source is not None and (
+            c.source.end > len(text) or text[c.source.start : c.source.end] != c.source.text
+        ):
             outcome, reason = "NO_COMMIT", "source_mismatch"
         elif c.source is None and c.selection_index is None:
             outcome, reason = "CLARIFY", "source_mismatch"
         elif proposal.intent != "creation" or c.disposition != "selection" or c.operation != "set":
             outcome, reason = "NO_COMMIT", "not_a_selection"
+        elif prohibitions:
+            outcome, reason = "CLARIFY", "interpreter_disagreement"
+        elif alternatives:
+            outcome, reason = "CLARIFY", "competing_values"
         elif c.selection_index is not None:
             selected = (
                 selections[c.selection_index] if len(selections) > c.selection_index else None
@@ -303,6 +528,14 @@ def arbitrate(
             p.classification not in {"requirement", "preference"} or p.certainty != "explicit"
             for p in peers
         ):
+            outcome, reason = "CLARIFY", "interpreter_disagreement"
+        elif (
+            _source_value_checks
+            and c.target not in _BINDINGS
+            and any(p.normalized_values and str(c.value) not in p.normalized_values for p in peers)
+        ):
+            # Unallocated is not synonymous with source-backed. Preserve the
+            # model proposal, but identify a contradictory gemstone explicitly.
             outcome, reason = "CLARIFY", "interpreter_disagreement"
         elif c.target not in _BINDINGS:
             outcome, reason = (
@@ -352,7 +585,9 @@ def arbitrate(
                 parser_candidate_ids=ids,
                 mapping_ids=mappings,
                 source_span=c.source
-                if c.source is not None and text[c.source.start : c.source.end] == c.source.text
+                if c.source is not None
+                and c.source.end <= len(text)
+                and text[c.source.start : c.source.end] == c.source.text
                 else None,
             )
         )
