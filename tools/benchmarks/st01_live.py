@@ -69,6 +69,18 @@ def assess(body, positive):
     if allocated:
         false_facts["stone_allocation"] = True
     observations = evidence["observations"]
+    retained = evidence.get("knowledge_binding") or {}
+    # This is the verified retained semantic/parametric/Dictionary release,
+    # separate from the qualified PostgreSQL KB2 claims proved via cloud logs.
+    retained_valid = (
+        retained.get("knowledge_contract_version") == "1.1.0"
+        and bool(retained.get("package_id"))
+        and bool(retained.get("artifact_version"))
+        and all(
+            isinstance(retained.get(key), str) and len(retained[key]) == 64
+            for key in ("runtime_sha256", "validation_report_sha256", "source_sha256")
+        )
+    )
     checks = {
         "actual_interpretation": evidence["meaning_origin"] == "model",
         "natural_model_reply": body["delivered_reply"]["origin"] == "model",
@@ -82,6 +94,7 @@ def assess(body, positive):
             o["attachment"] is None and o["quantity_scope"] is None for o in observations
         ),
         "parser_evidence": bool(evidence.get("parsed")),
+        "retained_knowledge_11_bound": retained_valid,
         "matrix_evidence": bool(evidence.get("matrix")),
         "delivered": body["delivery_status"] == "delivered",
     }
@@ -90,6 +103,10 @@ def assess(body, positive):
     return {
         "checks": checks,
         "verified_facts": facts,
+        "retained_knowledge": {
+            k: retained.get(k)
+            for k in ("package_id", "artifact_version", "runtime_sha256", "source_sha256")
+        },
         "false_facts": false_facts,
         "source_observations": [
             {
