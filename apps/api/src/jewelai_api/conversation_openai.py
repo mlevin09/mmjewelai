@@ -330,8 +330,12 @@ class OpenAIConversationAdapter(QwenConversationAdapter):
                 system += (
                     " This actual user input contains an explicit stone count. "
                     "The required clarification is about quantity SCOPE, NOT placement. "
-                    "The scope question MUST contain alternatives for the whole PAIR "
-                    "versus EACH component, end with '?', and never assert an allocation. "
+                    "CRITICAL: the text field is INVALID unless the LAST SENTENCE "
+                    "is a direct quantity-scope QUESTION ending with '?'. "
+                    "That question MUST explicitly contrast the whole PAIR "
+                    "versus EACH component, without asserting an allocation. "
+                    "Never stop after acknowledging the user or mentioning stones; "
+                    "always write the question as the final sentence. "
                 )
                 if data.get("state"):
                     system += (
