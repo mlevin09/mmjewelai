@@ -299,11 +299,32 @@ def arbitrate(
             hits = tuple(re.finditer(re.escape(change.source_phrase), text))
             if len(hits) == 1:
                 match = hits[0]
+                start, end, phrase = match.start(), match.end(), match.group()
+                if (
+                    change.target == "jewelry_type"
+                    and change.component == "product"
+                    and change.disposition == "selection"
+                    and parsed is not None
+                ):
+                    # A model may quote a modifier-rich noun phrase rather than
+                    # just the product noun. The unique independent Parser noun
+                    # owns jewelry_type; metal/color spans retain their own
+                    # separate ownership and must never be smuggled into it.
+                    nouns = {
+                        (c.evidence.start, c.evidence.end, c.evidence.text)
+                        for c in parsed.candidates
+                        if c.target == "jewelry_type"
+                        and c.normalized_values == (change.value,)
+                        and c.subject == "product"
+                        and c.certainty == "explicit"
+                        and c.classification in {"requirement", "preference"}
+                        and start <= c.evidence.start < c.evidence.end <= end
+                    }
+                    if len(nouns) == 1:
+                        start, end, phrase = next(iter(nouns))
                 change = change.model_copy(
                     update={
-                        "source": SourceSpan(
-                            start=match.start(), end=match.end(), text=match.group()
-                        ),
+                        "source": SourceSpan(start=start, end=end, text=phrase),
                         "source_phrase": None,
                     }
                 )
