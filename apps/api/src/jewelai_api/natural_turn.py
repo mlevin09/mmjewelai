@@ -451,7 +451,7 @@ def checked_reply(
         "четырьмя": 4,
     }
     for word in re.finditer(
-        r"\b(?:two|three|four|два|две|двумя|три|тремя|четыре|четырьмя)\b",
+        r"(?<![-\w])(?:two|three|four|два|две|двумя|три|тремя|четыре|четырьмя)(?![-\w])",
         draft.text,
         re.I,
     ):

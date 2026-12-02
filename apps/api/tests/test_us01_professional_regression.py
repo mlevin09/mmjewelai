@@ -114,6 +114,37 @@ def test_professional_source_does_not_turn_information_or_alternatives_into_sele
     assert all(d.outcome != "ACCEPT" for d in arbitrate(proposal, **args))
 
 
+def test_three_quarter_view_is_not_a_stone_count(context_inputs):
+    _, args = inputs(context_inputs, PROFESSIONAL_REQUEST)
+    runtime = args["runtime"]
+    request = NaturalTurnRequest(
+        schema_version="2.0.0",
+        turn_id=uuid4(),
+        expected_revision_id=args["revision"].revision_id,
+        original_text=PROFESSIONAL_REQUEST,
+    )
+    observations = source_evidence(request, args["parsed"], runtime, "en")
+    draft = UntrustedConversationDraft(
+        text="How should the sapphires be arranged for the three-quarter view?",
+        provider="qwen",
+        model="test",
+        prompt_version=REPLY_VERSION,
+    )
+    assert (
+        checked_reply(
+            draft,
+            (),
+            service=SimpleNamespace(artifacts=SimpleNamespace(dictionary=args["dictionary"])),
+            revision=args["revision"],
+            runtime=runtime,
+            locale="en",
+            observations=observations,
+            new_delivery=True,
+        )
+        == draft
+    )
+
+
 def test_model_cannot_invent_spelled_out_sapphire_quantity(context_inputs):
     _, args = inputs(context_inputs, PROFESSIONAL_REQUEST)
     runtime = args["runtime"]
