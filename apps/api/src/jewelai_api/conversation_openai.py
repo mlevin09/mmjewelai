@@ -268,8 +268,13 @@ class OpenAIConversationAdapter(QwenConversationAdapter):
             )
         elif "state" in data:
             system += (
-                " Acknowledge every saved jewelry type and metal material/color from state "
-                "in a short factual sentence, separate from source-only details. "
+                " The reply MUST start with ONE short sentence containing ONLY "
+                "accepted/saved jewelry type and body-metal material/color from state. "
+                "No unsaved stones, cuts, purity, render style or descriptions in "
+                "that first saved-facts sentence. Never mix source-only details "
+                "into a broad 'I acknowledge the design' sentence. "
+                "In a SECOND sentence use 'You mentioned' or 'Вы упомянули' "
+                "before any source-only gemstone facts, then ask a direct question. "
                 "If state is empty, acknowledge the original question "
                 "without claiming a selection. "
                 "Use concrete jewelry terms, not 'all/everything saved', and never claim "
@@ -285,13 +290,53 @@ class OpenAIConversationAdapter(QwenConversationAdapter):
                 "of a selected or saved design. Do not copy sample quantities "
                 "or specific gemstone details from instructions. "
                 "Do not reuse illustrative jewelry facts or quantities from instructions. "
-                "If no stone COUNT appears in the actual user's request, do NOT ask "
-                "how a specific quantity is distributed across earrings. "
-                "Ask about the stone arrangement without an invented count instead. "
-                "When state has NO saved facts, start with 'Пока параметры не сохранены.' "
-                "or 'No design details have been saved yet.' before mentioning the stones. "
                 "The acknowledgement and source-only sentence MUST be separate."
             )
+            if data.get("state"):
+                system += (
+                    " The committed State contains saved design facts. Explicitly "
+                    "acknowledge them and NEVER say that no design facts were saved."
+                )
+            else:
+                system += (
+                    " The committed State is EMPTY. Do not claim any design fact "
+                    "is saved or selected."
+                )
+            if data.get("locale") == "en":
+                system += (
+                    " Reply entirely in English with English vocabulary and "
+                    "sentences. Never produce Cyrillic or Russian words."
+                )
+            elif data.get("locale") == "ru":
+                system += (
+                    " Reply entirely in Russian with Russian sentences, "
+                    "retaining source jewelry terms only when necessary."
+                )
+            # Count instructions must be driven by this turn's retained,
+            # source-backed observations, not an example number or LLM guess.
+            source_details = data.get("arbitration", {}).get("source_only_details", [])
+            has_source_count = any(
+                type(detail.get("count")) is int
+                for detail in source_details
+                if isinstance(detail, dict)
+            )
+            if has_source_count:
+                system += (
+                    " This actual user input contains an explicit stone count. "
+                    "The required clarification is about quantity SCOPE, NOT placement: "
+                    "ask whether the stated number is for the whole PAIR or for EACH "
+                    "earring (Russian: на пару или на каждую серьгу). "
+                    "The scope question MUST contain both alternatives and end with '?'. "
+                    "Do not merely ask how stones should be arranged. "
+                    "Do not assert a quantity allocation."
+                )
+            else:
+                system += (
+                    " No stone count is source-backed in this user input. "
+                    "Never invent or mention a quantity or ask about PAIR-versus-EACH "
+                    "allocation of a non-existent count. "
+                    "Ask about stone arrangement without numbers when applicable."
+                )
         return {
             "model": self.config.request_model,
             "messages": [

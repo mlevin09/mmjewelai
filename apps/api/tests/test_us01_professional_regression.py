@@ -159,10 +159,7 @@ def test_model_cannot_invent_spelled_out_sapphire_quantity(context_inputs):
     observations = source_evidence(request, args["parsed"], runtime, locale)
     assert not any(o.kind == "count" for o in observations)
     draft = UntrustedConversationDraft(
-        text=(
-            "No design details have been saved yet. You mentioned two sapphires — "
-            "are those for the pair or for each earring?"
-        ),
+        text=("You mentioned two sapphires — are those for the pair or for each earring?"),
         provider="qwen",
         model="test",
         prompt_version=REPLY_VERSION,
@@ -178,3 +175,39 @@ def test_model_cannot_invent_spelled_out_sapphire_quantity(context_inputs):
             observations=observations,
             new_delivery=True,
         )
+
+
+def test_openai_reply_guidance_is_determined_by_source_count_and_locale():
+    from jewelai_api.conversation_openai import OpenAIConversationAdapter, OpenAIConversationConfig
+
+    adapter = OpenAIConversationAdapter(
+        OpenAIConversationConfig(
+            profile_id="source-scoped",
+            model="gpt-4o-mini-2024-07-18",
+        )
+    )
+    try:
+        common = {
+            "locale": "en",
+            "state": [{"target": "jewelry_type", "value": "earrings"}],
+            "arbitration": {"source_only_details": [{"quote": "sapphires", "count": None}]},
+        }
+        no_count = adapter._payload("", common, phase="reply", schema={})["messages"][0]["content"]
+        assert "No stone count is source-backed" in no_count
+        assert "Reply entirely in English" in no_count
+        assert "NEVER say that no design facts were saved" in no_count
+        assert "quantity SCOPE, NOT placement" not in no_count
+        counted = {
+            **common,
+            "locale": "ru",
+            "arbitration": {"source_only_details": [{"quote": "двумя", "count": 2}]},
+        }
+        with_count = adapter._payload("", counted, phase="reply", schema={})["messages"][0][
+            "content"
+        ]
+        assert "quantity SCOPE, NOT placement" in with_count
+        assert "Reply entirely in Russian" in with_count
+        assert "No stone count is source-backed" not in with_count
+        assert "два сапфира" not in with_count.lower()
+    finally:
+        adapter.close()

@@ -38,8 +38,20 @@ async function run(){
   await page.getByRole("button",{name:"Create organization"}).click();
   await page.getByRole("heading",{name:"Projects",exact:true}).waitFor({timeout:30000});
   await page.getByLabel("Project name").fill("US01 only browser E2E");
+  const projectCreated=page.waitForResponse(
+    r=>r.request().method()==="POST"&&r.url().includes("/projects"),
+    {timeout:30000}
+  );
   await page.getByRole("button",{name:"Create project"}).click();
-  await page.getByRole("link",{name:/View design sessions/}).first().click();
+  const projectResponse=await projectCreated;
+  assert([200,201].includes(projectResponse.status()),"Project creation failed HTTP "+projectResponse.status());
+  const sessionsHeading=page.getByRole("heading",{name:"Design sessions"});
+  const projectLink=page.getByRole("link",{name:/View design sessions/}).first();
+  await Promise.race([
+    sessionsHeading.waitFor({timeout:30000}).then(()=>true).catch(()=>false),
+    projectLink.waitFor({timeout:30000}).then(()=>true).catch(()=>false)
+  ]);
+  if(!(await sessionsHeading.isVisible())) await projectLink.click();
   for(let i=0;i<cases.length;i++){
    const [locale,source,positive,roleId]=cases[i],start=Date.now();
    try{
