@@ -434,6 +434,29 @@ def checked_reply(
     }
     mentions = {v for o in observations for v in o.normalized_values}
     counts = {o.count for o in observations if o.kind == "count"}
+    # A model can produce a spelled-out number absent from the user's text.
+    # Numeric digit validation below does not catch "two sapphires".
+    # Normalize count words independently of model proposals and reject
+    # unsupported quantities, regardless of question/uncertainty phrasing.
+    count_words = {
+        "two": 2,
+        "three": 3,
+        "four": 4,
+        "два": 2,
+        "две": 2,
+        "двумя": 2,
+        "три": 3,
+        "тремя": 3,
+        "четыре": 4,
+        "четырьмя": 4,
+    }
+    for word in re.finditer(
+        r"\b(?:two|three|four|два|две|двумя|три|тремя|четыре|четырьмя)\b",
+        draft.text,
+        re.I,
+    ):
+        if count_words[word.group().casefold()] not in counts:
+            raise ValueError("Reply contains unchecked numeric facts")
     # A generic "everything was saved" claim cannot be verified by checking
     # only the three writable initial targets. Stone/count observations remain
     # unresolved in US-01 even when the jewelry/body-metal facts are committed.
@@ -1373,10 +1396,11 @@ _REPLY_REWRITE_FEEDBACK = {
         "Omit measurements; ask about the mentioned count without assigning it."
     ),
     "Reply contains unchecked numeric facts": (
-        "Use only the mentioned count in a direct quantity question, without calculations."
+        "Use a number only when explicitly present in original_text; "
+        "otherwise ask about stone arrangement without any count."
     ),
     "Reply did not address the unresolved quantity scope": (
-        "Ask whether the mentioned count is for the pair or for each earring."
+        "Ask about pair-versus-each quantity only if original_text explicitly included the count."
     ),
     "Reply asserts an unresolved quantity scope": (
         "Put pair/each alternatives only in a separate direct question ending in '?'."

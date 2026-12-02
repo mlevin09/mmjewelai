@@ -58,6 +58,60 @@ def refine_metal_sources(proposal, *, text, parsed, runtime, locale):
             continue
         hits = tuple(re.finditer(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)", text))
         if len(hits) != 1:
+            # A color term may also describe the rendering background. Locate
+            # the product-body color only when a UNIQUE source-quoted metal
+            # material contains the independently matched adjacent color+metal
+            # pair. Never choose the first repeated word by position.
+            matched = set()
+            if change.target == "metal.color":
+                for sibling in proposal.changes:
+                    if (
+                        sibling.target != "metal.material"
+                        or sibling.component != "product_body"
+                        or sibling.source_phrase is None
+                    ):
+                        continue
+                    quote_hits = tuple(re.finditer(re.escape(sibling.source_phrase), text))
+                    if len(quote_hits) != 1:
+                        continue
+                    quote = quote_hits[0]
+                    colors = [
+                        c
+                        for c in parsed.candidates
+                        if c.target == "metal.color"
+                        and c.subject == "product_body"
+                        and c.normalized_values == (change.value,)
+                        and quote.start() <= c.evidence.start < c.evidence.end <= quote.end()
+                        and direct(c, "metal_color")
+                    ]
+                    materials = [
+                        c
+                        for c in parsed.candidates
+                        if c.target == "metal.material"
+                        and c.subject == "product_body"
+                        and c.normalized_values == (sibling.value,)
+                        and quote.start() <= c.evidence.start < c.evidence.end <= quote.end()
+                        and direct(c, "metal_material")
+                    ]
+                    for color in colors:
+                        for material in materials:
+                            if (
+                                color.evidence.end < material.evidence.start
+                                and text[color.evidence.end : material.evidence.start].isspace()
+                                and material.evidence.end == quote.end()
+                                and color.evidence.text.casefold() == phrase.casefold()
+                            ):
+                                matched.add(
+                                    (color.evidence.start, color.evidence.end, color.evidence.text)
+                                )
+            if len(matched) == 1:
+                start, end, raw = next(iter(matched))
+                change = change.model_copy(
+                    update={
+                        "source": SourceSpan(start=start, end=end, text=raw),
+                        "source_phrase": None,
+                    }
+                )
             changes.append(change)
             continue
         quote = hits[0]
@@ -79,7 +133,16 @@ def refine_metal_sources(proposal, *, text, parsed, runtime, locale):
                 if material.target != "metal.material" or not direct(material, "metal_material"):
                     continue
                 if (
-                    color.evidence.start == quote.start()
+                    (
+                        color.evidence.start == quote.start()
+                        or bool(
+                            re.fullmatch(
+                                r"\s*\d{1,2}\s*(?:k|kt|karat)\s+",
+                                text[quote.start() : color.evidence.start],
+                                re.I,
+                            )
+                        )
+                    )
                     and material.evidence.end == quote.end()
                     and color.evidence.end < material.evidence.start
                     and text[color.evidence.end : material.evidence.start].isspace()
@@ -218,15 +281,13 @@ class OpenAIConversationAdapter(QwenConversationAdapter):
                 "For other products ask about their unresolved scope without inventing a pair. "
                 "Mention only source-backed counts, never divide them or assert an allocation. "
                 "Keep this turn to acknowledgment and that question; no extra properties/advice. "
-                "A sentence saying 'you want earrings with two sapphires' or "
-                "'вы хотите серьги с двумя сапфирами' is NOT allowed: it treats "
-                "source-only stones as selected. "
-                "EXACT STYLE EXAMPLE for Russian saved earrings/gold/white: "
-                "'Сохранены серьги из белого золота. Вы упомянули два сапфира — "
-                "это количество для пары или для каждой серьги?' "
-                "EXACT STYLE EXAMPLE for English saved earrings/gold/white: "
-                "'I saved your white gold earrings. You mentioned two sapphires — "
-                "are those for the pair or for each earring?' "
+                "Never state that a source-only stone type or quantity is part "
+                "of a selected or saved design. Do not copy sample quantities "
+                "or specific gemstone details from instructions. "
+                "Do not reuse illustrative jewelry facts or quantities from instructions. "
+                "If no stone COUNT appears in the actual user's request, do NOT ask "
+                "how a specific quantity is distributed across earrings. "
+                "Ask about the stone arrangement without an invented count instead. "
                 "When state has NO saved facts, start with 'Пока параметры не сохранены.' "
                 "or 'No design details have been saved yet.' before mentioning the stones. "
                 "The acknowledgement and source-only sentence MUST be separate."

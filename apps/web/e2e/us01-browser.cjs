@@ -2,11 +2,15 @@
 const {chromium}=require(process.env.JEWELAI_PLAYWRIGHT_MODULE||"playwright");
 const assert=require("node:assert/strict"),crypto=require("node:crypto");
 const WEB="https://preprod.jewellai.online", API="https://api.preprod.jewellai.online";
+const PROFESSIONAL_REQUEST="Design an elegant pair of 18K white gold earrings featuring oval-cut, deep cornflower-blue sapphires complemented by round brilliant-cut and pear-shaped diamonds. A contemporary interpretation of classic fine jewelry, with balanced proportions, refined composition, delicate prong settings and minimal visible metal. Ensure a structurally sound, manufacturable design. Photorealistic jewelry rendering, realistic gemstone optics, three-quarter view, clean white background.";
 const cases=[
-["ru","Хочу элегантные серьги из белого золота с двумя сапфирами",true],
-["en","I want elegant white gold earrings with two sapphires",true],
-["ru","Подойдут ли серьги из белого золота с двумя сапфирами?",false],
-["en","Would white gold earrings with two sapphires work?",false]];
+["ru","Хочу элегантные серьги из белого золота с двумя сапфирами",true,"RR-C25"],
+["en","I want elegant white gold earrings with two sapphires",true,"RR-C25"],
+["ru","Подойдут ли серьги из белого золота с двумя сапфирами?",false,"RR-C25"],
+["en","Would white gold earrings with two sapphires work?",false,"RR-C25"],
+["en",PROFESSIONAL_REQUEST,true,"RR-C25"],
+["en",PROFESSIONAL_REQUEST,true,"RR-C02"],
+["en",PROFESSIONAL_REQUEST,true,"RR-C04"]];
 const report=x=>console.log("US01_BROWSER "+JSON.stringify(x));
 async function run(){
  let browser,token,key,ctx;
@@ -37,9 +41,10 @@ async function run(){
   await page.getByRole("button",{name:"Create project"}).click();
   await page.getByRole("link",{name:/View design sessions/}).first().click();
   for(let i=0;i<cases.length;i++){
-   const [locale,source,positive]=cases[i],start=Date.now();
+   const [locale,source,positive,roleId]=cases[i],start=Date.now();
    try{
     await page.getByRole("heading",{name:"Design sessions"}).waitFor({timeout:30000});
+    await page.getByLabel("Conversation role").selectOption(roleId);
     await page.getByLabel("Language").selectOption(locale);
     await page.getByRole("button",{name:"Start session"}).click();
     const ru=locale==="ru";
@@ -58,6 +63,11 @@ async function run(){
     const facts={type:design.jewelry_type?.value,metal:design.metal?.material?.value,color:design.metal?.color?.value};
     assert.deepEqual(facts,positive?{type:'earrings',metal:'gold',color:'white'}:{type:undefined,metal:undefined,color:undefined});
     assert(!design.side_stones || Object.keys(design.side_stones).length===0,'Invented side-stone allocation');
+    if(source===PROFESSIONAL_REQUEST){
+      assert.notEqual(data.current_brief,"No design facts accepted yet.","Professional request lost every explicit fact");
+      assert(!/\b(two|2|два|две|двумя)\b/i.test(data.delivered_reply.text),"Model invented sapphire count not in original request");
+      assert(!data.evidence.observations.some(o=>o.kind==="count"),"Original professional request was assigned a fabricated count");
+    }
     const receipt=page.getByRole("region",{name:ru?"Проверенное первое сообщение":"Verified first turn"});
     await receipt.waitFor({timeout:90000});
     await receipt.getByRole("heading",{name:ru?"Сохранённый ответ модели":"Saved model reply"}).waitFor();

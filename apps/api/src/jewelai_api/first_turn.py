@@ -293,6 +293,68 @@ def _direct_creation_subject(parsed, product, predicate):
     return _complete_nominal_tail(parsed, product.end, end)
 
 
+def _professional_creation_subject(parsed, product, predicate):
+    """Allow explicit design briefs with modifier-rich direct product nouns.
+
+    Source-independent safety boundary: require a creation verb, one explicit
+    noun in its opening clause, no competing jewelry noun, and no informational
+    or alternative framing. Arbitrary model interpretation alone never grants
+    product authority. This does not parse or accept the later design details.
+    """
+    if predicate is None or product is None:
+        return False
+    text = parsed.original_text
+    end = _creation_assertion_end(text, predicate)
+    if not predicate.end() <= product.start < product.end <= end:
+        return False
+    if product.start - predicate.end() > 110:
+        return False
+    prefix = text[predicate.end() : product.start]
+    if re.search(
+        r"[?!;:]|\b(?:about|guide|information|advice|whether|why|how|compare|versus|or|not|without|to)\b",
+        prefix,
+        re.I,
+    ):
+        return False
+    if re.search(
+        r"\b(?:or|versus|instead of|whether|maybe|perhaps|not)\b|\?",
+        text[predicate.end() : end],
+        re.I,
+    ):
+        return False
+    if len(prefix.split()) > 10:
+        return False
+    if (
+        len(
+            {
+                c.normalized_values[0]
+                for c in parsed.candidates
+                if c.target == "jewelry_type"
+                and c.normalized_values
+                and c.certainty == "explicit"
+                and predicate.end() <= c.evidence.start < end
+            }
+        )
+        != 1
+    ):
+        return False
+    # The first noun must be the direct item being designed. Permit nominal
+    # modifiers only before it; unknown prepositional heads cannot be skipped.
+    if re.search(r"\b(?:for|with|regarding|concerning|on|at|into|from)\b", prefix, re.I):
+        return False
+    # A modifier-rich brief must still include a real product-body material
+    # or a recognized product property before the noun. This avoids widening
+    # generic "design a guide" statements into acceptance.
+    return any(
+        c.target in {"metal.material", "metal.color"}
+        and c.subject == "product_body"
+        and c.certainty == "explicit"
+        and c.classification in {"requirement", "preference"}
+        and predicate.end() <= c.evidence.start < c.evidence.end <= product.start
+        for c in parsed.candidates
+    )
+
+
 def creation_facts(parsed, runtime):
     """Recompute from source spans and compiled mappings, not Policy.effect prose."""
     predicate = _CREATION.match(parsed.original_text)
