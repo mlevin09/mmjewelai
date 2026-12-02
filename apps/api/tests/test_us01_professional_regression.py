@@ -99,6 +99,7 @@ def test_professional_creation_preserves_explicit_core_facts(
     "prompt",
     [
         "Design a guide to 18K white gold earrings featuring sapphires.",
+        "Design an overview of 18K white gold earrings featuring sapphires.",
         "Design an information article about 18K white gold earrings featuring sapphires.",
         "Design 18K white gold earrings or a ring with sapphires.",
     ],

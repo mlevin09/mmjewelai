@@ -310,11 +310,7 @@ def _professional_creation_subject(parsed, product, predicate):
     if product.start - predicate.end() > 110:
         return False
     prefix = text[predicate.end() : product.start]
-    if re.search(
-        r"[?!;:]|\b(?:about|guide|information|advice|whether|why|how|compare|versus|or|not|without|to)\b",
-        prefix,
-        re.I,
-    ):
+    if len(prefix.split()) > 10:
         return False
     if re.search(
         r"\b(?:or|versus|instead of|whether|maybe|perhaps|not)\b|\?",
@@ -322,7 +318,56 @@ def _professional_creation_subject(parsed, product, predicate):
         re.I,
     ):
         return False
-    if len(prefix.split()) > 10:
+    # Only the *noun phrase* preceding the independently parsed item may
+    # establish direct-object ownership. Erase recognized lexical metal/style
+    # modifiers, a literal karat mark, determiners and "pair of"; all remaining
+    # words must be ordinary descriptive adjectives, not arbitrary nouns or
+    # an information/comparison prepositional head.
+    remaining = list(prefix)
+    for candidate in parsed.candidates:
+        evidence = candidate.evidence
+        modifier = (
+            candidate.target in {"metal.material", "metal.color"}
+            and candidate.subject == "product_body"
+            or candidate.target == "style"
+            and candidate.subject == "overall_design"
+        )
+        if (
+            modifier
+            and candidate.certainty == "explicit"
+            and candidate.classification in {"requirement", "preference"}
+            and predicate.end() <= evidence.start < evidence.end <= product.start
+        ):
+            left = evidence.start - predicate.end()
+            right = evidence.end - predicate.end()
+            remaining[left:right] = " " * (right - left)
+    cleaned = "".join(remaining)
+    cleaned = re.sub(r"\b\d{1,2}\s*(?:k|kt|karat)\b", " ", cleaned, flags=re.I)
+    cleaned = re.sub(r"\bpair\s+of\b", " ", cleaned, flags=re.I)
+    cleaned = re.sub(r"\b(?:a|an|the|some)\b", " ", cleaned, flags=re.I)
+    tokens = re.findall(r"[^\W_]+(?:-[^\W_]+)*", cleaned.casefold())
+    ordinary_adjectives = {
+        "elegant",
+        "refined",
+        "modern",
+        "contemporary",
+        "classic",
+        "sophisticated",
+        "luxurious",
+        "delicate",
+        "minimal",
+        "simple",
+        "sleek",
+        "fine",
+        "premium",
+        "beautiful",
+        "timeless",
+    }
+    if len(tokens) > 3 or any(
+        word not in ordinary_adjectives
+        and not re.search(r"(?:ant|ent|ous|ful|less|ic|ive|al|ed)$", word)
+        for word in tokens
+    ):
         return False
     if (
         len(
