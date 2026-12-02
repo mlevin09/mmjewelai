@@ -432,6 +432,20 @@ def checked_reply(
         for e in project_revision(revision).specification_entries
         if e.applicability == "value"
     }
+    # A fluent reply in the wrong language or an empty-State claim against
+    # actual saved facts cannot satisfy the user's first-turn contract.
+    if locale == "en" and re.search(r"[\u0400-\u052F]", draft.text):
+        raise ValueError("Reply language does not match session locale")
+    if locale == "ru" and not re.search(r"[\u0400-\u052F]", draft.text):
+        raise ValueError("Reply language does not match session locale")
+    if known and re.search(
+        r"(?:\bno design (?:details|facts) (?:have been |were )?saved\b|"
+        r"\bnothing (?:has been |was )?saved\b|"
+        r"пока параметры не сохранены|принятых сведений пока нет)",
+        draft.text,
+        re.I,
+    ):
+        raise ValueError("Reply contradicts committed State")
     mentions = {v for o in observations for v in o.normalized_values}
     counts = {o.count for o in observations if o.kind == "count"}
     # A model can produce a spelled-out number absent from the user's text.
@@ -1389,6 +1403,10 @@ _REPLY_REWRITE_FEEDBACK = {
         "Keep saved facts in a separate sentence; introduce source-only terms as mentioned."
     ),
     "Reply contradicts committed State": "Acknowledge the saved values without negating them.",
+    "Reply language does not match session locale": (
+        "Regenerate the reply exclusively in the session locale, preserving "
+        "only source-backed jewelry facts."
+    ),
     "Reply does not acknowledge the actual committed critical facts": (
         "Explicitly acknowledge each saved jewelry type and body metal material/color."
     ),
@@ -1400,7 +1418,8 @@ _REPLY_REWRITE_FEEDBACK = {
         "otherwise ask about stone arrangement without any count."
     ),
     "Reply did not address the unresolved quantity scope": (
-        "Ask about pair-versus-each quantity only if original_text explicitly included the count."
+        "The original user input specifies a count. Ask whether this count is "
+        "for the PAIR or EACH earring; do not ask only about stone placement."
     ),
     "Reply asserts an unresolved quantity scope": (
         "Put pair/each alternatives only in a separate direct question ending in '?'."
