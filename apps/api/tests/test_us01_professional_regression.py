@@ -220,3 +220,55 @@ def test_openai_reply_guidance_is_determined_by_source_count_and_locale():
         assert "Do NOT name earrings" in empty
     finally:
         adapter.close()
+
+
+@pytest.mark.parametrize(
+    ("candidate_reply", "valid"),
+    [
+        (
+            "I understand you're considering a design with sapphires. "
+            "You mentioned sapphires. How should the stones be arranged?",
+            True,
+        ),
+        (
+            "I understand you're considering a design with two sapphires. "
+            "You mentioned sapphires. How should the stones be arranged?",
+            False,
+        ),
+    ],
+)
+def test_conditional_source_discussion_does_not_commit_or_invent_stones(
+    context_inputs, candidate_reply, valid
+):
+    _, args = inputs(context_inputs, PROFESSIONAL_REQUEST)
+    request = NaturalTurnRequest(
+        schema_version="2.0.0",
+        turn_id=uuid4(),
+        expected_revision_id=args["revision"].revision_id,
+        original_text=PROFESSIONAL_REQUEST,
+    )
+    observations = source_evidence(request, args["parsed"], args["runtime"], "en")
+    draft = UntrustedConversationDraft(
+        text=candidate_reply,
+        provider="qwen",
+        model="test",
+        prompt_version=REPLY_VERSION,
+    )
+
+    def validate():
+        return checked_reply(
+            draft,
+            (),
+            service=SimpleNamespace(artifacts=SimpleNamespace(dictionary=args["dictionary"])),
+            revision=args["revision"],
+            runtime=args["runtime"],
+            locale="en",
+            observations=observations,
+            new_delivery=True,
+        )
+
+    if valid:
+        assert validate() == draft
+    else:
+        with pytest.raises(ValueError, match="unchecked numeric facts"):
+            validate()
