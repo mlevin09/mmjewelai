@@ -210,5 +210,13 @@ def test_openai_reply_guidance_is_determined_by_source_count_and_locale():
         assert "Reply entirely in Russian" in with_count
         assert "No stone count is source-backed" not in with_count
         assert "два сапфира" not in with_count.lower()
+        empty = adapter._payload("", {**counted, "state": []}, phase="reply", schema={})[
+            "messages"
+        ][0]["content"]
+        assert "The committed State is EMPTY" in empty
+        assert "WITHOUT naming any uncommitted jewelry type" in empty
+        assert "generic 'each part'" in empty
+        assert "ONE short sentence acknowledging ONLY the saved" not in empty
+        assert "Do NOT name earrings" in empty
     finally:
         adapter.close()
