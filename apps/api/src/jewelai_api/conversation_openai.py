@@ -268,22 +268,14 @@ class OpenAIConversationAdapter(QwenConversationAdapter):
             )
         elif "state" in data:
             system += (
-                " The reply MUST start with ONE short sentence containing ONLY "
-                "accepted/saved jewelry type and body-metal material/color from state. "
-                "No unsaved stones, cuts, purity, render style or descriptions in "
-                "that first saved-facts sentence. Never mix source-only details "
-                "into a broad 'I acknowledge the design' sentence. "
-                "In a SECOND sentence use 'You mentioned' or 'Вы упомянули' "
-                "before any source-only gemstone facts, then ask a direct question. "
-                "If state is empty, acknowledge the original question "
-                "without claiming a selection. "
+                " Never mix source-only gemstones, cuts, purity, rendering "
+                "or style with committed design facts. "
+                "For unaccepted facts use 'You mentioned' / 'Вы упомянули'; "
+                "never saved or selected. "
                 "Use concrete jewelry terms, not 'all/everything saved', and never claim "
                 "confirmation or locking unless state marks the facts confirmed or locked. "
                 "Introduce unaccepted facts as 'mentioned' / 'упомянули'; never saved or selected. "
                 "Do not attach source-only stones to the saved-facts sentence. "
-                "For an unresolved count, ask a separate direct question with a question mark: "
-                "for earrings, whether the mentioned count is for the pair or each earring. "
-                "For other products ask about their unresolved scope without inventing a pair. "
                 "Mention only source-backed counts, never divide them or assert an allocation. "
                 "Keep this turn to acknowledgment and that question; no extra properties/advice. "
                 "Never state that a source-only stone type or quantity is part "
@@ -294,13 +286,27 @@ class OpenAIConversationAdapter(QwenConversationAdapter):
             )
             if data.get("state"):
                 system += (
-                    " The committed State contains saved design facts. Explicitly "
-                    "acknowledge them and NEVER say that no design facts were saved."
+                    " The committed State contains saved design facts. Start with "
+                    "ONE short sentence acknowledging ONLY the saved jewelry type "
+                    "and body-metal material/color. Any unsaved gemstones must appear "
+                    "in a SECOND sentence introduced as merely mentioned. "
+                    "NEVER say that no design facts were saved."
                 )
             else:
                 system += (
-                    " The committed State is EMPTY. Do not claim any design fact "
-                    "is saved or selected."
+                    " The committed State is EMPTY; this turn is only a question "
+                    "or an uncommitted source description, not a selected design. "
+                    "Start with a neutral acknowledgment of the user's question "
+                    "or idea WITHOUT naming any uncommitted jewelry type, material, "
+                    "or metal color; they do NOT exist in State and cannot be "
+                    "presented as selected. "
+                    "In a SECOND separate sentence, use 'You mentioned' "
+                    "(English) or 'Вы упомянули' (Russian) to refer ONLY to "
+                    "source-backed gemstone materials and an explicit source count. "
+                    "Do not attach source-only stones to a product or body metal. "
+                    "If you ask about stone quantity scope, refer only to "
+                    "generic parts or a pair, never to an uncommitted jewelry noun. "
+                    "Do not claim any design fact is saved or selected."
                 )
             if data.get("locale") == "en":
                 system += (
@@ -323,13 +329,22 @@ class OpenAIConversationAdapter(QwenConversationAdapter):
             if has_source_count:
                 system += (
                     " This actual user input contains an explicit stone count. "
-                    "The required clarification is about quantity SCOPE, NOT placement: "
-                    "ask whether the stated number is for the whole PAIR or for EACH "
-                    "earring (Russian: на пару или на каждую серьгу). "
-                    "The scope question MUST contain both alternatives and end with '?'. "
-                    "Do not merely ask how stones should be arranged. "
-                    "Do not assert a quantity allocation."
+                    "The required clarification is about quantity SCOPE, NOT placement. "
+                    "The scope question MUST contain alternatives for the whole PAIR "
+                    "versus EACH component, end with '?', and never assert an allocation. "
                 )
+                if data.get("state"):
+                    system += (
+                        " For saved earrings you may use 'earring' in that question "
+                        "because the product type belongs to committed State."
+                    )
+                else:
+                    system += (
+                        " No product type is accepted in State. Do NOT name earrings, "
+                        "rings or any jewelry type in the quantity question. "
+                        "Use only generic 'each part' / 'каждая часть' versus "
+                        "'the pair' / 'пара', without inventing extra counts."
+                    )
             else:
                 system += (
                     " No stone count is source-backed in this user input. "
