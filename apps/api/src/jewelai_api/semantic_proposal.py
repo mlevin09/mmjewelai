@@ -280,6 +280,7 @@ def arbitrate(
         _complete_nominal_tail,
         _creation_assertion_end,
         _direct_creation_subject,
+        _professional_creation_subject,
         creation_body_ownership,
     )
 
@@ -306,6 +307,50 @@ def arbitrate(
                         "source_phrase": None,
                     }
                 )
+            elif (
+                change.target == "jewelry_type"
+                and change.component == "product"
+                and change.disposition == "selection"
+                and parsed is not None
+            ):
+                # The model sometimes skips intervening modifiers when quoting
+                # "pair of earrings" from "pair of 18K white gold earrings".
+                # Rebind ONLY to one independently proven exact Parser noun.
+                # A missing, repeated, or invented quote never gains authority.
+                nouns = tuple(
+                    c
+                    for c in parsed.candidates
+                    if c.target == "jewelry_type"
+                    and c.normalized_values == (change.value,)
+                    and c.subject == "product"
+                    and c.certainty == "explicit"
+                    and c.classification in {"requirement", "preference"}
+                    and re.search(
+                        r"(?<!\w)" + re.escape(c.evidence.text) + r"(?!\w)",
+                        change.source_phrase,
+                        re.I,
+                    )
+                )
+                spans = {(c.evidence.start, c.evidence.end, c.evidence.text) for c in nouns}
+                if len(spans) == 1:
+                    start, end, noun = next(iter(spans))
+                    # A compressed quote must preserve its word order locally;
+                    # otherwise a fabricated product mention is rejected.
+                    phrase_words = re.findall(r"[\w-]+", change.source_phrase.casefold())
+                    original_words = re.findall(
+                        r"[\w-]+", text[max(0, start - 85) : end].casefold()
+                    )
+                    position = 0
+                    for word in original_words:
+                        if position < len(phrase_words) and word == phrase_words[position]:
+                            position += 1
+                    if position == len(phrase_words):
+                        change = change.model_copy(
+                            update={
+                                "source": SourceSpan(start=start, end=end, text=noun),
+                                "source_phrase": None,
+                            }
+                        )
         anchored.append(change)
     proposal = proposal.model_copy(update={"changes": tuple(anchored)})
 
@@ -350,18 +395,33 @@ def arbitrate(
         and product.source is not None
         and predicate is not None
         and (_legacy_source_proof or text[_creation_assertion_end(text, predicate) :][:1] != "?")
-        and _direct_creation_subject(
-            parsed,
-            CreationFact(
-                target="jewelry_type",
-                value=str(product.value),
-                candidate_id=product.proposal_id,
-                start=product.source.start,
-                end=product.source.end,
-                text=product.source.text,
-                mapping_ids=(),
-            ),
-            predicate,
+        and (
+            _direct_creation_subject(
+                parsed,
+                CreationFact(
+                    target="jewelry_type",
+                    value=str(product.value),
+                    candidate_id=product.proposal_id,
+                    start=product.source.start,
+                    end=product.source.end,
+                    text=product.source.text,
+                    mapping_ids=(),
+                ),
+                predicate,
+            )
+            or _professional_creation_subject(
+                parsed,
+                CreationFact(
+                    target="jewelry_type",
+                    value=str(product.value),
+                    candidate_id=product.proposal_id,
+                    start=product.source.start,
+                    end=product.source.end,
+                    text=product.source.text,
+                    mapping_ids=(),
+                ),
+                predicate,
+            )
         )
     )
     literal_selection = False

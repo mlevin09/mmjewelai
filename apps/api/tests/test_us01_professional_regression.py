@@ -1,0 +1,180 @@
+"""US-01 professional prompt regression: source proof and no invented numbers."""
+
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+from test_conversation_model import context_inputs as context_inputs
+from test_professional_knowledge_http import real_config as real_config
+from test_semantic_proposal import inputs
+
+from jewelai_api.conversation_model import UntrustedConversationDraft
+from jewelai_api.conversation_openai import refine_metal_sources
+from jewelai_api.conversation_qwen import REPLY_VERSION
+from jewelai_api.natural_turn import NaturalTurnRequest, checked_reply, source_evidence
+from jewelai_api.semantic_proposal import SemanticChange, SemanticProposal, arbitrate
+
+PROFESSIONAL_REQUEST = (
+    "Design an elegant pair of 18K white gold earrings featuring oval-cut, "
+    "deep cornflower-blue sapphires complemented by round brilliant-cut and "
+    "pear-shaped diamonds. A contemporary interpretation of classic fine jewelry, "
+    "with balanced proportions, refined composition, delicate prong settings and "
+    "minimal visible metal. Ensure a structurally sound, manufacturable design. "
+    "Photorealistic jewelry rendering, realistic gemstone optics, three-quarter view, "
+    "clean white background."
+)
+
+
+def _proposal(
+    args, text, product_phrase, metal_phrase, color_phrase, product="earrings", color="white"
+):
+    changes = tuple(
+        SemanticChange(
+            proposal_id=f"model_{idx}",
+            target=target,
+            value=value,
+            component=component,
+            disposition="selection",
+            source_phrase=phrase,
+        )
+        for idx, (target, value, component, phrase) in enumerate(
+            (
+                ("jewelry_type", product, "product", product_phrase),
+                ("metal.material", "gold", "product_body", metal_phrase),
+                ("metal.color", color, "product_body", color_phrase),
+                ("stone.material", "sapphire", "stone", "sapphires"),
+            )
+        )
+    )
+    return SemanticProposal(
+        based_on_revision=args["revision"].revision_id, intent="creation", changes=changes
+    )
+
+
+@pytest.mark.parametrize(
+    "prompt,product_quote,metal_quote,color",
+    [
+        (PROFESSIONAL_REQUEST, "pair of earrings", "18K white gold", "white"),
+        (
+            (
+                "Create a refined pair of 14K yellow gold earrings with oval-cut "
+                "sapphires and brilliant diamonds. Ensure delicate settings."
+            ),
+            "pair of earrings",
+            "14K yellow gold",
+            "yellow",
+        ),
+        (
+            (
+                "Design an elegant pair of 18K white gold earrings with round "
+                "sapphires and polished details."
+            ),
+            "pair of earrings",
+            "18K white gold",
+            "white",
+        ),
+    ],
+)
+def test_professional_creation_preserves_explicit_core_facts(
+    context_inputs, prompt, product_quote, metal_quote, color
+):
+    _, args = inputs(context_inputs, prompt)
+    proposal = _proposal(args, prompt, product_quote, metal_quote, color, color=color)
+    refined = refine_metal_sources(
+        proposal, text=prompt, parsed=args["parsed"], runtime=args["runtime"], locale="en"
+    )
+    decisions = arbitrate(refined, **args)
+    assert [d.outcome for d in decisions[:3]] == ["ACCEPT"] * 3, [
+        (d.outcome, d.reason) for d in decisions
+    ]
+    assert decisions[3].outcome == "CLARIFY"
+    assert args["revision"].design.jewelry_type is None
+    assert all(
+        d.source_span and prompt[d.source_span.start : d.source_span.end] == d.source_span.text
+        for d in decisions[:3]
+    )
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "Design a guide to 18K white gold earrings featuring sapphires.",
+        "Design an overview of 18K white gold earrings featuring sapphires.",
+        "Design an information article about 18K white gold earrings featuring sapphires.",
+        "Design 18K white gold earrings or a ring with sapphires.",
+    ],
+)
+def test_professional_source_does_not_turn_information_or_alternatives_into_selection(
+    context_inputs, prompt
+):
+    _, args = inputs(context_inputs, prompt)
+    proposal = _proposal(args, prompt, "earrings", "18K white gold", "white")
+    proposal = refine_metal_sources(
+        proposal, text=prompt, parsed=args["parsed"], runtime=args["runtime"], locale="en"
+    )
+    assert all(d.outcome != "ACCEPT" for d in arbitrate(proposal, **args))
+
+
+def test_three_quarter_view_is_not_a_stone_count(context_inputs):
+    _, args = inputs(context_inputs, PROFESSIONAL_REQUEST)
+    runtime = args["runtime"]
+    request = NaturalTurnRequest(
+        schema_version="2.0.0",
+        turn_id=uuid4(),
+        expected_revision_id=args["revision"].revision_id,
+        original_text=PROFESSIONAL_REQUEST,
+    )
+    observations = source_evidence(request, args["parsed"], runtime, "en")
+    draft = UntrustedConversationDraft(
+        text="How should the sapphires be arranged for the three-quarter view?",
+        provider="qwen",
+        model="test",
+        prompt_version=REPLY_VERSION,
+    )
+    assert (
+        checked_reply(
+            draft,
+            (),
+            service=SimpleNamespace(artifacts=SimpleNamespace(dictionary=args["dictionary"])),
+            revision=args["revision"],
+            runtime=runtime,
+            locale="en",
+            observations=observations,
+            new_delivery=True,
+        )
+        == draft
+    )
+
+
+def test_model_cannot_invent_spelled_out_sapphire_quantity(context_inputs):
+    _, args = inputs(context_inputs, PROFESSIONAL_REQUEST)
+    runtime = args["runtime"]
+    locale = "en"
+    request = NaturalTurnRequest(
+        schema_version="2.0.0",
+        turn_id=uuid4(),
+        expected_revision_id=args["revision"].revision_id,
+        original_text=PROFESSIONAL_REQUEST,
+    )
+    observations = source_evidence(request, args["parsed"], runtime, locale)
+    assert not any(o.kind == "count" for o in observations)
+    draft = UntrustedConversationDraft(
+        text=(
+            "No design details have been saved yet. You mentioned two sapphires — "
+            "are those for the pair or for each earring?"
+        ),
+        provider="qwen",
+        model="test",
+        prompt_version=REPLY_VERSION,
+    )
+    with pytest.raises(ValueError, match="unchecked numeric facts"):
+        checked_reply(
+            draft,
+            (),
+            service=SimpleNamespace(artifacts=SimpleNamespace(dictionary=args["dictionary"])),
+            revision=args["revision"],
+            runtime=runtime,
+            locale=locale,
+            observations=observations,
+            new_delivery=True,
+        )

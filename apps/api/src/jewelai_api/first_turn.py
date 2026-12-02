@@ -293,6 +293,113 @@ def _direct_creation_subject(parsed, product, predicate):
     return _complete_nominal_tail(parsed, product.end, end)
 
 
+def _professional_creation_subject(parsed, product, predicate):
+    """Allow explicit design briefs with modifier-rich direct product nouns.
+
+    Source-independent safety boundary: require a creation verb, one explicit
+    noun in its opening clause, no competing jewelry noun, and no informational
+    or alternative framing. Arbitrary model interpretation alone never grants
+    product authority. This does not parse or accept the later design details.
+    """
+    if predicate is None or product is None:
+        return False
+    text = parsed.original_text
+    end = _creation_assertion_end(text, predicate)
+    if not predicate.end() <= product.start < product.end <= end:
+        return False
+    if product.start - predicate.end() > 110:
+        return False
+    prefix = text[predicate.end() : product.start]
+    if len(prefix.split()) > 10:
+        return False
+    if re.search(
+        r"\b(?:or|versus|instead of|whether|maybe|perhaps|not)\b|\?",
+        text[predicate.end() : end],
+        re.I,
+    ):
+        return False
+    # Only the *noun phrase* preceding the independently parsed item may
+    # establish direct-object ownership. Erase recognized lexical metal/style
+    # modifiers, a literal karat mark, determiners and "pair of"; all remaining
+    # words must be ordinary descriptive adjectives, not arbitrary nouns or
+    # an information/comparison prepositional head.
+    remaining = list(prefix)
+    for candidate in parsed.candidates:
+        evidence = candidate.evidence
+        modifier = (
+            candidate.target in {"metal.material", "metal.color"}
+            and candidate.subject == "product_body"
+            or candidate.target == "style"
+            and candidate.subject == "overall_design"
+        )
+        if (
+            modifier
+            and candidate.certainty == "explicit"
+            and candidate.classification in {"requirement", "preference"}
+            and predicate.end() <= evidence.start < evidence.end <= product.start
+        ):
+            left = evidence.start - predicate.end()
+            right = evidence.end - predicate.end()
+            remaining[left:right] = " " * (right - left)
+    cleaned = "".join(remaining)
+    cleaned = re.sub(r"\b\d{1,2}\s*(?:k|kt|karat)\b", " ", cleaned, flags=re.I)
+    cleaned = re.sub(r"\bpair\s+of\b", " ", cleaned, flags=re.I)
+    cleaned = re.sub(r"\b(?:a|an|the|some)\b", " ", cleaned, flags=re.I)
+    tokens = re.findall(r"[^\W_]+(?:-[^\W_]+)*", cleaned.casefold())
+    ordinary_adjectives = {
+        "elegant",
+        "refined",
+        "modern",
+        "contemporary",
+        "classic",
+        "sophisticated",
+        "luxurious",
+        "delicate",
+        "minimal",
+        "simple",
+        "sleek",
+        "fine",
+        "premium",
+        "beautiful",
+        "timeless",
+    }
+    if len(tokens) > 3 or any(
+        word not in ordinary_adjectives
+        and not re.search(r"(?:ant|ent|ous|ful|less|ic|ive|al|ed)$", word)
+        for word in tokens
+    ):
+        return False
+    if (
+        len(
+            {
+                c.normalized_values[0]
+                for c in parsed.candidates
+                if c.target == "jewelry_type"
+                and c.normalized_values
+                and c.certainty == "explicit"
+                and predicate.end() <= c.evidence.start < end
+            }
+        )
+        != 1
+    ):
+        return False
+    # The first noun must be the direct item being designed. Permit nominal
+    # modifiers only before it; unknown prepositional heads cannot be skipped.
+    if re.search(r"\b(?:for|with|regarding|concerning|on|at|into|from)\b", prefix, re.I):
+        return False
+    # A modifier-rich brief must still include a real product-body material
+    # or a recognized product property before the noun. This avoids widening
+    # generic "design a guide" statements into acceptance.
+    return any(
+        c.target in {"metal.material", "metal.color"}
+        and c.subject == "product_body"
+        and c.certainty == "explicit"
+        and c.classification in {"requirement", "preference"}
+        and predicate.end() <= c.evidence.start < c.evidence.end <= product.start
+        for c in parsed.candidates
+    )
+
+
 def creation_facts(parsed, runtime):
     """Recompute from source spans and compiled mappings, not Policy.effect prose."""
     predicate = _CREATION.match(parsed.original_text)
