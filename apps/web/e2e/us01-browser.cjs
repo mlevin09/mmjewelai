@@ -9,8 +9,8 @@ const cases=[
 ["ru","Подойдут ли серьги из белого золота с двумя сапфирами?",false,"RR-C25"],
 ["en","Would white gold earrings with two sapphires work?",false,"RR-C25"],
 ["en",PROFESSIONAL_REQUEST,true,"RR-C25"],
-["en",PROFESSIONAL_REQUEST,true,"RR-C02"],
-["en",PROFESSIONAL_REQUEST,true,"RR-C04"]];
+["en",PROFESSIONAL_REQUEST,true,"RR-C18"],
+["en",PROFESSIONAL_REQUEST,true,"RR-C09"]];
 const report=x=>console.log("US01_BROWSER "+JSON.stringify(x));
 async function run(){
  let browser,token,key,ctx;
