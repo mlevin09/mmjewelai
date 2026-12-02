@@ -55,6 +55,7 @@ def _proposal(
     "prompt,product_quote,metal_quote,color",
     [
         (PROFESSIONAL_REQUEST, "pair of earrings", "18K white gold", "white"),
+        (PROFESSIONAL_REQUEST, "pair of 18K white gold earrings", "18K white gold", "white"),
         (
             (
                 "Create a refined pair of 14K yellow gold earrings with oval-cut "
