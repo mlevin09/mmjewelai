@@ -512,8 +512,9 @@ def checked_reply(
         uncertain = questioned or bool(
             re.search(
                 r"\b(?:unresolved|unconfirmed|unclear|not yet|not saved|not accepted|mentioned|"
+                r"consider(?:ing)?|thinking about|asked about|asking about|wondering about|"
                 r"request includes|request mentions|уточн\w*|не определ\w*|не сохран\w*|"
-                r"не принят\w*|упомян\w*)\b",
+                r"не принят\w*|упомян\w*|рассматрива\w*|интересу\w*|спросил\w*)\b",
                 assertion,
                 re.I,
             )
