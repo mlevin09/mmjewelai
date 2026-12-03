@@ -1,6 +1,7 @@
 """Exact ST-02 ownership adds coverage without authorizing unrelated source drift."""
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -12,7 +13,8 @@ import pr_selection
 
 ROOT = Path(__file__).resolve().parents[3]
 BASE = "df4651f7dfc007c82f39b6b910409f1687c38477"
-SUBJECT = "ec161658b3f45efbc5ef6b8e1996e7a8956aaf43"
+# Use an immutable ancestor of the release branch, never a developer-only Git object.
+SUBJECT = "49ef2a71fc1bcba1a00076a4c43480a24d765d17"
 CONFIG = json.loads((ROOT / "tools/ci/pr_routes.json").read_text())
 
 
@@ -23,6 +25,7 @@ def selection(config=CONFIG, paths=None):
 
 
 def test_exact_st02_candidate_has_complete_owners_and_preserved_baseline():
+    subprocess.run(["git", "merge-base", "--is-ancestor", SUBJECT, "HEAD"], cwd=ROOT, check=True)
     result = selection()
     assert result["blocked_reasons"] == []
     assert result["needs_database"] and result["full_regression_required"]
