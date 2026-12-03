@@ -681,6 +681,7 @@ def checked_reply(
             color_phrases=tuple(
                 c.evidence.text for c in product_terms if c.target == "metal.color"
             ),
+            source_has_stone=any(o.kind == "stone" for o in observations),
         )
     return draft
 
@@ -780,7 +781,13 @@ def _reply_assertion_scope(text, start, end):
 
 
 def check_new_reply_claims(
-    text, *, stone_phrases=(), product_phrases=(), metal_phrases=(), color_phrases=()
+    text,
+    *,
+    stone_phrases=(),
+    product_phrases=(),
+    metal_phrases=(),
+    color_phrases=(),
+    source_has_stone=False,
 ):
     """Close generic-entity/pronoun gaps in the lexical jewelry fact checker.
 
@@ -930,6 +937,7 @@ def check_new_reply_claims(
                 if "?" not in clause and (
                     generic.search(clause)
                     and not uncertainty.search(clause)
+                    and not source_has_stone
                     or entity_context
                     and property_claim.search(checked_clause)
                 ):
