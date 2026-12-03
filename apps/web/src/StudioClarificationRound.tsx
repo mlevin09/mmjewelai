@@ -16,6 +16,7 @@ export interface ClarificationView {
   };
   reply?: string;
   replyOrigin?: string;
+  outcome?: "APPLIED" | "CLARIFY" | "SKIPPED" | "UNKNOWN" | "NO_CHANGE";
   pendingDeliveryId?: string;
 }
 
@@ -49,6 +50,14 @@ export function StudioClarificationRound({
   const flight = useRef(false);
   const t = (en: string, ru: string) => (locale === "ru" ? ru : en);
   const question = view.question;
+  // The retained question supplies the controls and ID. After a conflict the
+  // response supplies the single prompt for those same controls.
+  const conflictPrompt =
+    view.outcome === "CLARIFY" && question ? view.reply?.trim() : undefined;
+  const replyPrefix =
+    view.replyOrigin === "fallback"
+      ? t("Automatic response: ", "Автоматический ответ: ")
+      : "";
   const nongrouped = view.saved.filter((detail) => !detail.groupId);
   const groups = new Map<string, (typeof view.saved)[number][]>();
   for (const detail of view.saved) {
@@ -135,13 +144,14 @@ export function StudioClarificationRound({
           {detailList(rows)}
         </section>
       ))}
-      {view.reply && view.reply.trim() !== question?.text.trim() && (
-        <p role="status">
-          {view.replyOrigin === "fallback" &&
-            t("Automatic response: ", "Автоматический ответ: ")}
-          {view.reply}
-        </p>
-      )}
+      {view.reply &&
+        !conflictPrompt &&
+        view.reply.trim() !== question?.text.trim() && (
+          <p role="status">
+            {replyPrefix}
+            {view.reply}
+          </p>
+        )}
       {view.pendingDeliveryId && (
         <p role="status">
           {t(
@@ -175,7 +185,16 @@ export function StudioClarificationRound({
       >
         {question && (
           <fieldset disabled={cannotSend}>
-            <legend>{question.text}</legend>
+            <legend>
+              {conflictPrompt ? (
+                <span role="status">
+                  {replyPrefix}
+                  {conflictPrompt}
+                </span>
+              ) : (
+                question.text
+              )}
+            </legend>
             {question.options.length > 0 && (
               <label>
                 {t("Optional choices", "Варианты ответа")}

@@ -19,6 +19,7 @@ interface WireView {
     can_skip: boolean;
   } | null;
   reply?: { text: string; origin: string } | null;
+  outcome?: ClarificationView["outcome"] | null;
   delivery_status?: string;
   request_id?: string | null;
   admission_status?: "required" | "admitted";
@@ -111,6 +112,7 @@ export function studioClarificationTransport(
         : undefined,
       reply: wire.reply?.text,
       replyOrigin: wire.reply?.origin,
+      outcome: wire.outcome ?? undefined,
       pendingDeliveryId:
         wire.delivery_status === "pending"
           ? (wire.request_id ?? undefined)

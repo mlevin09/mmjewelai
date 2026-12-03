@@ -90,6 +90,38 @@ describe("one Studio clarification round", () => {
     expect(screen.getByRole("textbox")).toBe(composer);
   });
 
+  it("shows one actionable question on a retained conflict, with the original choices", async () => {
+    const submit = vi.fn(async () => {});
+    render(
+      <StudioClarificationRound
+        view={{
+          ...view,
+          outcome: "CLARIFY",
+          reply: "Which value do you mean?",
+        }}
+        locale="en"
+        onSubmit={submit}
+      />,
+    );
+    expect(
+      screen.getByRole("group", { name: "Which value do you mean?" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Which detail?")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Which value do you mean?")).toHaveLength(1);
+    expect(screen.getAllByRole("definition")).toHaveLength(1);
+
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "v1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(screen.getByRole("combobox")).toHaveValue(""));
+    expect(submit).toHaveBeenCalledExactlyOnceWith({
+      revision: "r1",
+      questionId: "q1",
+      action: "send",
+      text: "",
+      optionId: "v1",
+    });
+  });
+
   it("retains a failed local draft and does not claim a value was saved", async () => {
     const submit = vi.fn(async () => {
       throw new Error("unverified");
