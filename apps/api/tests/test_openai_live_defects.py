@@ -132,14 +132,14 @@ def test_ru_en_compound_meaning_validated_rewrite_and_immutable_reload(
         )
         good = (
             (
-                "Вы упомянули серьги из белого золота. "
+                "Вы упомянули серьги из белого золота с двумя сапфирами. "
                 if question
                 else "Сохранены серьги из белого золота. "
             )
             + "Два упомянутых сапфира на пару или на каждую серьгу?"
             if ru
             else (
-                "You mentioned white gold earrings. "
+                "You mentioned earrings made from white gold with two sapphires. "
                 if question
                 else "Your white gold earrings are saved. "
             )

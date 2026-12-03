@@ -844,6 +844,14 @@
           ]
         }
       },
+      "us01_reply_product_composition": {
+        "tests": [
+          "apps/api/tests/test_us01_professional_regression.py"
+        ],
+        "evidence": "PR222 df4651f7 -> e2418a64 checked_reply only: Parser-owned adjacent product/body-metal masking after lexical validation. Complete native professional regression module owns RU/EN source-only composition versus false saved/metal/count/protection claims, stone origin/placement/allocation and wrong-owner negatives, plus real HTTP exact model delivery, unchanged informational State, professional creation and immutable reload/replay without a model. The only module scaffolding change imports the existing publish_source_fixture used by that HTTP test; no shared fixture implementation changes. Existing semantic-turn and mandatory state_safety coverage remain. Controlled model responses/SQLite are not live-provider or PostgreSQL acceptance.",
+        "postgres": false,
+        "release": true
+      },
       "prompt_enrichment_runtime": {
         "tests": [
           "apps/api/tests/completion/test_studio_recovery.py",
@@ -948,7 +956,8 @@
           "tools/ci/tests/test_runtime_reliability.py",
           "tools/ci/tests/test_pr_selection.py::test_selected_execution_fail_closed",
           "tools/ci/tests/test_pr_selection.py::test_automatic_risk_budget_rejects_oversized_selection_before_execution",
-          "tools/ci/tests/test_us01_risk_ownership.py"
+          "tools/ci/tests/test_us01_risk_ownership.py",
+          "tools/ci/tests/test_us01_reply_ownership.py"
         ],
         "evidence": "Complete v2 declaration/ownership and native runtime routing contracts, plus all existing selected-execution failure cases and the unchanged 800-case boundary. Applies only to pr_impact.py and committed v2 config changes confined to ownership. Shared v1/v2 selection, runner, timing, partitions, qualification, workflows and unknown CI sources retain full tooling coverage. Direct changed native tests always include every parameter; unreviewed helper/module/deletion changes block.",
         "postgres": false,
@@ -1621,6 +1630,20 @@
         ],
         "additional_components": [
           "us01_semantic_turn_full"
+        ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/natural_turn.py",
+        "declarations": [
+          "checked_reply"
+        ],
+        "components": [
+          "us01_semantic_turn",
+          "us01_reply_product_composition"
+        ],
+        "source_pair": [
+          "b34d88e29a77b29ebf3ae6294a6844929550abad63cb78f436f4ef77db4eb383",
+          "fe18b1862c2399f4735bb92c7802f788a7ccf117a9276d6c59ffcc4ce1721783"
         ]
       },
       {
@@ -2914,6 +2937,16 @@
         ],
         "components": [
           "us01_semantic_turn"
+        ]
+      },
+      "apps/api/tests/test_us01_professional_regression.py": {
+        "source_pair": [
+          "9b632aea6db3df9573c96af3610fa6aa16f71f47fe2bd36136681bbf1b18c3fa",
+          "5571d602784cb346283355810638d8c177777ba2dd08d22b32c7205033dc3035"
+        ],
+        "components": [
+          "us01_reply_product_composition",
+          "state_safety"
         ]
       },
       "apps/api/tests/first_turn_kb_fixtures.py": {
