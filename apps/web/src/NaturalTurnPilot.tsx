@@ -1,9 +1,10 @@
-import { useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError } from "./api";
 import { isSt02ClarificationEnabled } from "./config";
 import { VoiceRecorder } from "./VoiceRecorder";
 import { StudioClarificationController } from "./StudioClarificationController";
+import type { ClarificationExitBlock } from "./StudioClarificationRound";
 import { studioClarificationTransport } from "./studioClarificationTransport";
 import type {
   Conversation,
@@ -39,11 +40,13 @@ export function NaturalTurnPilot({
   const [error, setError] = useState("");
   const turnId = useRef<string | null>(null);
   const flight = useRef(false);
+  const [exitBlock, setExitBlock] = useState<ClarificationExitBlock>(null);
+  const exitHint = useId();
   const ru = session.locale === "ru";
   const t = (en: string, russian: string) => (ru ? russian : en);
 
   async function run(action: "submit" | "reload" | "current") {
-    if (flight.current) return;
+    if (flight.current || (action === "current" && exitBlock)) return;
     flight.current = true;
     setBusy(true);
     setError("");
@@ -277,17 +280,32 @@ export function NaturalTurnPilot({
             <button
               type="button"
               className="quiet"
-              disabled={busy}
+              disabled={busy || !!exitBlock}
+              aria-describedby={exitBlock ? exitHint : undefined}
               onClick={() => void run("current")}
             >
               {t("View saved design", "Показать сохранённый дизайн")}
             </button>
+            {exitBlock && (
+              <p id={exitHint} className="studio-round-exit-hint">
+                {exitBlock === "draft"
+                  ? t(
+                      "Send or clear your message first.",
+                      "Сначала отправьте или очистите сообщение.",
+                    )
+                  : t(
+                      "Wait for the reply before switching views.",
+                      "Дождитесь ответа, прежде чем перейти к дизайну.",
+                    )}
+              </p>
+            )}
           </section>
         )}
         {isSt02ClarificationEnabled() && delivered && (
           <StudioClarificationController
             transport={clarification}
             locale={ru ? "ru" : "en"}
+            onExitBlockChange={setExitBlock}
           />
         )}
         {attempted && !receipt && text && (

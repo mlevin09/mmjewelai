@@ -1200,6 +1200,10 @@ nav {
 .studio-round-composer > button {
   justify-self: end;
 }
+.studio-round-exit-hint {
+  margin: 0.5rem 0 0;
+  font-size: 0.875rem;
+}
 @media (max-width: 640px) {
   .studio-round-composer > button {
     justify-self: stretch;
