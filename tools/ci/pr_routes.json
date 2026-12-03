@@ -1063,6 +1063,15 @@
         "postgres": true,
         "release": true,
         "evidence": "Exact ST-02 source-pair composition only: new contract-gated adapter branch, two authenticated clarification routes/cutoff, additive row and migration0026. ST-01 algorithms/readers, Knowledge corpus/CRUD/qualification, roles/retirement and F04 implementations/migrations are unchanged. Retain full direct ST-02 files and existing automatic state_safety plus bounded adjacent first-turn/replay, qualified KB2 permission/hold, actual all-head Alembic upgrade/check and immutable LLM PG audit lifecycle, provider identity/invalid output, schema registry/nested LOCK. No parameter sampling, timeout override, or global component change. Historical pyproject/LLM wildcard owners still apply independently; release metadata is unchanged."
+      },
+      "st02_admission_interpretation": {
+        "tests": [
+          "apps/api/tests/test_st02_admission_relevance.py",
+          "tools/ci/tests/test_st02_risk_ownership.py::test_st02_pair_narrowing_preserves_all_direct_and_adjacent_risks"
+        ],
+        "postgres": false,
+        "release": true,
+        "evidence": "Exact deployed9401 admission-only guidance delta: post supplies candidate relevance/applicability only to transient first-source interpretation; shared adapter meaning branch communicates intent, non-null unresolved marker and exact quotes. No selector/decoder/State/persistence/reply context hash change. Named focused route/wire, omission/unanchored/applicability and known/no-followup/parent-receipt replay checks plus exact pair/drift control. Historical owners and release policy unchanged."
       }
     },
     "sources": [
@@ -2425,6 +2434,34 @@
           "3c5690832919e5dfecc1ccb4b35615b0d0ada23a4965bf4f1193d2f1dc248626"
         ],
         "evidence": "Exact ST-02 activation cutoff follow-up; requires typed UTC cutoff in enabled preprod and gates only clarification GET/POST by tenant-scoped session creation time before round read/replay/provider/write. Prior candidate and historical pairs remain independently registered."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/clarification_round.py",
+        "declarations": [
+          "ClarificationRounds.post"
+        ],
+        "components": [
+          "st02_admission_interpretation"
+        ],
+        "source_pair": [
+          "1516745931051df5560d6fb7679c29b7fd6dab21568163e97d8385a9110aa1eb",
+          "84be85be05d11c2aa75ca18858896ae0dfa1051c789ea19dddc634a37bed4112"
+        ],
+        "evidence": "Exact live9401\u2192admission-guidance semantic pair; bounded to new ST-02 interpretation, all historical pairs retained."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/conversation_qwen.py",
+        "declarations": [
+          "QwenConversationAdapter._request"
+        ],
+        "components": [
+          "st02_admission_interpretation"
+        ],
+        "source_pair": [
+          "3f1c1ee6e9268b27c4669919afe076e5250b6647fd4aa63a7abb44e13ddd3cd2",
+          "9e8f80654abed27f41a6960a189d5b3994390a04030acdf8837f1af260a34ae7"
+        ],
+        "evidence": "Exact live9401\u2192admission-guidance semantic pair; bounded to new ST-02 interpretation, all historical pairs retained."
       }
     ],
     "resources": [

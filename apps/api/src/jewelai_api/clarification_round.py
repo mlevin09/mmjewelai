@@ -942,6 +942,26 @@ class ClarificationRounds:
                     initial.evidence["request"]["original_text"],
                     dict(admission=True, active_question=None, observations=[]),
                 )
+                # Interpretation-only guidance. Do not alter _context: it also rebuilds
+                # retained reply context hashes, including historical admission receipts.
+                from dataclasses import replace
+
+                context = replace(
+                    context,
+                    safe_reply_options_json=json.dumps(
+                        [
+                            dict(
+                                target=f["target"],
+                                components=f["components"],
+                                options=self.candidate.options(f, initial.evidence["locale"]),
+                                applies_when=f["applies_when"],
+                                relevance_terms=f["relevance_terms"][initial.evidence["locale"]],
+                                eligible_missing=_eligible(before, f),
+                            )
+                            for f in self.candidate.fields
+                        ]
+                    ),
+                )
                 try:
                     meaning = SemanticProposal.model_validate(model.interpret(context))
                     if meaning.based_on_revision != before.revision_id:

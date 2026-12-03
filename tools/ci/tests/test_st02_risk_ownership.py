@@ -105,16 +105,18 @@ def test_unknown_resource_and_missing_component_registration_fail_closed():
     ]
 
 
-def test_st02_pair_narrowing_preserves_all_direct_and_adjacent_risks():
+def test_st02_pair_narrowing_preserves_all_direct_and_adjacent_risks(monkeypatch):
     old = json.loads(pr_impact.blob(ROOT, SUBJECT, "tools/ci/pr_routes.json"))
     # No base/historical component or routing policy is rewritten.
     assert CONFIG["ownership"]["components"] == {
         **old["ownership"]["components"],
         "st02_adjacent_composition": CONFIG["ownership"]["components"]["st02_adjacent_composition"],
+        "st02_admission_interpretation": CONFIG["ownership"]["components"][
+            "st02_admission_interpretation"
+        ],
     }
-    for before, after in zip(
-        old["ownership"]["sources"], CONFIG["ownership"]["sources"], strict=True
-    ):
+    prefix = CONFIG["ownership"]["sources"][: len(old["ownership"]["sources"])]
+    for before, after in zip(old["ownership"]["sources"], prefix, strict=True):
         if "st02_clarification_round" in before["components"]:
             assert {k: v for k, v in before.items() if k != "components"} == {
                 k: v for k, v in after.items() if k != "components"
@@ -138,3 +140,45 @@ def test_st02_pair_narrowing_preserves_all_direct_and_adjacent_risks():
     assert "apps/api/tests/test_f04_postgres.py" not in targets
     assert "apps/api/tests/test_first_turn_postgres.py" not in targets
     assert result["full_regression_required"] and result["needs_database"]
+
+    # New-base follow-up is separately pinned; no old pair or broad owner is replaced.
+    live = "9401affa0d4a89da198ead2890011535eb02d658"
+    additions = CONFIG["ownership"]["sources"][len(old["ownership"]["sources"]) :]
+    expected = {
+        "apps/api/src/jewelai_api/clarification_round.py": ["ClarificationRounds.post"],
+        "apps/api/src/jewelai_api/conversation_qwen.py": ["QwenConversationAdapter._request"],
+    }
+    assert len(additions) == len(expected)
+    for entry in additions:
+        path = entry["path"]
+        assert entry["declarations"] == expected[path]
+        assert entry["source_pair"] == [
+            pr_impact.ast_hash(pr_impact.blob(ROOT, live, path)),
+            pr_impact.ast_hash((ROOT / path).read_text()),
+        ]
+        assert entry["components"] == ["st02_admission_interpretation"]
+    native = pr_impact.blob
+    subject = "1" * 40
+
+    def candidate_blob(root, revision, path):
+        return (ROOT / path).read_text() if revision == subject else native(root, revision, path)
+
+    monkeypatch.setattr(pr_impact, "blob", candidate_blob)
+    selected = pr_selection.build_selection(
+        ROOT, list(expected), CONFIG, source_sha=subject, merge_base=live
+    )
+    assert selected["blocked_reasons"] == []
+    assert "st02_admission_interpretation" in selected["buckets"]
+
+    def drift(root, revision, path):
+        return candidate_blob(root, revision, path) + (
+            "\ndef unrelated():\n    return True\n" if revision == subject else ""
+        )
+
+    monkeypatch.setattr(pr_impact, "blob", drift)
+    blocked = pr_selection.build_selection(
+        ROOT, list(expected), CONFIG, source_sha=subject, merge_base=live
+    )
+    assert all(
+        "shared_declaration_contract_changed:" + p in blocked["blocked_reasons"] for p in expected
+    )
