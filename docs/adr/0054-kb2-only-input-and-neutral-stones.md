@@ -1,6 +1,7 @@
 # ADR 0054 — KB2-only ST-01/ST-02 input and neutral stone groups
 
 EN MASTER · 2026-12-03 · Owner-authorized local candidate, not release approval.
+Status: draft; existing-workflow compatibility remains a release gate.
 Base: `23ebff2ca6bd732cd82d008ca095454d602d713f` (`jewelai-v2`).
 [Русский перевод](0054-kb2-only-input-and-neutral-stones.ru.md).
 
@@ -14,6 +15,23 @@ recognition. It does not approve a catalog audit, professional claims, ST-03+, r
 shared migration or provider calls. The Owner separately approved additive State1.2
 neutral groups: exact group identity/typed attributes, optional quantity, and lossless
 upgrade only for a new accepted write. Existing records and field contracts stay intact.
+
+Approval source: the direct user response at **2026-12-03 18:36:57.814
+Asia/Jerusalem** selected **“Approve additive State1.2 neutral groups (Recommended)”**.
+The question explicitly named stable `group_id`, existing typed attributes, optional
+quantity, group-aware targets/source evidence, lossless new-write upgrade and unchanged
+old records. It is user message `msg_01a23cc4-2756-7db1-b398-521410011bde` in chat
+`01a23b0b-c30e-76e0-90fb-31ca3c302909`, replying to
+`request_user_input_async` call `call_b918b70f7030497297faa2cb221203fe`, question0.
+The private handoff retains the original request/response records and their line hashes.
+This source approves that bounded extension, not a release or blanket removal of other
+existing workflows. It is not a substitute for a canonical backlog or release update.
+
+The current draft also disables existing native correction, clarification/resume,
+protected continuation and completion/final-output paths. Those losses are not approved
+by the State1.2 response or by putting later Stories on hold. They remain a known release
+blocker, distinct from the authorized no-mutation response for an old proof that cannot
+open without Knowledge1. See the [read-only cutover impact audit](../operations/st01-st02-kb2-cutover-impact-2026-12-03.md).
 
 State1.1 only has center/side stone allocation. The original professional request names
 oval sapphires, round brilliant-cut diamonds and pear-shaped diamonds without assigning
@@ -41,6 +59,14 @@ center/side or counts. Using those old locations would invent design decisions.
    alternatives or guessed locations. Material/shape association identifies separate
    groups; an explicit common noun may support two independently identified coordinated
    groups. Global prong wording does not allocate a setting to all groups.
+   Parser-backed typed evidence must also retain the Parser's writable target, source subject and
+   concrete group before Matrix. Dimensions or another matching value shape alone
+   cannot authorize a different field. The existing unlocated-stone alias requires
+   evidence for its own neutral group and no named center/side owner. An explicit
+   product measurement without a writable Parser binding remains unresolved; it is
+   not reassigned to a stone or admitted merely because Product State has that field.
+   The existing exact `metal.purity` literal rule retains its own source/owner checks;
+   it does not require a Parser update.
 4. State1.2 adds only `design.stone_groups[] = {group_id, stones: StoneV1_1,
    quantity: State[StoneQuantity] | null}`. `StoneQuantity` is the existing
    `{value: positive integer, scope: per_side | per_item | per_pair}` type. IDs are stable

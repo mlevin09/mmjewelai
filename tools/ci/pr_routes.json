@@ -1098,6 +1098,17 @@
         "postgres": true,
         "release": true,
         "evidence": "Owner-approved exact 23ebff2 KB2-only ST01/ST02 cutover: published release/lexical binding, typed source/group State1.2 and source Matrix, real first-turn and continuation HTTP/reload/CAS/no-write, reply guards, retired contract no-load, exact historical DTO shapes and shipping exclusion. Test-only published fixtures and injected models are local evidence; guarded PostgreSQL needs real verified CI. Historical unpinned owners and release/cap gates remain unchanged; this additive owner does not narrow them."
+      },
+      "kb2_typed_source_ownership": {
+        "tests": [
+          "apps/api/tests/test_kb2_typed_ownership.py",
+          "apps/api/tests/test_kb2_input_runtime.py::test_real_http_kb2_typed_first_turn_and_reload",
+          "apps/api/tests/test_kb2_input_runtime.py::test_original_mixed_stones_real_http_keeps_three_neutral_groups",
+          "apps/api/tests/test_kb2_stories_http.py::test_kb2_first_turn_answer_skip_conflict_reload"
+        ],
+        "postgres": false,
+        "release": true,
+        "evidence": "Bounded P1 repair: typed Parser values require their existing target, subject and source group before Matrix; no new field binding or policy. Complete new EN/RU real HTTP/reload and typed controls, existing purity/mixed-stone and continuation persistence checks. Historical owners, state-safety and release gates remain unchanged."
       }
     },
     "sources": [
@@ -3515,6 +3526,48 @@
           "161f7e3ff8ac04611017b14eb7dc1bc1d2331126476d11c5ae7c06148ce18642"
         ],
         "evidence": "Exact Owner-approved 23ebff2 -> local KB2 cutover declarations; historical owners remain and do not transfer approval to other pairs."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/semantic_kb2.py",
+        "declarations": [
+          "evaluate_input",
+          "typed_source_binding",
+          "typed_source_value"
+        ],
+        "components": [
+          "kb2_typed_source_ownership"
+        ],
+        "source_pair": [
+          "d19c844f1b7e106c376c25f6367305b07ec600fe4f10b7ab80d59faa515c5244",
+          "6749047ed7a990f3e6249b1904d8918ea60edb51ba9550b29294a0d6926a9338"
+        ],
+        "evidence": "Exact 2639d6a -> typed ownership repair source pair. Earlier immutable registrations remain unchanged; no other pair inherits this declaration contract."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/semantic_kb2.py",
+        "declarations": [
+          "@module",
+          "CandidateOutcome",
+          "SemanticChangeV2",
+          "SemanticProposalV2",
+          "anchored",
+          "associate_group",
+          "canonical_category",
+          "evaluate_input",
+          "source_groups",
+          "source_question",
+          "typed_source_binding",
+          "typed_source_value"
+        ],
+        "components": [
+          "st01_st02_kb2_cutover",
+          "kb2_typed_source_ownership"
+        ],
+        "source_pair": [
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "6749047ed7a990f3e6249b1904d8918ea60edb51ba9550b29294a0d6926a9338"
+        ],
+        "evidence": "Exact 23ebff2 -> typed ownership repair source pair. Earlier immutable registrations remain unchanged; no other pair inherits this declaration contract."
       }
     ],
     "resources": [

@@ -72,7 +72,7 @@ def typed_source_value(target, text):
 
     from jewelai_domain.models import KaratPurity
 
-    if target.endswith(".purity"):
+    if target == "metal.purity":
         match = re.fullmatch(
             r"\s*(\d{1,2}(?:[.,]\d+)?)\s*(?:k|kt|karats?|карат(?:а|ов)?)\s*", text, re.I
         )
@@ -209,6 +209,45 @@ def associate_group(change, span, groups, text):
     return candidates[0] if len(candidates) == 1 else None
 
 
+def typed_source_binding(change, peer, target, group, text):
+    """Typed shape is not target authority: retain the Parser's subject/binding.
+
+    The sole existing alias is an unlocated stone attribute into its independently
+    source-associated neutral group. A named center/side owner cannot use that alias.
+    Product/component dimensions without a writable Parser binding stay unresolved.
+    """
+    from jewelai_parser import ownership_context, source_governance
+    from jewelai_parser.full_message import _SUBJECT_PATTERNS
+
+    update = peer.parser_update
+    if (
+        update is None
+        or update.value.kind in {"term", "dimensions_scale"}
+        or peer.certainty != "explicit"
+        or peer.classification not in {"requirement", "preference"}
+        or peer.target != update.target.value
+    ):
+        return False
+    source_component = "product" if peer.subject == "overall_design" else peer.subject
+    if target == update.concrete_target:
+        return source_component == change.component
+    if (
+        group is None
+        or not change.target.startswith("stone.")
+        or update.target.value != "center_stone." + change.target.removeprefix("stone.")
+        or peer.subject != "center_stone"
+    ):
+        return False
+    with source_governance("1.3.0"):
+        left, right, _ = ownership_context(text, peer.evidence.start, peer.evidence.end)
+    return all(
+        left <= source.start < source.end <= right for source in group["sources"]
+    ) and not any(
+        _SUBJECT_PATTERNS[owner].search(text, left, right)
+        for owner in ("center_stone", "side_stones")
+    )
+
+
 def evaluate_input(meaning, *, text, parsed, revision, runtime, locale, selections=()):
     """Retain every proposal plus recognized Parser evidence missing from the model."""
     import json
@@ -264,7 +303,13 @@ def evaluate_input(meaning, *, text, parsed, revision, runtime, locale, selectio
             for c in (parsed.candidates if parsed else ())
             if span and span.start <= c.evidence.start and c.evidence.end <= span.end
         ]
-        used.update(c.candidate_id for c in peers)
+        # A mismatched typed proposal must not consume the independently parsed
+        # intended target; retain it as a missing proposal in the outcome ledger.
+        used.update(
+            c.candidate_id
+            for c in peers
+            if c.parser_update is None or c.parser_update.value.kind == "term"
+        )
         if (
             meaning.intent != "creation"
             or change.disposition != "selection"
@@ -324,6 +369,7 @@ def evaluate_input(meaning, *, text, parsed, revision, runtime, locale, selectio
                 )
                 continue
         target = change.target
+        group = None
         if target.startswith("stone."):
             group = associate_group(change, span, groups, text)
             if group is None:
@@ -349,9 +395,17 @@ def evaluate_input(meaning, *, text, parsed, revision, runtime, locale, selectio
             continue
         value = typed_source_value(target, span.text) if span else None
         typed_values = []
-        for peer in peers:
+        typed_peers = [
+            peer
+            for peer in peers
+            if peer.parser_update is not None and peer.parser_update.value.kind != "term"
+        ]
+        for peer in typed_peers:
             update = peer.parser_update
-            if update is not None and update.value.kind == "style_terms":
+            if not typed_source_binding(change, peer, target, group, text):
+                continue
+            used.add(peer.candidate_id)
+            if update.value.kind == "style_terms":
                 # Reuse the existing typed Parser collection contract. No string is
                 # coerced into a canonical collection and no unsupported term is added.
                 if update.target.value == target:
@@ -361,8 +415,13 @@ def evaluate_input(meaning, *, text, parsed, revision, runtime, locale, selectio
                     ]
                     if all(match.outcome == "resolved" for match in matches):
                         typed_values.append([match.candidate.domain_id for match in matches])
-            elif update is not None and update.value.kind not in {"term", "dimensions_scale"}:
+            else:
                 typed_values.append(update.value.model_dump(mode="json").get("value"))
+        if value is None and typed_peers and not typed_values:
+            outcomes.append(
+                CandidateOutcome(**dict(result, reason="typed_source_binding_mismatch"))
+            )
+            continue
         if value is None and len(typed_values) == 1:
             value = typed_values[0]
         category = canonical_category(change.target)
