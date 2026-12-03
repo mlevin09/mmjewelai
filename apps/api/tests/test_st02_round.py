@@ -364,7 +364,6 @@ def counts(ctx):
 
 
 @pytest.mark.parametrize("locale", ["en", "ru"])
-@pytest.mark.st02_short
 def test_relevance_no_followup_and_original_explicit_admission(start, locale):
     active = start(locale)
     before = revision(active)
@@ -473,7 +472,6 @@ def test_typed_selection_equivalence_durable_reload(start, locale, index):
 
 
 @pytest.mark.parametrize("locale", ["en", "ru"])
-@pytest.mark.st02_short
 def test_skip_unknown_no_repeat_and_conflict_no_write(start, locale):
     for unknown in (False, True):
         ctx = start(locale)
@@ -532,7 +530,6 @@ def test_skip_unknown_no_repeat_and_conflict_no_write(start, locale):
         )
 
 
-@pytest.mark.st02_short
 def test_replay_cas_scope_and_validation_no_partial_write(start):
     ctx = start()
     q = admit(ctx)["question"]
@@ -561,7 +558,6 @@ def test_replay_cas_scope_and_validation_no_partial_write(start):
     trace("CAS_scope_replay", request=request, response=result.json(), counts=total)
 
 
-@pytest.mark.st02_short
 def test_generic_selector_existing_field_priority_and_protection(candidate):
     """Negative/control reuse of existing field data; no new production behavior."""
     from jewelai_domain.models_v1_1 import validate_design_revision

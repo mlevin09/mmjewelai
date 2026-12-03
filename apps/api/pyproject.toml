@@ -38,7 +38,7 @@ packages = ["src/jewelai_api"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["postgres: requires TEST_POSTGRES_URL and PostgreSQL", "st02_short: bounded clarification relevance, no-repeat, options and incorrect-write checks"]
+markers = ["postgres: requires TEST_POSTGRES_URL and PostgreSQL"]
 
 [tool.ruff]
 line-length = 100
