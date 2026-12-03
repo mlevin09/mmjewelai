@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NaturalTurnPilot } from "./NaturalTurnPilot";
@@ -40,6 +46,25 @@ describe("ST-02 in the existing Studio conversation", () => {
       revision_id: "r1",
       saved_details: [
         { target: "metal.material", label: "Metal", value: "Gold" },
+        {
+          target: "metal.purity",
+          label: "Purity",
+          value: { value: 18, unit: "karat" },
+        },
+        ...[
+          ["source_sapphire", "sapphire", "oval"],
+          ["source_round", "diamond", "round"],
+          ["source_pear", "diamond", "pear"],
+        ].flatMap(([id, material, shape]) =>
+          ["material", "shape"].map((field) => {
+            const target = `stone_groups.${id}.stones.${field}`;
+            return {
+              target,
+              label: target,
+              value: field === "shape" ? shape : material,
+            };
+          }),
+        ),
       ],
       question: {
         id: "q1",
@@ -95,6 +120,13 @@ describe("ST-02 in the existing Studio conversation", () => {
     expect(
       await screen.findByText("A piece in white gold, please."),
     ).toBeInTheDocument();
+    expect(await screen.findByText("18 karat")).toBeInTheDocument();
+    const groups = screen.getAllByRole("region", { name: /^Stone group / });
+    expect(groups).toHaveLength(3);
+    expect(within(groups[0]!).getByText("oval")).toBeInTheDocument();
+    expect(within(groups[1]!).getByText("round")).toBeInTheDocument();
+    expect(within(groups[2]!).getByText("pear")).toBeInTheDocument();
+    expect(screen.queryByText(/source_sapphire/)).not.toBeInTheDocument();
     const list = await screen.findByRole("combobox");
     const composer = screen.getByRole("textbox");
     expect(list).toHaveValue("");
@@ -126,5 +158,6 @@ describe("ST-02 in the existing Studio conversation", () => {
     });
     expect(screen.getByRole("textbox")).toBe(composer);
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(screen.getByText("18 karat")).toBeInTheDocument();
   });
 });

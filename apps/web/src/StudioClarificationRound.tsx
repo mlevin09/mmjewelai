@@ -2,7 +2,12 @@ import { useRef, useState } from "react";
 
 export interface ClarificationView {
   revision: string;
-  saved: ReadonlyArray<{ field: string; label: string; value: string }>;
+  saved: ReadonlyArray<{
+    field: string;
+    label: string;
+    value: string;
+    groupId?: string;
+  }>;
   question?: {
     id: string;
     text: string;
@@ -44,6 +49,24 @@ export function StudioClarificationRound({
   const flight = useRef(false);
   const t = (en: string, ru: string) => (locale === "ru" ? ru : en);
   const question = view.question;
+  const nongrouped = view.saved.filter((detail) => !detail.groupId);
+  const groups = new Map<string, (typeof view.saved)[number][]>();
+  for (const detail of view.saved) {
+    if (!detail.groupId) continue;
+    const rows = groups.get(detail.groupId) ?? [];
+    rows.push(detail);
+    groups.set(detail.groupId, rows);
+  }
+  const detailList = (rows: typeof view.saved) => (
+    <dl>
+      {rows.map(({ field, label, value }) => (
+        <div key={field}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
   const cannotSend = pending || !!view.pendingDeliveryId;
   const optionId =
     draftOption?.questionId === question?.id &&
@@ -99,14 +122,19 @@ export function StudioClarificationRound({
   return (
     <section aria-busy={pending}>
       <h2>{t("Saved details", "Сохранённые параметры")}</h2>
-      <dl>
-        {view.saved.map(({ field, label, value }) => (
-          <div key={field}>
-            <dt>{label}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
+      {nongrouped.length > 0 && detailList(nongrouped)}
+      {Array.from(groups, ([groupId, rows], index) => (
+        <section
+          key={groupId}
+          aria-label={t(
+            `Stone group ${index + 1}`,
+            `Группа камней ${index + 1}`,
+          )}
+        >
+          <h3>{t(`Stone group ${index + 1}`, `Группа камней ${index + 1}`)}</h3>
+          {detailList(rows)}
+        </section>
+      ))}
       {view.reply && view.reply.trim() !== question?.text.trim() && (
         <p role="status">
           {view.replyOrigin === "fallback" &&
