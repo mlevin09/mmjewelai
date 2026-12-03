@@ -292,6 +292,35 @@ class LlmAdminControl:
                 if model and hasattr(model.model, "close"):
                     model.model.close()
 
+    def run_clarification(self, rounds, sid, oid, request):
+        """ST-02 admission uses the same fenced runtime, never first-turn replay exemption."""
+        with self.store.admission(self.hash) as (profile, lease):
+            model = None
+            if profile:
+                config = select_profile(self.registry, profile)
+                adapter = self.model_factory(config)
+                if adapter.config != config:
+                    raise ControlUnavailable("adapter_identity_mismatch")
+                model = LeasedModel(adapter, self.store, lease, self.hash, self.controller)
+            try:
+                return rounds.post(sid, oid, request, model)
+            finally:
+                if model and hasattr(model.model, "close"):
+                    model.model.close()
+
+
+def guard_clarification_startup_model(factory, environment):
+    """A new ST-02 model call cannot use the immutable ST-01 replay exception."""
+    from jewelai_persistence.models import LlmEnvironmentRow
+    from sqlalchemy import inspect
+
+    with factory() as db:
+        if (
+            inspect(db.get_bind()).has_table("llm_environment")
+            and db.get(LlmEnvironmentRow, environment) is not None
+        ):
+            raise ControlUnavailable("startup_model_fenced")
+
 
 def guard_startup_model(factory, environment, service, sid, oid):
     """A configured legacy instance cannot bypass an established shared control row.

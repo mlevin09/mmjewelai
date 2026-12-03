@@ -324,9 +324,18 @@ def test_current_shared_source_pairs_remain_exact_and_owned():
         contracts = [
             c for c in CONFIG["ownership"]["sources"] if c["path"] == path and "source_pair" in c
         ]
-        assert len(contracts) == 1
-        assert contracts[0]["source_pair"][1] == pr_impact.ast_hash((ROOT / path).read_text())
-        assert "st01_first_turn_composition" in contracts[0]["components"]
+        # Historical source-pair approvals remain immutable; the current ST-02
+        # transition is separately pinned and cannot replace those old owners.
+        current = [
+            c
+            for c in contracts
+            if c["source_pair"][1] == pr_impact.ast_hash((ROOT / path).read_text())
+        ]
+        assert len(current) == 1
+        assert "st02_clarification_round" in current[0]["components"]
+        historical = [c for c in contracts if c not in current]
+        assert historical
+        assert any("st01_first_turn_composition" in c["components"] for c in historical)
 
 
 def test_integrated_composition_keeps_runtime_contracts_without_unchanged_role_algorithms():

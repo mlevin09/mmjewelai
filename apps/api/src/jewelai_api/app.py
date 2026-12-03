@@ -5,7 +5,7 @@ import json
 import os
 from collections.abc import Callable
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -1563,6 +1563,88 @@ def create_app(
                     PromptEnrichmentRuntimeErrorCode.INVALID_HISTORY,
                     "US-01 durable source or delivery failed verification",
                 ) from exc
+
+        from .clarification_policy import Candidate
+        from .clarification_round import ClarificationRounds, RoundRequest, RoundResponse
+
+        rounds = (
+            ClarificationRounds(prompt_enrichment_service, Candidate.load(settings.repository_root))
+            if settings.st02_clarification_enabled
+            else None
+        )
+        app.state.clarification_rounds = rounds
+
+        def require_rounds(session_id, organization_id):
+            if rounds is None:
+                raise HTTPException(503, "ST-02 candidate is not enabled")
+            cutoff = settings.st02_clarification_sessions_created_from
+            if cutoff is not None:
+                created = service.get_session(session_id, organization_id).created_at
+                # PostgreSQL retains timezone; SQLite stores the same UTC clock naively.
+                created = created.replace(tzinfo=UTC) if created.tzinfo is None else created
+                if created < cutoff:
+                    raise HTTPException(404, "Session not found")
+            return rounds
+
+        def checked_round_call(function, *args):
+            try:
+                return function(*args)
+            except (EnrichmentIntegrityError, KeyError, TypeError, ValueError) as exc:
+                raise PromptEnrichmentRuntimeError(
+                    PromptEnrichmentRuntimeErrorCode.INVALID_HISTORY,
+                    "ST-02 durable source or delivery failed verification",
+                ) from exc
+
+        @app.get(
+            "/v1/sessions/{session_id}/prompt-enrichment/clarification-round",
+            response_model=RoundResponse,
+            response_model_exclude_unset=True,
+        )
+        def read_clarification_round(
+            session_id: UUID, organization_id: AuthorizedOrganization, response: Response
+        ):
+            response.headers["Cache-Control"] = "no-store, private"
+            return checked_round_call(
+                require_rounds(session_id, organization_id).get, session_id, organization_id
+            )
+
+        @app.post(
+            "/v1/sessions/{session_id}/prompt-enrichment/clarification-round",
+            response_model=RoundResponse,
+            response_model_exclude_unset=True,
+        )
+        def submit_clarification_round(
+            session_id: UUID,
+            request: RoundRequest,
+            organization_id: AuthorizedOrganization,
+            response: Response,
+        ):
+            response.headers["Cache-Control"] = "no-store, private"
+            current = require_rounds(session_id, organization_id)
+            retained = checked_round_call(current.replay, session_id, organization_id, request)
+            if retained is not None:
+                return retained  # Retained delivered replay requires no model admission.
+            try:
+                if llm_control:
+                    result, created = checked_round_call(
+                        llm_control.run_clarification, current, session_id, organization_id, request
+                    )
+                else:
+                    if conversation_model is not None:
+                        from .llm_admin import guard_clarification_startup_model
+
+                        guard_clarification_startup_model(factory, settings.environment)
+                    result, created = checked_round_call(
+                        current.post, session_id, organization_id, request, conversation_model
+                    )
+            except (ControlUnavailable, SQLAlchemyError):
+                raise HTTPException(
+                    503, "Clarification inference or storage is unavailable"
+                ) from None
+            response.status_code = (
+                202 if result["delivery_status"] == "pending" else 201 if created else 200
+            )
+            return result
 
         @app.get("/v1/sessions/{session_id}/prompt-enrichment/first-turn/options")
         def get_first_turn_options(

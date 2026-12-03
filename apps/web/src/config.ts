@@ -18,6 +18,7 @@ export interface IdentityPlatformWebRuntimeConfig extends BaseWebRuntimeConfig {
   identityPlatformAuthDomain: string;
   identityPlatformProjectId: string;
   identityPlatformAppId: string;
+  st02ClarificationEnabled?: boolean;
 }
 
 export type WebRuntimeConfig =
@@ -78,9 +79,19 @@ export function loadWebRuntimeConfig(
   const allowed = new Set<string>([
     ...commonKeys,
     ...(provider === "oidc" ? oidcKeys : identityPlatformKeys),
+    ...(provider === "identity_platform" &&
+    candidate.identityPlatformProjectId === "mmjewellai-preprod"
+      ? ["st02ClarificationEnabled"]
+      : []),
   ]);
   if (Object.keys(candidate).some((key) => !allowed.has(key))) {
     throw new Error("JewelAI runtime config contains unsupported fields");
+  }
+  if (
+    "st02ClarificationEnabled" in candidate &&
+    typeof candidate.st02ClarificationEnabled !== "boolean"
+  ) {
+    throw new Error("JewelAI runtime config ST-02 flag must be a boolean");
   }
   const normalized = { ...candidate, authProvider: provider } as Record<
     string,
@@ -151,6 +162,21 @@ function requireUrl(value: string, name: string, requireHttps: boolean): void {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function isSt02ClarificationEnabled(
+  runtime: unknown = window.__JEWELAI_RUNTIME_CONFIG__,
+  environment: ImportMetaEnv = import.meta.env,
+): boolean {
+  if (runtime === undefined) {
+    return environment.VITE_ST02_CLARIFICATION_ENABLED === "true";
+  }
+  const config = loadWebRuntimeConfig(runtime, environment);
+  return (
+    config.authProvider === "identity_platform" &&
+    config.identityPlatformProjectId === "mmjewellai-preprod" &&
+    config.st02ClarificationEnabled === true
+  );
 }
 
 export function getWebRuntimeConfig(): WebRuntimeConfig {

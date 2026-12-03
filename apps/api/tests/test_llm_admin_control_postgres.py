@@ -25,10 +25,15 @@ pytestmark = pytest.mark.postgres
 
 def test_llm_postgres_lifecycle_migration_and_immutable_audit(engine, tmp_path):
     graph = ScriptDirectory.from_config(Config(str(ROOT / "packages/persistence/alembic.ini")))
-    assert graph.get_heads() == ["0025_llm_control"]
+    # Prove that the current database includes 0025, not that 0025 is forever the head.
+    heads = graph.get_heads()
+    assert len(heads) == 1
+    head = heads[0]
     assert graph.get_revision("0025_llm_control").down_revision == "0024_knowledge_kb_foundation"
+    lineage = graph.iterate_revisions(head, "0024_knowledge_kb_foundation")
+    assert "0025_llm_control" in {migration.revision for migration in lineage}
     with engine.connect() as db:
-        assert db.scalar(text("SELECT version_num FROM alembic_version")) == "0025_llm_control"
+        assert db.scalar(text("SELECT version_num FROM alembic_version")) == head
         assert {"kb_release_seal", "kb_release_legacy", "llm_environment"} <= set(
             inspect(db).get_table_names()
         )

@@ -1,0 +1,230 @@
+{
+  "version": "jewelai.st02.candidate/1.1.0",
+  "status": "ST02_BRANCH_CANDIDATE",
+  "authority": "Owner authorized additive ST-02 branch API and existing-field application data; no catalog activation or professional release",
+  "sources": {
+    "story": "backlog:ST-02",
+    "terminology": "https://www.jewelers.org/2020/07/02/findings-glossary/",
+    "registry": "specs/jewelry-design-schema/target-registry-v1.1.0.json"
+  },
+  "terminology_note": "English screw backs comes from the reviewed Story. Bail terminology checked against JA glossary. RU labels are candidate translations for pilot review; imported v1.6.2 unreviewed translations are not write authority.",
+  "dictionary": [
+    {
+      "domain_id": "screw_back",
+      "category": "construction",
+      "canonical_terms": {
+        "en": "screw backs",
+        "ru": "винтовая застёжка"
+      },
+      "synonyms": {
+        "en": [
+          "screw back",
+          "screw-back",
+          "screw-backs"
+        ],
+        "ru": [
+          "винтовые застёжки",
+          "винтовыми застёжками",
+          "винтовыми застежками",
+          "винтовые застежки",
+          "винтовая застежка",
+          "замок-винт"
+        ]
+      },
+      "definition": "Candidate identity for the explicit screw backs choice in ST-02. No ease, safety or suitability claim.",
+      "provenance": {
+        "source_kind": "repository_spec",
+        "source_ref": "backlog:ST-02",
+        "review_status": "proposed_pending_domain_review"
+      }
+    },
+    {
+      "domain_id": "bail",
+      "category": "construction",
+      "canonical_terms": {
+        "en": "bail",
+        "ru": "ушко"
+      },
+      "synonyms": {
+        "en": [
+          "pendant bail"
+        ],
+        "ru": [
+          "ушко подвески"
+        ]
+      },
+      "definition": "Candidate identity for an explicitly selected bail; does not infer shape, position, dimensions or mobility.",
+      "provenance": {
+        "source_kind": "repository_spec",
+        "source_ref": "https://www.jewelers.org/2020/07/02/findings-glossary/",
+        "review_status": "proposed_pending_domain_review"
+      }
+    },
+    {
+      "domain_id": "friction_back",
+      "category": "construction",
+      "canonical_terms": {
+        "en": "friction backs",
+        "ru": "застёжка-бабочка"
+      },
+      "synonyms": {
+        "en": [
+          "friction back",
+          "push back",
+          "push backs"
+        ],
+        "ru": [
+          "застёжки-бабочки",
+          "застежка-бабочка",
+          "застежки-бабочки"
+        ]
+      },
+      "definition": "Candidate identity for an explicit friction-back choice, grounded in the JA Ear Nut/Butterfly Clutch entries; no ease or suitability recommendation.",
+      "provenance": {
+        "source_kind": "repository_spec",
+        "source_ref": "https://www.jewelers.org/2020/07/02/findings-glossary/",
+        "review_status": "proposed_pending_domain_review"
+      }
+    }
+  ],
+  "fields": [
+    {
+      "rule_id": "st02_requested_closure",
+      "rule_version": "1.0.0",
+      "question_id": "ST02_REQUESTED_CLOSURE",
+      "target": "construction.earring.back_or_closure",
+      "components": ["product"],
+      "applies_when": {
+        "jewelry_type": "earrings"
+      },
+      "priority": null,
+      "priority_source": null,
+      "required_for_actions": [],
+      "options": [
+        "screw_back",
+        "friction_back"
+      ],
+      "category": "construction",
+      "relevance_terms": {
+        "en": [
+          "closure",
+          "backs",
+          "fasten",
+          "fastening",
+          "put on"
+        ],
+        "ru": [
+          "застёжка",
+          "застёжки",
+          "застёжку",
+          "застежка",
+          "застежку",
+          "надевать",
+          "надеть"
+        ]
+      },
+      "question": {
+        "en": "What closure would you like for this design?",
+        "ru": "Какую застёжку вы хотите для этого украшения?"
+      }
+    },
+    {
+      "rule_id": "st02_requested_attachment",
+      "rule_version": "1.0.0",
+      "question_id": "ST02_REQUESTED_ATTACHMENT",
+      "target": "construction.pendant.bail",
+      "components": ["product"],
+      "applies_when": {
+        "jewelry_type": "pendant"
+      },
+      "priority": null,
+      "priority_source": null,
+      "required_for_actions": [],
+      "options": [
+        "bail"
+      ],
+      "category": "construction",
+      "relevance_terms": {
+        "en": [
+          "attach",
+          "attachment",
+          "connect",
+          "chain",
+          "bail"
+        ],
+        "ru": [
+          "крепиться",
+          "крепление",
+          "крепить",
+          "цепочке",
+          "цепочкой",
+          "цепь",
+          "ушко"
+        ]
+      },
+      "question": {
+        "en": "How would you like this design to attach to the chain?",
+        "ru": "Как вы хотите прикрепить украшение к цепочке?"
+      }
+    }
+  ],
+  "priority_note": "No new relative priority is invented: these candidate applicability sets are disjoint. Multiple eligible fields without distinct source-backed priorities return a priority gate, never an arbitrary first item.",
+  "unknown_terms": {
+    "en": [
+      "I don't know",
+      "unknown",
+      "not sure"
+    ],
+    "ru": [
+      "я не знаю",
+      "не знаю",
+      "не уверен",
+      "не уверена"
+    ]
+  },
+  "skip_terms": {
+    "en": [
+      "skip"
+    ],
+    "ru": [
+      "пропустить"
+    ]
+  },
+  "answer_prefixes": {
+    "en": [
+      "i choose",
+      "choose",
+      "use",
+      "please use",
+      "i want"
+    ],
+    "ru": [
+      "выбираю",
+      "хочу",
+      "используйте",
+      "пожалуйста используйте"
+    ]
+  },
+  "labels": {
+    "jewelry_type": {
+      "en": "Product type",
+      "ru": "Тип изделия"
+    },
+    "metal.material": {
+      "en": "Metal",
+      "ru": "Металл"
+    },
+    "metal.color": {
+      "en": "Color",
+      "ru": "Цвет"
+    },
+    "construction.earring.back_or_closure": {
+      "en": "Closure",
+      "ru": "Застёжка"
+    },
+    "construction.pendant.bail": {
+      "en": "Attachment",
+      "ru": "Крепление"
+    }
+  }
+}

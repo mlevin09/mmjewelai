@@ -2,7 +2,9 @@
 
 import json
 import os
+import re
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -96,6 +98,8 @@ class RuntimeSettings:
     # Transient SO read pin only; does not enable a 2.0 durable session binding.
     first_turn_knowledge_release_id: str | None = None
     first_turn_knowledge_checksum: str | None = None
+    st02_clarification_enabled: bool = False
+    st02_clarification_sessions_created_from: datetime | None = None
     llm_control_enabled: bool = False
     platform_operator_ids: tuple[UUID, ...] = ()
     llm_registry_json: str = "[]"
@@ -103,6 +107,16 @@ class RuntimeSettings:
 
     def __post_init__(self) -> None:
         from jewelai_domain.roles import RoleId
+
+        cutoff = self.st02_clarification_sessions_created_from
+        if cutoff is not None and (
+            not isinstance(cutoff, datetime)
+            or cutoff.tzinfo is None
+            or cutoff.utcoffset() != timedelta(0)
+        ):
+            raise ValueError("ST-02 session cutoff must be an explicit UTC datetime")
+        if self.environment == "preprod" and self.st02_clarification_enabled and cutoff is None:
+            raise ValueError("Enabled preprod ST-02 requires an explicit session cutoff")
 
         pin = self.first_turn_knowledge_release_id
         if pin is not None and (
@@ -309,6 +323,11 @@ class RuntimeSettings:
                 else None
             ),
             prompt_enrichment=_parse_prompt_enrichment_config(),
+            st02_clarification_enabled=os.getenv("ST02_CLARIFICATION_ENABLED", "false").lower()
+            == "true",
+            st02_clarification_sessions_created_from=_st02_sessions_created_from(
+                os.getenv("ST02_CLARIFICATION_SESSIONS_CREATED_FROM")
+            ),
             first_turn_knowledge_release_id=os.getenv("FIRST_TURN_KNOWLEDGE_RELEASE_ID"),
             first_turn_knowledge_checksum=os.getenv("FIRST_TURN_KNOWLEDGE_CHECKSUM"),
             conversation=_conversation_config()
@@ -501,3 +520,11 @@ def _platform_operator_ids():
         return ids
     except (TypeError, ValueError):
         raise ValueError("Explicit UUID platform operator list required") from None
+
+
+def _st02_sessions_created_from(value: str | None) -> datetime | None:
+    if value is None:
+        return None
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|\+00:00)", value):
+        raise ValueError("ST02_CLARIFICATION_SESSIONS_CREATED_FROM requires an ISO UTC timestamp")
+    return datetime.fromisoformat(value).astimezone(UTC)

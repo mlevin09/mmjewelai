@@ -985,6 +985,84 @@
         "evidence": "Exact app/models composition pairs only. first_turn.py, creation_facts/grammar, schema1 persistence and fixtures are unchanged in this integrated transition. Keep RU/EN exact source, original reply/restart/native correction, negative information intent, no inferred stones, CAS/tenant and existing-authority tests plus complete PG/schema1 migration, conversation and model-context contracts. Direct legacy implementation changes still select st01_first_turn with all historical grammar/input/receipt matrices. No test deletion or parameter sampling.",
         "postgres": true,
         "release": true
+      },
+      "st02_clarification_round": {
+        "tests": [
+          "apps/api/tests/test_st02_round.py",
+          "apps/api/tests/test_st02_reuse.py",
+          "apps/api/tests/test_st02_round_postgres.py",
+          "apps/api/tests/test_natural_turn.py::test_all_inputs_share_so_matrix_commit_reply_and_disk_restart",
+          "apps/api/tests/test_natural_turn.py::test_existing_locked_value_cannot_be_replaced_by_meaning_or_reply",
+          "apps/api/tests/test_conversation_qwen.py::test_two_phases_raw_independence_and_committed_context",
+          "apps/api/tests/test_conversation_openai.py::test_openai_wire_through_so_matrix_commit_reply_and_reload",
+          "tools/ci/tests/test_st02_risk_ownership.py",
+          "apps/api/tests/test_st02_cutoff.py"
+        ],
+        "risk_coverage": {
+          "saved_summary_relevance_and_one_turn": [
+            "apps/api/tests/test_st02_round.py"
+          ],
+          "new_context_reuse_and_adapter_wire": [
+            "apps/api/tests/test_st02_reuse.py"
+          ],
+          "transaction_migration_and_retention": [
+            "apps/api/tests/test_st02_round_postgres.py"
+          ],
+          "first_turn_compatibility": [
+            "apps/api/tests/test_natural_turn.py::test_all_inputs_share_so_matrix_commit_reply_and_disk_restart",
+            "apps/api/tests/test_natural_turn.py::test_existing_locked_value_cannot_be_replaced_by_meaning_or_reply"
+          ],
+          "provider_context_compatibility": [
+            "apps/api/tests/test_conversation_qwen.py::test_two_phases_raw_independence_and_committed_context",
+            "apps/api/tests/test_conversation_openai.py::test_openai_wire_through_so_matrix_commit_reply_and_reload"
+          ],
+          "ownership_contract": [
+            "tools/ci/tests/test_st02_risk_ownership.py"
+          ],
+          "activation_existing_session_protection": [
+            "apps/api/tests/test_st02_cutoff.py"
+          ]
+        },
+        "postgres": true,
+        "release": true,
+        "evidence": "ST-02 additive schema-2 continuation: complete changed native ST-02 tests cover explicit admission, committed summary, source-qualified relevance/options, text/selection, conflict and no-write, Skip/Unknown, fresh context reuse, tenant/replay/CAS/LOCK, atomic upgrade/rollback, retained delivery and restart. Disposable PostgreSQL owns migration0026, immutable trigger, retry and downgrade retention; actual first-turn and both provider contracts remain. No parameter sampling. Exact before/after source pairs bound this registration; historical owners and release qualification are retained."
+      },
+      "st02_adjacent_composition": {
+        "tests": [
+          "apps/api/tests/test_first_turn.py::test_first_turn_commits_source_bound_creation_and_exact_reply_reload",
+          "apps/api/tests/test_first_turn.py::test_original_reply_is_historical_after_existing_native_correction",
+          "apps/api/tests/test_natural_turn_knowledge.py::test_knowledge_permission_failure_cannot_fall_back_to_kb1",
+          "apps/api/tests/test_natural_turn_knowledge.py::test_published_release_without_qualification_is_not_usable",
+          "apps/api/tests/test_llm_admin_control_postgres.py::test_llm_postgres_lifecycle_migration_and_immutable_audit",
+          "apps/api/tests/test_conversation_qwen.py::test_incomplete_invalid_or_injected_output_fails_closed",
+          "apps/api/tests/test_conversation_openai.py::test_gpt4o_mini_rejects_unpinned_or_substituted_identity",
+          "packages/domain/tests/test_p0_16_schema_freeze.py::test_v1_1_target_registry_matches_frozen_product_state_ownership",
+          "packages/domain/tests/test_revisions.py::test_v1_1_nested_state_obeys_confirm_lock_and_edit_invariants"
+        ],
+        "risk_coverage": {
+          "legacy_first_turn_and_historical_reply": [
+            "apps/api/tests/test_first_turn.py::test_first_turn_commits_source_bound_creation_and_exact_reply_reload",
+            "apps/api/tests/test_first_turn.py::test_original_reply_is_historical_after_existing_native_correction"
+          ],
+          "published_knowledge_permission_hold": [
+            "apps/api/tests/test_natural_turn_knowledge.py::test_knowledge_permission_failure_cannot_fall_back_to_kb1",
+            "apps/api/tests/test_natural_turn_knowledge.py::test_published_release_without_qualification_is_not_usable"
+          ],
+          "llm_postgres_lifecycle_audit_and_current_upgrade": [
+            "apps/api/tests/test_llm_admin_control_postgres.py::test_llm_postgres_lifecycle_migration_and_immutable_audit"
+          ],
+          "provider_identity_and_failed_output": [
+            "apps/api/tests/test_conversation_qwen.py::test_incomplete_invalid_or_injected_output_fails_closed",
+            "apps/api/tests/test_conversation_openai.py::test_gpt4o_mini_rejects_unpinned_or_substituted_identity"
+          ],
+          "schema_target_and_nested_authority": [
+            "packages/domain/tests/test_p0_16_schema_freeze.py::test_v1_1_target_registry_matches_frozen_product_state_ownership",
+            "packages/domain/tests/test_revisions.py::test_v1_1_nested_state_obeys_confirm_lock_and_edit_invariants"
+          ]
+        },
+        "postgres": true,
+        "release": true,
+        "evidence": "Exact ST-02 source-pair composition only: new contract-gated adapter branch, two authenticated clarification routes/cutoff, additive row and migration0026. ST-01 algorithms/readers, Knowledge corpus/CRUD/qualification, roles/retirement and F04 implementations/migrations are unchanged. Retain full direct ST-02 files and existing automatic state_safety plus bounded adjacent first-turn/replay, qualified KB2 permission/hold, actual all-head Alembic upgrade/check and immutable LLM PG audit lifecycle, provider identity/invalid output, schema registry/nested LOCK. No parameter sampling, timeout override, or global component change. Historical pyproject/LLM wildcard owners still apply independently; release metadata is unchanged."
       }
     },
     "sources": [
@@ -2067,6 +2145,286 @@
           "llm_control",
           "role_composition"
         ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/app.py",
+        "declarations": [
+          "create_app"
+        ],
+        "components": [
+          "st02_clarification_round",
+          "st02_adjacent_composition",
+          "authorization",
+          "bootstrap"
+        ],
+        "source_pair": [
+          "98272fff90fdff6424d88b310b100492f7a06ede4cf73736ecb9da03d70b08c9",
+          "bd04d961974d2c327da5fc78954247097bd11e008bfda7f5bbc8beb1fafae5e3"
+        ],
+        "evidence": "ST-02 exact df4651f\u21924463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/settings.py",
+        "declarations": [
+          "RuntimeSettings",
+          "RuntimeSettings.from_environment"
+        ],
+        "components": [
+          "st02_clarification_round",
+          "st02_adjacent_composition",
+          "bootstrap"
+        ],
+        "source_pair": [
+          "2df94b5925cd5da1159acb8db56b18e54d02978a62df02967cd3f537ed188024",
+          "6d16635ccb1a812ba32612d5c4f8e23d90cd80bf6933c0793e69b01799b07fb3"
+        ],
+        "evidence": "ST-02 exact df4651f\u21924463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/conversation_openai.py",
+        "declarations": [
+          "OpenAIConversationAdapter._payload"
+        ],
+        "components": [
+          "st02_clarification_round",
+          "st02_adjacent_composition"
+        ],
+        "source_pair": [
+          "771a66fee51f76399b2f480e2b48812a710dcd311ba04d42c3a148d2290c58ab",
+          "e316cd6b1dcaa8b5e6c0285751c381fb627aa9da313333b1a702dd7fbabae8bb"
+        ],
+        "evidence": "ST-02 exact df4651f\u21924463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/conversation_qwen.py",
+        "declarations": [
+          "@module",
+          "QwenConversationAdapter._draft_reply",
+          "QwenConversationAdapter._request"
+        ],
+        "components": [
+          "st02_clarification_round",
+          "st02_adjacent_composition"
+        ],
+        "source_pair": [
+          "e6fdbb4af5a62b4e55e471b359ee88ae775b43bb297df53a8c18c7c35d1ea8c5",
+          "3f1c1ee6e9268b27c4669919afe076e5250b6647fd4aa63a7abb44e13ddd3cd2"
+        ],
+        "evidence": "ST-02 exact df4651f\u21924463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/llm_admin.py",
+        "declarations": [
+          "LlmAdminControl.run_clarification",
+          "guard_clarification_startup_model"
+        ],
+        "components": [
+          "st02_clarification_round",
+          "st02_adjacent_composition"
+        ],
+        "source_pair": [
+          "4695b9af7e3a8f03e31a81f7145ccd548f6308c9de7ca6c615a5ac1aaf38cc3f",
+          "6c05dae9dc9de78f92f16492c6e07a6a51dc1fff4267450a5c83ac4fd8faa078"
+        ],
+        "evidence": "ST-02 exact df4651f\u21924463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
+      },
+      {
+        "path": "packages/persistence/src/jewelai_persistence/models.py",
+        "declarations": [
+          "ClarificationRoundTurnRow"
+        ],
+        "components": [
+          "st02_clarification_round",
+          "st02_adjacent_composition"
+        ],
+        "source_pair": [
+          "a08a460758c5f81b1aaef8dec9cf0218ae4b24598b9c4a3386842990fe8d5db2",
+          "dbf88140304b8308361ef3de10ec580b2079aeb24901156f0383bbe74e51113d"
+        ],
+        "evidence": "ST-02 exact df4651f\u21924463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/clarification_policy.py",
+        "declarations": [
+          "@module",
+          "Candidate",
+          "Candidate.__init__",
+          "Candidate.answer",
+          "Candidate.fields",
+          "Candidate.load",
+          "Candidate.options",
+          "Candidate.payload",
+          "Candidate.select",
+          "PilotBoundary",
+          "_contains",
+          "_json",
+          "_leaf",
+          "_normal",
+          "source_span"
+        ],
+        "components": [
+          "st02_clarification_round",
+          "st02_adjacent_composition"
+        ],
+        "source_pair": [
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "b55760f106b603027ee95a6ed24bb38d92b5ffa9f66ebe21446bbaa69e57e0da"
+        ],
+        "evidence": "ST-02 exact df4651f\u21924463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/clarification_round.py",
+        "declarations": [
+          "@module",
+          "CatalogPin",
+          "ClarificationRounds",
+          "ClarificationRounds.__init__",
+          "ClarificationRounds._context",
+          "ClarificationRounds._delivery_context",
+          "ClarificationRounds._display",
+          "ClarificationRounds._fallback",
+          "ClarificationRounds._projection",
+          "ClarificationRounds._snapshot",
+          "ClarificationRounds._validate_domain_mentions",
+          "ClarificationRounds._validate_question",
+          "ClarificationRounds._validate_reply",
+          "ClarificationRounds.get",
+          "ClarificationRounds.pin",
+          "ClarificationRounds.post",
+          "ClarificationRounds.replay",
+          "RoundOption",
+          "RoundQuestion",
+          "RoundReply",
+          "RoundRequest",
+          "RoundRequest.command_shape",
+          "RoundResponse",
+          "SavedDetail",
+          "_current_question",
+          "_decision",
+          "_delivery_question",
+          "_eligible",
+          "_fields",
+          "_fresh_question",
+          "_original_explicit",
+          "_parse",
+          "_question",
+          "_revisions",
+          "_runtime",
+          "_source_answer"
+        ],
+        "components": [
+          "st02_clarification_round",
+          "st02_adjacent_composition"
+        ],
+        "source_pair": [
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "1516745931051df5560d6fb7679c29b7fd6dab21568163e97d8385a9110aa1eb"
+        ],
+        "evidence": "ST-02 exact df4651f\u21924463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
+      },
+      {
+        "path": "packages/persistence/src/jewelai_persistence/clarification_rounds.py",
+        "declarations": [
+          "@module",
+          "commit",
+          "deliver",
+          "history",
+          "verified"
+        ],
+        "components": [
+          "st02_clarification_round",
+          "st02_adjacent_composition"
+        ],
+        "source_pair": [
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "2ef3b9a2e20a1786cebe34f6fdfb59a1c596f5ce177df2831c7c261eb062b38f"
+        ],
+        "evidence": "ST-02 exact df4651f\u21924463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
+      },
+      {
+        "path": "packages/persistence/migrations/versions/0026_clarification_round.py",
+        "declarations": [
+          "@module",
+          "downgrade",
+          "upgrade"
+        ],
+        "components": [
+          "st02_clarification_round",
+          "st02_adjacent_composition"
+        ],
+        "source_pair": [
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "7ad20b2f6f4f0ee75085edad5d25e7bd73b0308aba3185094b22b892001e7138"
+        ],
+        "evidence": "ST-02 exact df4651f\u21924463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/llm_admin.py",
+        "declarations": [
+          "@module",
+          "LeasedModel",
+          "LeasedModel.__init__",
+          "LeasedModel._call",
+          "LeasedModel._verified",
+          "LeasedModel.draft_reply",
+          "LeasedModel.interpret",
+          "LeasedModel.sampling_snapshot",
+          "LlmAdminControl",
+          "LlmAdminControl.__init__",
+          "LlmAdminControl._read",
+          "LlmAdminControl.activate",
+          "LlmAdminControl.advance",
+          "LlmAdminControl.configured",
+          "LlmAdminControl.run_turn",
+          "LlmAdminControl.snapshot",
+          "guard_startup_model"
+        ],
+        "components": [
+          "llm_control"
+        ],
+        "source_pair": [
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "1f584f9283cf951a66649337d2ed65ffbd62c35c65b0dd80b71b95054b7eacb5"
+        ],
+        "evidence": "Preserve the exact historical US-01 LLM-control transition previously covered by the retained unpinned LLM-control owner. Its original complete LLM-control contract remains; this does not grant the ST-02 owner to historical or future deltas."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/app.py",
+        "declarations": [
+          "@module",
+          "create_app"
+        ],
+        "components": [
+          "st02_clarification_round",
+          "st02_adjacent_composition",
+          "authorization",
+          "bootstrap"
+        ],
+        "source_pair": [
+          "98272fff90fdff6424d88b310b100492f7a06ede4cf73736ecb9da03d70b08c9",
+          "44d32dc8e76a167973e447ae521e48c2c239601bc6f8543bc57a79fde5a5f2af"
+        ],
+        "evidence": "Exact ST-02 activation cutoff follow-up; requires typed UTC cutoff in enabled preprod and gates only clarification GET/POST by tenant-scoped session creation time before round read/replay/provider/write. Prior candidate and historical pairs remain independently registered."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/settings.py",
+        "declarations": [
+          "@module",
+          "RuntimeSettings",
+          "RuntimeSettings.__post_init__",
+          "RuntimeSettings.from_environment",
+          "_st02_sessions_created_from"
+        ],
+        "components": [
+          "st02_clarification_round",
+          "st02_adjacent_composition",
+          "bootstrap"
+        ],
+        "source_pair": [
+          "2df94b5925cd5da1159acb8db56b18e54d02978a62df02967cd3f537ed188024",
+          "3c5690832919e5dfecc1ccb4b35615b0d0ada23a4965bf4f1193d2f1dc248626"
+        ],
+        "evidence": "Exact ST-02 activation cutoff follow-up; requires typed UTC cutoff in enabled preprod and gates only clarification GET/POST by tenant-scoped session creation time before round read/replay/provider/write. Prior candidate and historical pairs remain independently registered."
       }
     ],
     "resources": [
@@ -2176,6 +2534,48 @@
           "knowledge_kb",
           "llm_control"
         ]
+      },
+      {
+        "path": "data/candidates/st02/1.0.0/catalog.json",
+        "components": [
+          "st02_clarification_round"
+        ],
+        "evidence": "Complete ST-02 behavior-resource owner; historical pilot catalog is retained, current catalog is branch-scoped, and active artifacts are untouched. API config adds only the named test marker; existing bootstrap/US-01 owners remain."
+      },
+      {
+        "path": "data/candidates/st02/1.1.0/catalog.json",
+        "components": [
+          "st02_clarification_round"
+        ],
+        "evidence": "Complete ST-02 behavior-resource owner; historical pilot catalog is retained, current catalog is branch-scoped, and active artifacts are untouched. API config adds only the named test marker; existing bootstrap/US-01 owners remain."
+      },
+      {
+        "path": "specs/clarification-round/v1.0.0.md",
+        "components": [
+          "st02_clarification_round"
+        ],
+        "evidence": "Complete ST-02 behavior-resource owner; historical pilot catalog is retained, current catalog is branch-scoped, and active artifacts are untouched. API config adds only the named test marker; existing bootstrap/US-01 owners remain."
+      },
+      {
+        "path": "specs/prompts/st02-clarification-reply-v1.0.0.md",
+        "components": [
+          "st02_clarification_round"
+        ],
+        "evidence": "Complete ST-02 behavior-resource owner; historical pilot catalog is retained, current catalog is branch-scoped, and active artifacts are untouched. API config adds only the named test marker; existing bootstrap/US-01 owners remain."
+      },
+      {
+        "path": "specs/prompts/README.md",
+        "components": [
+          "st02_clarification_round"
+        ],
+        "evidence": "Complete ST-02 behavior-resource owner; historical pilot catalog is retained, current catalog is branch-scoped, and active artifacts are untouched. API config adds only the named test marker; existing bootstrap/US-01 owners remain."
+      },
+      {
+        "path": "apps/api/pyproject.toml",
+        "components": [
+          "st02_clarification_round"
+        ],
+        "evidence": "Complete ST-02 behavior-resource owner; historical pilot catalog is retained, current catalog is branch-scoped, and active artifacts are untouched. API config adds only the named test marker; existing bootstrap/US-01 owners remain."
       }
     ],
     "test_support": {
