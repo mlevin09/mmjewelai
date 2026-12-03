@@ -247,7 +247,9 @@ def test_historical_source_pairs_and_standard_gate_are_preserved():
         )
         assert current["source_pair"] == old["source_pair"]
         assert current.get("additional_source_pairs", []) == old.get("additional_source_pairs", [])
-    assert CONFIG["ownership"]["test_support"] == previous["test_support"]
+    # Additive reviews may register new modules; every historical approval stays exact.
+    for path, contract in previous["test_support"].items():
+        assert CONFIG["ownership"]["test_support"][path] == contract
     # Routing changes neither the native runner nor required workflow/DB/qualification gates.
     for path in (
         "tools/ci/pr_checks.py",
