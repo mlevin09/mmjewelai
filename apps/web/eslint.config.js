@@ -27,4 +27,13 @@ export default tseslint.config(
     files: ["eslint.config.js"],
     rules: { "@typescript-eslint/no-unsafe-assignment": "off" },
   },
+  {
+    files: ["e2e/**/*.cjs"],
+    extends: [tseslint.configs.disableTypeChecked],
+    languageOptions: { globals: globals.node, sourceType: "commonjs" },
+    rules: {
+      "@typescript-eslint/no-require-imports": "off",
+      "no-undef": "error",
+    },
+  },
 );
