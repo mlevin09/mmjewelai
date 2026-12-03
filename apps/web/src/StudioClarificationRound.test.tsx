@@ -25,6 +25,27 @@ const view: ClarificationView = {
 afterEach(cleanup);
 
 describe("one Studio clarification round", () => {
+  it("groups the only submit action with the message composer", async () => {
+    const submit = vi.fn(async () => {});
+    render(
+      <StudioClarificationRound
+        view={{ ...view, question: undefined }}
+        locale="en"
+        onSubmit={submit}
+      />,
+    );
+    const composer = screen.getByRole("group", { name: "Message composer" });
+    const input = screen.getByRole("textbox", { name: "Message" });
+    const send = screen.getByRole("button", { name: "Send" });
+    expect(composer).toContainElement(input);
+    expect(composer).toContainElement(send);
+    expect(send).toBeDisabled();
+    fireEvent.change(input, { target: { value: "Add another detail" } });
+    fireEvent.click(send);
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    expect(input).toHaveValue("");
+  });
+
   it("does not send or display a drafted choice as saved; sends both inputs once", async () => {
     const submit = vi.fn(async () => {});
     render(

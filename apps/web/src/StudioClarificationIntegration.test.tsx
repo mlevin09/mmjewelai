@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NaturalTurnPilot } from "./NaturalTurnPilot";
@@ -74,6 +80,7 @@ describe("ST-02 in the existing Studio conversation", () => {
       sessionId: "session",
       api: { request },
     } as unknown as EnrichmentClient;
+    const onViewCurrent = vi.fn().mockResolvedValue(undefined);
     render(
       <MemoryRouter>
         <NaturalTurnPilot
@@ -88,7 +95,7 @@ describe("ST-02 in the existing Studio conversation", () => {
             options: [],
           }}
           onClose={vi.fn()}
-          onViewCurrent={vi.fn().mockResolvedValue(undefined)}
+          onViewCurrent={onViewCurrent}
         />
       </MemoryRouter>,
     );
@@ -126,5 +133,18 @@ describe("ST-02 in the existing Studio conversation", () => {
     });
     expect(screen.getByRole("textbox")).toBe(composer);
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Continue with my design" }),
+    ).not.toBeInTheDocument();
+    const viewDesign = screen.getByRole("button", {
+      name: "View saved design",
+    });
+    expect(viewDesign.closest("form")).toBeNull();
+    expect(
+      screen.getByRole("region", { name: "Verified first turn" }),
+    ).toContainElement(viewDesign);
+    fireEvent.click(viewDesign);
+    await waitFor(() => expect(onViewCurrent).toHaveBeenCalledOnce());
+    expect(request).toHaveBeenCalledTimes(2);
   });
 });

@@ -274,6 +274,14 @@ export function NaturalTurnPilot({
               {t("Current revision", "Текущая ревизия")}:{" "}
               {receipt.current_revision.revision_id}
             </p>
+            <button
+              type="button"
+              className="quiet"
+              disabled={busy}
+              onClick={() => void run("current")}
+            >
+              {t("View saved design", "Показать сохранённый дизайн")}
+            </button>
           </section>
         )}
         {isSt02ClarificationEnabled() && delivered && (
@@ -316,15 +324,6 @@ export function NaturalTurnPilot({
               {t("Restore saved data", "Восстановить сохранённые данные")}
             </button>
           </div>
-        )}
-        {receipt && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void run("current")}
-          >
-            {t("Continue with my design", "Продолжить работу над дизайном")}
-          </button>
         )}
       </div>
     </main>

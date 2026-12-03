@@ -1180,6 +1180,32 @@ nav {
   }
 }
 
+/* The follow-up send action belongs to the message field, not the saved receipt. */
+.studio-round-composer {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+.studio-round-composer textarea {
+  width: 100%;
+  min-height: 5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: white;
+  color: var(--ink);
+  font: inherit;
+  resize: vertical;
+}
+.studio-round-composer > button {
+  justify-self: end;
+}
+@media (max-width: 640px) {
+  .studio-round-composer > button {
+    justify-self: stretch;
+  }
+}
+
 /* Platform-only model selector; authorization remains enforced by the API. */
 .llm-admin-page {
   max-width: 880px;

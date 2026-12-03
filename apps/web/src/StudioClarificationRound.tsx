@@ -178,21 +178,27 @@ export function StudioClarificationRound({
             )}
           </fieldset>
         )}
-        <label>
-          {t("Message", "Сообщение")}
-          <textarea
-            disabled={cannotSend}
-            maxLength={2000}
-            value={text}
-            onChange={(event) => setText(event.currentTarget.value)}
-          />
-        </label>
-        <button
-          type="submit"
-          disabled={cannotSend || (!text.trim() && !optionId)}
+        <div
+          className="studio-round-composer"
+          role="group"
+          aria-label={t("Message composer", "Ввод сообщения")}
         >
-          {t("Send", "Отправить")}
-        </button>
+          <label>
+            {t("Message", "Сообщение")}
+            <textarea
+              disabled={cannotSend}
+              maxLength={2000}
+              value={text}
+              onChange={(event) => setText(event.currentTarget.value)}
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={cannotSend || (!text.trim() && !optionId)}
+          >
+            {t("Send", "Отправить")}
+          </button>
+        </div>
       </form>
     </section>
   );
