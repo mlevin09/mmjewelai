@@ -632,8 +632,43 @@ def checked_reply(
                 ):
                     start = color.evidence.start
             metal_phrases.append(draft.text[start:end])
+        # The lexical checks above already verified these concrete facts against
+        # State or an explicitly qualified source mention. A later stone in the
+        # same clause must not turn "product made from metal" into stone origin.
+        # Mask only an adjacent, Parser-owned product composition, preserving
+        # offsets and every remaining stone/property assertion for the guard.
+        claim_text = list(draft.text)
+        for material in parsed.candidates:
+            if (
+                material.target != "metal.material"
+                or material.subject != "product_body"
+                or not material.normalized_values
+            ):
+                continue
+            start, end = material.evidence.start, material.evidence.end
+            for color in parsed.candidates:
+                if (
+                    color.target == "metal.color"
+                    and color.subject == "product_body"
+                    and color.normalized_values
+                    and color.evidence.end < start
+                    and draft.text[color.evidence.end : start].isspace()
+                ):
+                    start = color.evidence.start
+            for product in parsed.candidates:
+                if (
+                    product.target == "jewelry_type"
+                    and product.normalized_values
+                    and product.evidence.end < start
+                    and re.fullmatch(
+                        r"\s+(?:made\s+)?(?:from|из)\s+",
+                        draft.text[product.evidence.end : start],
+                        re.I,
+                    )
+                ):
+                    claim_text[product.evidence.end : end] = " " * (end - product.evidence.end)
         check_new_reply_claims(
-            draft.text,
+            "".join(claim_text),
             stone_phrases=tuple(
                 c.evidence.text
                 for c in parsed.candidates
