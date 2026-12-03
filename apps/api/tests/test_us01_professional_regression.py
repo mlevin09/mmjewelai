@@ -450,3 +450,30 @@ def test_source_composition_model_delivery_and_professional_creation_reload(
             == receipt
         )
     assert [phase for phase, _ in model.calls] == ["meaning", "reply"]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        (
+            "Вы задали вопрос о сочетании с двумя камнями. "
+            "Вы упомянули два сапфира. "
+            "Как вы предпочли бы использовать их: в паре или в каждой части?"
+        ),
+        (
+            "You asked about using two stones. You mentioned two sapphires. "
+            "Should the two be for the pair or each earring?"
+        ),
+    ],
+)
+def test_source_backed_generic_stone_mention_is_not_an_invented_property(reply):
+    from jewelai_api.natural_turn import check_new_reply_claims
+
+    check_new_reply_claims(reply, source_has_stone=True)
+    with pytest.raises(ValueError, match="uncommitted generic stone property"):
+        check_new_reply_claims(reply, source_has_stone=False)
+    with pytest.raises(ValueError, match="uncommitted generic stone property"):
+        check_new_reply_claims(
+            "Камни из Африки." if "камнями" in reply else "Stones from Africa.",
+            source_has_stone=True,
+        )

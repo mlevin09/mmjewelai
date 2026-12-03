@@ -1647,6 +1647,20 @@
         ]
       },
       {
+        "path": "apps/api/src/jewelai_api/natural_turn.py",
+        "declarations": [
+          "checked_reply",
+          "check_new_reply_claims"
+        ],
+        "components": [
+          "us01_reply_product_composition"
+        ],
+        "source_pair": [
+          "fe18b1862c2399f4735bb92c7802f788a7ccf117a9276d6c59ffcc4ce1721783",
+          "bb4da702a4e6eeade1a0e0833ecdc7dd1af4dd931b171bf624f098aaaccbf4f0"
+        ]
+      },
+      {
         "path": "apps/api/src/jewelai_api/semantic_proposal.py",
         "declarations": [
           "*"
