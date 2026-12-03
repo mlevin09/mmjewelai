@@ -10,7 +10,7 @@ from enum import StrEnum
 from typing import Literal
 
 from jewelai_domain.dictionary import DictionaryLocale, DictionaryRegistry
-from jewelai_domain.knowledge_policy import RuntimeProvenance
+from jewelai_domain.state_policy import RuntimeProvenance
 
 from .final_prompt import (
     FinalPromptConstraint,

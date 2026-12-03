@@ -12,7 +12,6 @@ from jewelai_domain import (
     RoleRegistry,
     RuleRegistry,
     load_domain_dictionary,
-    load_parametric_knowledge,
     load_question_catalog,
     load_rules,
 )
@@ -32,7 +31,7 @@ class RuntimeArtifacts:
     questions: QuestionCatalog
     rules: RuleRegistry
     prompts: PromptTemplateBundle
-    parametric_knowledge: ParametricKnowledgeBundle
+    parametric_knowledge: ParametricKnowledgeBundle | None
     versions: ArtifactVersions
     source_root: Path | None = None
     artifact_hashes: tuple[tuple[str, str], ...] = ()
@@ -64,7 +63,6 @@ def load_runtime_artifacts(
         "questions": root / "data" / "questions" / f"v{versions.questions}.json",
         "rules": root / "data" / "rules" / f"v{versions.rules}.json",
         "prompts": root / "data" / "prompts" / f"v{versions.prompts}.json",
-        "knowledge_base": root / "data" / "knowledge-base" / f"v{versions.knowledge_base}.json",
     }
     missing = tuple(str(path) for path in paths.values() if not path.is_file())
     if missing:
@@ -82,7 +80,7 @@ def load_runtime_artifacts(
         questions = load_question_catalog(paths["questions"], roles=roles, dictionary=dictionary)
         rules = load_rules(paths["rules"], roles=roles, dictionary=dictionary, questions=questions)
         prompts = load_prompt_templates(paths["prompts"])
-        parametric_knowledge = load_parametric_knowledge(paths["knowledge_base"])
+        parametric_knowledge = None  # Retired metadata pin is not an active knowledge source.
     except (ValueError, KeyError) as exc:
         raise ArtifactConfigurationError("Configured artifacts failed cross-validation") from exc
     actual = ArtifactVersions(
@@ -91,7 +89,7 @@ def load_runtime_artifacts(
         questions=questions.artifact_version,
         rules=rules.artifact_version,
         prompts=prompts.artifact_version,
-        knowledge_base=parametric_knowledge.artifact_version,
+        knowledge_base=versions.knowledge_base,
     )
     if actual != versions:
         raise ArtifactConfigurationError(

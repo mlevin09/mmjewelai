@@ -218,6 +218,13 @@ def iter_knowledge_state_fields(
             "rhythm",
         ):
             states.append((f"composition.{name}", getattr(composition, name)))
+    for group in sorted(getattr(design, "stone_groups", ()), key=lambda item: item.group_id):
+        prefix = f"stone_groups.{group.group_id}"
+        states.extend(
+            (f"{prefix}.stones.{name}", getattr(group.stones, name))
+            for name in (*_BASE_STONE_FIELDS, *_STONE_V1_1_FIELDS)
+        )
+        states.append((f"{prefix}.quantity", group.quantity))
     return tuple(states)
 
 

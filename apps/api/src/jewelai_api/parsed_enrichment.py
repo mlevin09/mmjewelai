@@ -7,8 +7,7 @@ without making parser or prompt packages depend on one another.
 from enum import StrEnum
 
 from jewelai_domain.dictionary import DictionaryLocale, DictionaryRegistry, UnsupportedMatch
-from jewelai_domain.knowledge_policy import RuntimeProvenance, RuntimeSemanticState
-from jewelai_domain.knowledge_runtime import (
+from jewelai_domain.knowledge_record_binding import (
     AnyActiveKnowledge,
     AnyKnowledgeStore,
     AnyValidationReport,
@@ -20,6 +19,7 @@ from jewelai_domain.models_v1_1 import (
     DesignV1_1,
     validate_design_revision,
 )
+from jewelai_domain.state_policy import RuntimeProvenance, RuntimeSemanticState
 from jewelai_parser import (
     AnyFullMessageParseResult,
     AnyParserProposal,

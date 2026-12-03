@@ -63,7 +63,8 @@ jobs:
       TF_VAR_stt_image: ${{ vars.STT_IMAGE }}
       TF_VAR_stt_resource_approval_reference: ${{ vars.STT_RESOURCE_APPROVAL_REFERENCE }}
       TF_VAR_generation_profiles_json: ${{ vars.GENERATION_PROFILES_JSON }}
-      TF_VAR_prompt_enrichment_release_json: ${{ vars.PROMPT_ENRICHMENT_RELEASE_JSON || '{"package_id":"jewelai.preprod.recovered_core","artifact_version":"1.0.0","contract_version":"1.1.0","runtime_sha256":"dca0d4ae27155552745072a818f37a741be5983711ffbab834e198357133de57","validation_report_sha256":"c3260a3e86dba45f796fb6db1004fc07384fe9e20310623cbba519fff52da12c","object":"gs://mmjewellai-preprod-tfstate/knowledge-releases/preprod/dca0d4ae27155552745072a818f37a741be5983711ffbab834e198357133de57/240a5d3b4bf8bc55e4e98e0364d06b987c67f4c4956c2102af835b1f2ab0fbfb.zip","object_generation":"1793886431773971","object_sha256":"240a5d3b4bf8bc55e4e98e0364d06b987c67f4c4956c2102af835b1f2ab0fbfb"}' }}
+      TF_VAR_first_turn_knowledge_release_id: ${{ vars.FIRST_TURN_KNOWLEDGE_RELEASE_ID || 'kb-2.1.0' }}
+      TF_VAR_first_turn_knowledge_checksum: ${{ vars.FIRST_TURN_KNOWLEDGE_CHECKSUM || '821f4a8d1e5491fb87085463fedfa2bb8026a11a0992eced91a0ed029a30a288' }}
       TF_VAR_openai_allowed_models: ${{ vars.OPENAI_ALLOWED_MODELS }}
       TF_VAR_google_generative_language_secret_id: jewelai-preprod-google-generative-language-api-key
     steps:
@@ -120,21 +121,10 @@ jobs:
           terraform_version: 1.16.4
       - name: Configure Artifact Registry
         run: gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
-      - name: Fetch the explicitly selected private Knowledge release
-        if: env.TF_VAR_prompt_enrichment_release_json != ''
-        run: |
-          test "${PROJECT_ID}" = "mmjewellai-preprod"
-          python tools/knowledge/fetch_preprod_release.py
-          cp tools/knowledge/verify_preprod_integration.py .preprod-knowledge-release/_verify.py
       - name: Build and push immutable commit images
         run: |
           registry="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}"
           docker build -f infra/docker/api.Dockerfile -t "${registry}/jewelai-api:${GITHUB_SHA}" .
-          if test -n "${TF_VAR_prompt_enrichment_release_json}"; then
-            docker build -f infra/docker/preprod-api-knowledge.Dockerfile \
-              --build-arg "BASE_IMAGE=${registry}/jewelai-api:${GITHUB_SHA}" \
-              -t "${registry}/jewelai-api:${GITHUB_SHA}" .preprod-knowledge-release
-          fi
           docker build -f infra/docker/worker.Dockerfile -t "${registry}/jewelai-generation-worker:${GITHUB_SHA}" .
           docker build -f infra/docker/web.Dockerfile -t "${registry}/jewelai-web:${GITHUB_SHA}" .
           docker push "${registry}/jewelai-api:${GITHUB_SHA}"
@@ -192,7 +182,8 @@ jobs:
             "${TF_VAR_deployment_environment}" \
             "${TF_VAR_stt_image}" "${TF_VAR_stt_resource_approval_reference}" \
             "${TF_VAR_generation_profiles_json}" \
-            "${TF_VAR_prompt_enrichment_release_json}" \
+            "${TF_VAR_first_turn_knowledge_release_id}" \
+            "${TF_VAR_first_turn_knowledge_checksum}" \
             "${TF_VAR_openai_allowed_models}" \
             "${TF_VAR_google_generative_language_allowed_models}" \
             "${TF_VAR_google_generative_language_secret_id}" "${TF_VAR_api_image}" \
@@ -246,7 +237,8 @@ jobs:
       TF_VAR_stt_image: ${{ vars.STT_IMAGE }}
       TF_VAR_stt_resource_approval_reference: ${{ vars.STT_RESOURCE_APPROVAL_REFERENCE }}
       TF_VAR_generation_profiles_json: ${{ vars.GENERATION_PROFILES_JSON }}
-      TF_VAR_prompt_enrichment_release_json: ${{ vars.PROMPT_ENRICHMENT_RELEASE_JSON || '{"package_id":"jewelai.preprod.recovered_core","artifact_version":"1.0.0","contract_version":"1.1.0","runtime_sha256":"dca0d4ae27155552745072a818f37a741be5983711ffbab834e198357133de57","validation_report_sha256":"c3260a3e86dba45f796fb6db1004fc07384fe9e20310623cbba519fff52da12c","object":"gs://mmjewellai-preprod-tfstate/knowledge-releases/preprod/dca0d4ae27155552745072a818f37a741be5983711ffbab834e198357133de57/240a5d3b4bf8bc55e4e98e0364d06b987c67f4c4956c2102af835b1f2ab0fbfb.zip","object_generation":"1793886431773971","object_sha256":"240a5d3b4bf8bc55e4e98e0364d06b987c67f4c4956c2102af835b1f2ab0fbfb"}' }}
+      TF_VAR_first_turn_knowledge_release_id: ${{ vars.FIRST_TURN_KNOWLEDGE_RELEASE_ID || 'kb-2.1.0' }}
+      TF_VAR_first_turn_knowledge_checksum: ${{ vars.FIRST_TURN_KNOWLEDGE_CHECKSUM || '821f4a8d1e5491fb87085463fedfa2bb8026a11a0992eced91a0ed029a30a288' }}
       TF_VAR_openai_allowed_models: ${{ vars.OPENAI_ALLOWED_MODELS }}
       TF_VAR_google_generative_language_secret_id: jewelai-preprod-google-generative-language-api-key
       TF_VAR_api_image: ${{ needs.plan.outputs.api_image }}
@@ -292,7 +284,8 @@ jobs:
             "${TF_VAR_deployment_environment}" \
             "${TF_VAR_stt_image}" "${TF_VAR_stt_resource_approval_reference}" \
             "${TF_VAR_generation_profiles_json}" \
-            "${TF_VAR_prompt_enrichment_release_json}" \
+            "${TF_VAR_first_turn_knowledge_release_id}" \
+            "${TF_VAR_first_turn_knowledge_checksum}" \
             "${TF_VAR_openai_allowed_models}" \
             "${TF_VAR_google_generative_language_allowed_models}" \
             "${TF_VAR_google_generative_language_secret_id}" "${TF_VAR_api_image}" \

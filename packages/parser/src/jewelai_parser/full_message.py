@@ -17,15 +17,10 @@ from jewelai_domain.dictionary import (
     DictionaryRegistry,
     ResolvedMatch,
 )
-from jewelai_domain.knowledge_library import MappingMode
-from jewelai_domain.knowledge_runtime import AnyCompiledKnowledge, validate_compiled_knowledge
 from jewelai_domain.models import ImmutableModel, Text
 from pydantic import Field, JsonValue, TypeAdapter, model_validator
 
-from .knowledge_matcher import (
-    AmbiguousKnowledgeMatch,
-    KnowledgeLibraryMatcher,
-    ResolvedKnowledgeMatch,
+from .lexical_record_contracts import (
     normalize_knowledge_text,
     ru_morphology_key,
 )
@@ -668,7 +663,7 @@ def _extract_full_message(
     *,
     locale: Literal["en", "ru"],
     dictionary: DictionaryRegistry,
-    knowledge_runtime: AnyCompiledKnowledge | None = None,
+    knowledge_runtime=None,
 ) -> AnyFullMessageParseResult:
     """Extract conservative structured evidence without changing canonical Product State."""
 
@@ -677,9 +672,11 @@ def _extract_full_message(
     if len(text) > 2000:
         raise ValueError("full-message input exceeds the domain text limit")
 
-    runtime = (
-        validate_compiled_knowledge(knowledge_runtime) if knowledge_runtime is not None else None
-    )
+    if knowledge_runtime is not None:
+        from jewelai_domain.retired_knowledge import retired_knowledge
+
+        retired_knowledge()
+    runtime = None
     candidates = _lexical_candidates(text, dictionary, runtime)
 
     from .p010_symmetry import defer_shared_negative_candidates, symmetry_evidence
@@ -785,8 +782,6 @@ def _extract_full_message(
 def _lexical_candidates(text: str, dictionary: DictionaryRegistry, runtime) -> list[dict]:
     """One lexical path for extraction and independent raw-text scope verification."""
     surfaces = _dictionary_surfaces(dictionary)
-    if runtime is not None:
-        surfaces.extend(_knowledge_surfaces(runtime))
     candidates, protected_spans = _special_constraint_candidates(text)
     found = _mark_choice_ambiguity(text, _find_surfaces(text, surfaces))
     matcher = None
@@ -795,7 +790,9 @@ def _lexical_candidates(text: str, dictionary: DictionaryRegistry, runtime) -> l
             # One immutable index per lexical pass; no cross-request/release cache
             # or change to candidate normalization, source spans or authority.
             if item.surface.source == NormalizationSource.KNOWLEDGE_LIBRARY and matcher is None:
-                matcher = KnowledgeLibraryMatcher(runtime)
+                from jewelai_domain.retired_knowledge import retired_knowledge
+
+                retired_knowledge()
             candidates.append(
                 _candidate_from_surface(text, item, dictionary, runtime, found, matcher=matcher)
             )
@@ -838,25 +835,6 @@ def _dictionary_surfaces(dictionary: DictionaryRegistry) -> list[_Surface]:
                                 source=NormalizationSource.DOMAIN_DICTIONARY,
                             )
                         )
-    return surfaces
-
-
-def _knowledge_surfaces(runtime: AnyCompiledKnowledge) -> list[_Surface]:
-    kinds = {item.concept_id: item.kind for item in runtime.domain_knowledge}
-    surfaces = []
-    for mapping in runtime.language_mappings:
-        category = _KIND_TO_CATEGORY.get(kinds.get(mapping.concept_id, ""))
-        for term in (mapping.canonical_term, *mapping.aliases):
-            surfaces.append(
-                _Surface(
-                    text=term,
-                    locale=mapping.locale,
-                    category=category,
-                    normalized_id=mapping.concept_id,
-                    source=NormalizationSource.KNOWLEDGE_LIBRARY,
-                    kind=kinds.get(mapping.concept_id),
-                )
-            )
     return surfaces
 
 
@@ -1006,10 +984,10 @@ def _candidate_from_surface(
     text: str,
     item: _Found,
     dictionary: DictionaryRegistry,
-    runtime: AnyCompiledKnowledge | None,
+    runtime,
     found: list[_Found],
     *,
-    matcher: KnowledgeLibraryMatcher | None = None,
+    matcher=None,
 ) -> dict:
     evidence = text[item.start : item.end]
     subject, owner_detail = _owner_for(text, item.start, item.end, item.surface.category)
@@ -1048,24 +1026,11 @@ def _candidate_from_surface(
                 candidate_term = entry.canonical_terms.for_locale(
                     DictionaryLocale(item.surface.locale)
                 )
-    elif runtime is not None:
-        match = (matcher or KnowledgeLibraryMatcher(runtime)).match(
-            evidence, locale=item.surface.locale
-        )
-        if isinstance(match, AmbiguousKnowledgeMatch):
-            certainty = CandidateCertainty.AMBIGUOUS
-            normalized_values = tuple(candidate.concept_id for candidate in match.candidates)
-        elif isinstance(match, ResolvedKnowledgeMatch):
-            normalized_values = (match.candidate.concept_id,)
-            if match.candidate.mapping_mode == MappingMode.AMBIGUOUS:
-                certainty = CandidateCertainty.AMBIGUOUS
-
     classification = classification_for(text, item.start, item.end)
     target = _target_for(item.surface.category, subject)
     parser_target = _parser_target(target)
     application = CandidateApplication.STRUCTURED_EVIDENCE_ONLY
     parser_update = None
-
     owner_left, owner_right, owner_anchors = ownership_context(text, item.start, item.end)
     component_setting = (
         item.surface.category == DictionaryCategory.STONE_SETTING

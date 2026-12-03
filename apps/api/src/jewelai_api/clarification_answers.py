@@ -12,7 +12,7 @@ from typing import Literal
 from uuid import UUID
 
 from jewelai_domain.dictionary import DictionaryCategory, DictionaryRegistry, EntryLifecycle
-from jewelai_domain.knowledge_runtime import AnyActiveKnowledge, validate_active_knowledge
+from jewelai_domain.knowledge_record_binding import AnyActiveKnowledge, validate_active_knowledge
 from jewelai_domain.models import ImmutableModel, MessageSource
 from jewelai_domain.models_v1_1 import AnyDesignRevision, validate_design_revision
 from jewelai_domain.questions import DictionaryAnswerContract, QuestionCatalog, QuestionId

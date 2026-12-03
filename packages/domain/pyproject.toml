@@ -14,6 +14,21 @@ test = ["pytest>=8.4,<9", "jsonschema>=4.23,<5", "ruff>=0.12,<1"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/jewelai_domain"]
+# Historical source remains in Git; shipping uses KB2 and frozen record contracts.
+exclude = [
+  "src/jewelai_domain/knowledge_library.py",
+  "src/jewelai_domain/knowledge_library_v1_1.py",
+  "src/jewelai_domain/knowledge_activation.py",
+  "src/jewelai_domain/knowledge_activation_v1_1.py",
+  "src/jewelai_domain/knowledge_storage.py",
+  "src/jewelai_domain/knowledge_storage_v1_1.py",
+  "src/jewelai_domain/knowledge_qualification.py",
+  "src/jewelai_domain/knowledge_qualification_v1_1.py",
+  "src/jewelai_domain/knowledge_runtime.py",
+  "src/jewelai_domain/knowledge_policy.py",
+  "src/jewelai_domain/knowledge_preflight.py",
+  "src/jewelai_domain/knowledge_base.py",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

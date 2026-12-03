@@ -7,3 +7,8 @@ apps/web/dist
 **/.terraform
 **/*.tfstate*
 **/*.tfvars
+# Knowledge is read from the pinned published PostgreSQL KB2 release.
+# Keep historical libraries and seed inputs in Git, outside the shipping image.
+data/knowledge
+data/knowledge-base
+data/knowledge-kb

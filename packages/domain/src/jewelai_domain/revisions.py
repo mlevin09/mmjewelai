@@ -16,7 +16,6 @@ from .models import (
 )
 from .models_v1_1 import (
     AnyDesignRevision,
-    DesignRevisionV1_1,
     DesignV1_1,
     validate_design_revision,
 )
@@ -40,9 +39,7 @@ def _new_revision(current, design, source, reason, action, created_at):
     created_at = TypeAdapter(AwareDatetime).validate_python(created_at)
     if created_at < current.created_at:
         raise RevisionConflict("Revision timestamp cannot move backwards")
-    revision_type = (
-        DesignRevisionV1_1 if isinstance(current, DesignRevisionV1_1) else DesignRevision
-    )
+    revision_type = type(current)
     return revision_type(
         schema_version=current.schema_version,
         design_id=current.design_id,
@@ -66,11 +63,7 @@ def revise_design(
 ) -> DesignRevision:
     """Apply an unconfirmed proposal while retaining every locked leaf, including deletions."""
     current = _check_current(current, expected_revision_id)
-    proposed = (
-        DesignV1_1.model_validate(proposed)
-        if isinstance(current, DesignRevisionV1_1)
-        else Design.model_validate(proposed)
-    )
+    proposed = type(current.design).model_validate(proposed)
     before, after = _fields(current.design), _fields(proposed)
     if current.design == proposed:
         raise RevisionConflict("No state change")
@@ -135,7 +128,7 @@ def _transition(current, path, expected_revision_id, source, reason, created_at,
         leaf["confirmed"] = True
     else:
         leaf["locked"] = action == "lock"
-    design_type = DesignV1_1 if isinstance(current, DesignRevisionV1_1) else Design
+    design_type = type(current.design)
     return _new_revision(
         current,
         design_type.model_validate(data),

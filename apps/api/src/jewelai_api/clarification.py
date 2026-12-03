@@ -11,12 +11,12 @@ from enum import StrEnum
 from typing import Literal
 
 from jewelai_domain.dictionary import DictionaryLocale, DictionaryRegistry, EntryLifecycle
-from jewelai_domain.knowledge_policy import RuntimeProvenance
 from jewelai_domain.models import ImmutableModel, KnownValue, Text
 from jewelai_domain.models_v1_1 import AnyDesignRevision, validate_design_revision
 from jewelai_domain.questions import QuestionCatalog, QuestionId, QuestionLocale, SchemaTarget
 from jewelai_domain.roles import RoleId
 from jewelai_domain.rules import AskDecision, BlockDecision, RuleDecision, RuleRegistry
+from jewelai_domain.state_policy import RuntimeProvenance
 from jewelai_parser import CandidateSubject, StructuredTarget
 from jewelai_prompts import FinalPromptConstraintEvidence
 from pydantic import Field, model_validator

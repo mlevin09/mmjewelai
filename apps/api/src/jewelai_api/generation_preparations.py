@@ -1,6 +1,6 @@
 """Authoritative preparation only: no generation, outbox, publisher or provider call."""
 
-from jewelai_domain.knowledge_storage import KnowledgeArtifactStorageError
+from jewelai_domain.knowledge_record_storage import KnowledgeArtifactStorageError
 from jewelai_persistence import KnowledgeReleasePinConflictError
 from jewelai_persistence.preparations import (
     PreparationConflictError,

@@ -10,19 +10,8 @@ from jewelai_domain.clarification_state import (
     InputContext,
     StrictEvidenceModel,
 )
-from jewelai_domain.knowledge_activation import Sha256
-from jewelai_domain.knowledge_policy import (
-    KnowledgePolicyEngine,
-    KnowledgeRuntimeState,
-    PreservationIntent,
-    RuntimeParameterState,
-    RuntimeProvenance,
-    RuntimeSemanticState,
-    RuntimeStateProposal,
-    build_knowledge_runtime_state,
-    validate_proposal_authority,
-)
-from jewelai_domain.knowledge_runtime import (
+from jewelai_domain.knowledge_record_activation import Sha256
+from jewelai_domain.knowledge_record_binding import (
     AnyActiveKnowledge,
     AnyCompiledKnowledge,
     AnyKnowledgeStore,
@@ -40,6 +29,17 @@ from jewelai_domain.models import (
     Version,
 )
 from jewelai_domain.models_v1_1 import AnyDesignRevision, validate_design_revision
+from jewelai_domain.state_policy import (
+    KnowledgePolicyEngine,
+    KnowledgeRuntimeState,
+    PreservationIntent,
+    RuntimeParameterState,
+    RuntimeProvenance,
+    RuntimeSemanticState,
+    RuntimeStateProposal,
+    build_knowledge_runtime_state,
+    validate_proposal_authority,
+)
 from pydantic import Field, JsonValue, TypeAdapter, field_validator, model_validator
 
 from .models import (

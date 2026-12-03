@@ -37,6 +37,8 @@ def read_conversation(service, sid, oid):
     """
     with service.repository.read_enrichment_history(sid, oid) as repo:
         session = repo.get_design_session(sid, oid)
+        if session.knowledge_package_id is not None:
+            service._require_native_workflow(sid, oid, repository=repo)
         cycles = (
             repo.list_enrichment_cycles(sid, oid)
             if session.knowledge_package_id is not None

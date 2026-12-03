@@ -477,6 +477,24 @@ def create_app(
         environment=settings.environment,
         gcp_project_id=settings.gcp_project_id,
     )
+    from .kb2_runtime import RetiredKnowledgeContract
+
+    @app.exception_handler(RetiredKnowledgeContract)
+    async def retired_knowledge_contract_handler(request, exc):
+        return JSONResponse(
+            status_code=410,
+            content={
+                "detail": {
+                    "code": "retired_knowledge_contract",
+                    "message": (
+                        "This historical knowledge contract is retired. "
+                        "Saved records are unchanged."
+                    ),
+                    "state_changed": False,
+                }
+            },
+        )
+
     app.state.service = service
     app.state.prompt_enrichment_service = prompt_enrichment_service
     app.state.engine = engine
@@ -1547,9 +1565,7 @@ def create_app(
     if prompt_enrichment_service is not None:
         from .conversation import ConversationResponse, read_conversation
         from .first_turn import FirstTurnMessageRequest, FirstTurnRead, FirstTurnRequest
-        from .first_turn import read as read_first_turn
         from .first_turn import save_message as save_first_turn_message
-        from .first_turn import start as start_first_turn
         from .natural_turn import NaturalTurnRead, NaturalTurnRequest
         from .natural_turn import execute as execute_natural_turn
         from .natural_turn import input_options as natural_turn_options
@@ -1722,7 +1738,11 @@ def create_app(
                     202 if result.delivery_status == "pending" else 201 if created else 200
                 )
                 return result
-            return start_first_turn(prompt_enrichment_service, session_id, organization_id, request)
+            from .kb2_runtime import RetiredKnowledgeContract
+
+            raise RetiredKnowledgeContract(
+                "Schema-1 first-turn proof is retired; no records were changed"
+            )
 
         @app.get(
             "/v1/sessions/{session_id}/prompt-enrichment/first-turn",
@@ -1736,13 +1756,14 @@ def create_app(
         ):
             response.headers["Cache-Control"] = "no-store, private"
             if turn_version == "2.0.0":
-                try:
-                    return checked_natural_call(
-                        read_natural_turn, prompt_enrichment_service, session_id, organization_id
-                    )
-                except NotFoundError:
-                    pass  # Only genuine absence can fall back to the unchanged v1 reader.
-            return read_first_turn(prompt_enrichment_service, session_id, organization_id)
+                return checked_natural_call(
+                    read_natural_turn, prompt_enrichment_service, session_id, organization_id
+                )
+            from .kb2_runtime import RetiredKnowledgeContract
+
+            raise RetiredKnowledgeContract(
+                "Schema-1 first-turn proof is retired; no records were changed"
+            )
 
         @app.get(
             "/v1/sessions/{session_id}/prompt-enrichment/conversation",

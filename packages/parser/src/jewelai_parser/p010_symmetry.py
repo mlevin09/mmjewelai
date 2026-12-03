@@ -6,10 +6,7 @@ language supplies a value. Policy prose never executes. No canonical state write
 
 import re
 
-from jewelai_domain.knowledge_runtime import validate_compiled_knowledge
-
 from .full_message import _NEGATION as _REJECT
-from .knowledge_matcher import KnowledgeLibraryMatcher, ResolvedKnowledgeMatch
 
 TARGET = "composition.symmetry_mode"
 VALUE = "asymmetrical"
@@ -265,182 +262,12 @@ def _preservation_instructions(text: str, property_view: str):
 
 
 def has_p010_binding(runtime) -> bool:
-    runtime = validate_compiled_knowledge(runtime)
-    if runtime.contract_version != "1.1.0":
-        return False
-    sources = {s.source_id: s for s in runtime.sources}
-    original = sources.get("SRC-P010-C2-ORIGINAL")
-    approval = sources.get("DEC-P010-C2-SYMMETRY")
-    if not original or SOURCE_SHA256 not in original.title or not approval:
-        return False
-    if "6502450359" not in approval.title:
-        return False
-    claims = {c.claim_id: c for c in runtime.claims}
-    required = {"CLM-P010-C2-ASYMMETRY", "CLM-P010-C2-T10-10"}
-    if not required.issubset(claims):
-        return False
-    if any(
-        claims[c].source_id != original.source_id
-        or approval.source_id not in claims[c].supporting_source_ids
-        for c in required
-    ):
-        return False
-    concept = next((c for c in runtime.domain_knowledge if c.concept_id == CONCEPT), None)
-    if not concept or concept.kind != "composition_symmetry" or set(concept.claim_ids) != required:
-        return False
-    policies = {p.policy_id: p for p in runtime.policies}
-    return all(
-        p in policies
-        and policies[p].target == TARGET
-        and policies[p].source_kind == "INTERNAL_PRODUCT_DECISION"
-        and policies[p].source_refs == (approval.source_id,)
-        for p in POLICIES
-    )
+    return False
 
 
 def symmetry_evidence(text: str, runtime, *, dictionary) -> list[dict]:
-    """Return ordinary StructuredCandidate payloads; caller assigns stable IDs."""
-    from .full_message import (
-        CandidateCertainty,
-        CandidateClassification,
-        CandidateSubject,
-        NormalizationSource,
-        _classification_for,
-        _structured_candidate,
-        _tokens,
-    )
-
-    if runtime is None or not has_p010_binding(runtime):
-        return []
-    matcher = KnowledgeLibraryMatcher(runtime)
-    evidence = []
-    # Re-derive from raw text, never trust caller-supplied spans to hide negation.
-    constraints = _scope_constraints(text, runtime, dictionary)
-    scopes = tuple(_negative_object_scopes(text, constraints))
-    preservation_by_anchor = {}
-    for token in _tokens(text):
-        following_product = _AFTER.search(text[token.end :])
-        if not (following_product or _BEFORE.search(text[: token.start])):
-            continue
-        # A product word used as a noun modifier does not establish a jewelry
-        # referent (e.g. an unknown compound). Defer; do not grow a noun blacklist.
-        compound = False
-        if following_product:
-            tail = text[token.end + following_product.end() :].lstrip()
-            compound = bool(tail and tail[0].isalpha() and not _POST_PRODUCT.match(tail))
-        locale = "ru" if any("а" <= c.casefold() <= "я" for c in token.text) else "en"
-        # The approved binding is deliberately narrower than future vocabulary
-        # additions to the same concept/mapping. No implicit synonym expansion.
-        surfaces = {"ru": {"асимметричное"}, "en": {"asymmetric", "asymmetrical"}}
-        if token.text.casefold() not in surfaces[locale]:
-            continue
-        match = matcher.match(
-            token.text, locale=locale, context=CONTEXT, allowed_concept_ids={CONCEPT}
-        )
-        if not isinstance(match, ResolvedKnowledgeMatch):
-            continue
-        if match.candidate.mapping_id != f"LANG-P010-C2-{locale.upper()}-ASYMMETRY":
-            continue
-        property_view = _property_scoped_text(text, token.end, scopes)
-        preservation = tuple(_preservation_instructions(text, property_view))
-        preservation_by_anchor[token.start] = preservation
-        scoped_text = _mask_spans(property_view, (item.span() for item in preservation))
-        competing = any(
-            _classification_for(scoped_text, m.start(), m.end())
-            == CandidateClassification.REQUIREMENT
-            and not _NON_JEWELRY_CONTEXT.search(_statement(scoped_text, m.start(), m.end()))
-            for m in _SYMMETRIC.finditer(scoped_text)
-        )
-        # Commas do not terminate a governing rejection/doubt ("Не хочу, чтобы...").
-        # Inspect both sides within this sentence, rather than a token prefix or
-        # the entire message. Independent sentences keep their own scope.
-        left, right = _bounds(scoped_text, token.start, token.end, _SENTENCE_BOUNDARIES)
-        unresolved_scope = any(
-            (not closed and left <= c["evidence"]["start"] < right)
-            or (
-                _SYMMETRY_REFERENCE.search(text[c["evidence"]["start"] : stop])
-                and not left <= c["evidence"]["start"] < right
-                and not _NON_JEWELRY_CONTEXT.search(
-                    _statement(text, c["evidence"]["start"], c["evidence"]["end"])
-                )
-            )
-            for c, stop, closed in scopes
-        )
-        scope = scoped_text[left:right]
-        classification = _classification_for(scope, token.start - left, token.end - left)
-        if _REJECT.search(scope):
-            classification = CandidateClassification.PROHIBITION
-        uncertain = (
-            competing
-            or compound
-            or unresolved_scope
-            or _UNCERTAIN.search(scope)
-            or _NON_JEWELRY_CONTEXT.search(scope)
-            or scoped_text[right : right + 1] == "?"
-        )
-        evidence.append(
-            _structured_candidate(
-                text,
-                token.start,
-                token.end,
-                target=None,
-                subject=CandidateSubject.OVERALL_DESIGN,
-                classification=classification,
-                certainty=CandidateCertainty.AMBIGUOUS
-                if uncertain
-                else CandidateCertainty.EXPLICIT,
-                raw_value=token.text,
-                normalized_values=(CONCEPT,),
-                semantic_subject=TARGET,
-                normalization_source=NormalizationSource.KNOWLEDGE_LIBRARY,
-                detail=(
-                    f"Approved P0-10 T10-10 binding; {match.candidate.mapping_id}; "
-                    "CLM-P010-C2-T10-10; /mini_tests/9"
-                ),
-            )
-        )
-    if any(e["classification"] == CandidateClassification.PROHIBITION for e in evidence):
-        # Contradictory same-message evidence has no invented winner.
-        for item in evidence:
-            if item["classification"] == CandidateClassification.REQUIREMENT:
-                item["certainty"] = CandidateCertainty.AMBIGUOUS
-    positive = [
-        e
-        for e in evidence
-        if e["classification"] == CandidateClassification.REQUIREMENT
-        and e["certainty"] == CandidateCertainty.EXPLICIT
-    ]
-    # A preservation phrase alone has no invented referent. It never creates LOCK.
-    if len(positive) == 1:
-        for match in preservation_by_anchor[positive[0]["evidence"]["start"]]:
-            evidence.append(
-                _structured_candidate(
-                    text,
-                    match.start(),
-                    match.end(),
-                    target=None,
-                    subject=CandidateSubject.OVERALL_DESIGN,
-                    classification=CandidateClassification.PRESERVATION,
-                    certainty=CandidateCertainty.EXPLICIT,
-                    raw_value=match.group(0),
-                    normalized_values=(),
-                    semantic_subject=TARGET,
-                    normalization_source=NormalizationSource.DETERMINISTIC_PATTERN,
-                    detail="Preserve explicit asymmetry; no confirmation or intrinsic LOCK.",
-                )
-            )
-    return evidence
+    return []
 
 
 def verified_symmetry_candidate(candidate, parsed, runtime, *, dictionary) -> bool:
-    """Re-derive scoped evidence from exact text and the verified pinned runtime."""
-    from .full_message import StructuredCandidate
-
-    actual = candidate.model_dump(mode="json", exclude={"candidate_id"})
-    return any(
-        actual
-        == StructuredCandidate(candidate_id=candidate.candidate_id, **payload).model_dump(
-            mode="json", exclude={"candidate_id"}
-        )
-        for payload in symmetry_evidence(parsed.original_text, runtime, dictionary=dictionary)
-    )
+    return False

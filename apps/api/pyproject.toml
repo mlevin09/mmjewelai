@@ -35,6 +35,7 @@ test = ["httpx>=0.28,<1", "pytest>=8.4,<9", "ruff>=0.12,<1"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/jewelai_api"]
+exclude = ["src/jewelai_api/prompt_enrichment_runtime_v2.py"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

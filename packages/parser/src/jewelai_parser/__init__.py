@@ -30,7 +30,7 @@ from .full_message import (
     source_dictionary_material_ids,
     source_governance,
 )
-from .knowledge_matcher import (
+from .lexical_record_contracts import (
     AmbiguousKnowledgeMatch,
     KnowledgeLibraryMatcher,
     KnowledgeMatchCandidate,
