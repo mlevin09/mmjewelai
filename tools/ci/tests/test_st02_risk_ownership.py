@@ -12,7 +12,7 @@ import pr_selection
 
 ROOT = Path(__file__).resolve().parents[3]
 BASE = "df4651f7dfc007c82f39b6b910409f1687c38477"
-SUBJECT = "e5448a60c33088e2a71cf8194749226023447569"
+SUBJECT = "ec161658b3f45efbc5ef6b8e1996e7a8956aaf43"
 CONFIG = json.loads((ROOT / "tools/ci/pr_routes.json").read_text())
 
 
@@ -31,8 +31,7 @@ def test_exact_st02_candidate_has_complete_owners_and_preserved_baseline():
         "authorization",
         "state_safety",
         "llm_control",
-        "migration",
-        "us01_semantic_turn",
+        "st02_adjacent_composition",
         "st02_clarification_round",
     } <= set(result["buckets"])
     targets = {t for suite in result["suites"].values() for t in suite["targets"]}
@@ -101,3 +100,38 @@ def test_unknown_resource_and_missing_component_registration_fail_closed():
     assert selection(config=without, paths=["apps/api/src/jewelai_api/clarification_policy.py"])[
         "blocked_reasons"
     ]
+
+
+def test_st02_pair_narrowing_preserves_all_direct_and_adjacent_risks():
+    old = json.loads(pr_impact.blob(ROOT, SUBJECT, "tools/ci/pr_routes.json"))
+    # No base/historical component or routing policy is rewritten.
+    assert CONFIG["ownership"]["components"] == {
+        **old["ownership"]["components"],
+        "st02_adjacent_composition": CONFIG["ownership"]["components"]["st02_adjacent_composition"],
+    }
+    for before, after in zip(
+        old["ownership"]["sources"], CONFIG["ownership"]["sources"], strict=True
+    ):
+        if "st02_clarification_round" in before["components"]:
+            assert {k: v for k, v in before.items() if k != "components"} == {
+                k: v for k, v in after.items() if k != "components"
+            }
+        else:
+            assert before == after
+    for key in ("resources", "test_support", "support_contract"):
+        assert CONFIG["ownership"][key] == old["ownership"][key]
+    result = selection()
+    targets = {t for suite in result["suites"].values() for t in suite["targets"]}
+
+    def covered(t):
+        return any(t == chosen or t.startswith(chosen + "::") for chosen in targets)
+
+    for t in old["ownership"]["components"]["st02_clarification_round"]["tests"]:
+        assert covered(t), t
+    assert covered(
+        "apps/api/tests/test_llm_admin_control_postgres.py::test_llm_postgres_lifecycle_migration_and_immutable_audit"
+    )
+    assert "apps/api/tests/test_knowledge_kb_corpus_postgres.py" not in targets
+    assert "apps/api/tests/test_f04_postgres.py" not in targets
+    assert "apps/api/tests/test_first_turn_postgres.py" not in targets
+    assert result["full_regression_required"] and result["needs_database"]
