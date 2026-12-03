@@ -1,0 +1,199 @@
+import { useRef, useState } from "react";
+
+export interface ClarificationView {
+  revision: string;
+  saved: ReadonlyArray<{ field: string; label: string; value: string }>;
+  question?: {
+    id: string;
+    text: string;
+    options: ReadonlyArray<{ id: string; label: string }>;
+    canSkip: boolean;
+  };
+  reply?: string;
+  replyOrigin?: string;
+  pendingDeliveryId?: string;
+}
+
+export interface ClarificationInput {
+  revision: string;
+  questionId?: string;
+  action: "send" | "skip";
+  text: string;
+  optionId?: string;
+}
+
+/** Renders the current conversation turn; the authoritative view comes from Studio's backend. */
+export function StudioClarificationRound({
+  view,
+  locale,
+  onSubmit,
+  onRetryDelivery,
+}: {
+  view: ClarificationView;
+  locale: "en" | "ru";
+  onSubmit: (input: ClarificationInput) => Promise<boolean | void>;
+  onRetryDelivery?: (requestId: string) => Promise<boolean | void>;
+}) {
+  const [text, setText] = useState("");
+  const [draftOption, setDraftOption] = useState<{
+    questionId: string;
+    id: string;
+  }>();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState(false);
+  const flight = useRef(false);
+  const t = (en: string, ru: string) => (locale === "ru" ? ru : en);
+  const question = view.question;
+  const cannotSend = pending || !!view.pendingDeliveryId;
+  const optionId =
+    draftOption?.questionId === question?.id &&
+    question?.options.some(({ id }) => id === draftOption?.id)
+      ? draftOption?.id
+      : undefined;
+
+  async function send(action: ClarificationInput["action"]) {
+    if (flight.current || view.pendingDeliveryId) return;
+    if (action === "skip" && !question?.canSkip) return;
+    if (action === "send" && !text.trim() && !optionId) return;
+    flight.current = true;
+    setPending(true);
+    setError(false);
+    try {
+      const delivered = await onSubmit({
+        revision: view.revision,
+        questionId: question?.id,
+        action,
+        text: action === "send" ? text : "",
+        optionId: action === "send" ? optionId : undefined,
+      });
+      if (delivered !== false) {
+        if (action === "send") setText("");
+        setDraftOption(undefined);
+      }
+    } catch {
+      setError(true);
+    } finally {
+      flight.current = false;
+      setPending(false);
+    }
+  }
+
+  async function retryDelivery() {
+    if (flight.current || !view.pendingDeliveryId || !onRetryDelivery) return;
+    flight.current = true;
+    setPending(true);
+    setError(false);
+    try {
+      if ((await onRetryDelivery(view.pendingDeliveryId)) !== false) {
+        setText("");
+        setDraftOption(undefined);
+      }
+    } catch {
+      setError(true);
+    } finally {
+      flight.current = false;
+      setPending(false);
+    }
+  }
+
+  return (
+    <section aria-busy={pending}>
+      <h2>{t("Saved details", "Сохранённые параметры")}</h2>
+      <dl>
+        {view.saved.map(({ field, label, value }) => (
+          <div key={field}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {view.reply && view.reply.trim() !== question?.text.trim() && (
+        <p role="status">
+          {view.replyOrigin === "fallback" &&
+            t("Automatic response: ", "Автоматический ответ: ")}
+          {view.reply}
+        </p>
+      )}
+      {view.pendingDeliveryId && (
+        <p role="status">
+          {t(
+            "Your turn is recorded. The reply is pending.",
+            "Ход записан. Ответ ещё не доставлен.",
+          )}{" "}
+          {onRetryDelivery && (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => void retryDelivery()}
+            >
+              {t("Retry reply", "Повторить доставку ответа")}
+            </button>
+          )}
+        </p>
+      )}
+      {error && (
+        <p role="alert">
+          {t(
+            "Could not verify the result. Your draft is still here.",
+            "Не удалось проверить результат. Черновик сохранён.",
+          )}
+        </p>
+      )}
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void send("send");
+        }}
+      >
+        {question && (
+          <fieldset disabled={cannotSend}>
+            <legend>{question.text}</legend>
+            {question.options.length > 0 && (
+              <label>
+                {t("Optional choices", "Варианты ответа")}
+                <select
+                  value={optionId ?? ""}
+                  onChange={(event) => {
+                    const id = event.currentTarget.value;
+                    setDraftOption(
+                      id ? { questionId: question.id, id } : undefined,
+                    );
+                  }}
+                >
+                  <option value="">
+                    {t("Choose an option", "Выберите вариант")}
+                  </option>
+                  {question.options.map(({ id, label }) => (
+                    <option key={id} value={id}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {question.canSkip && (
+              <button type="button" onClick={() => void send("skip")}>
+                {t("Skip", "Пропустить")}
+              </button>
+            )}
+          </fieldset>
+        )}
+        <label>
+          {t("Message", "Сообщение")}
+          <textarea
+            disabled={cannotSend}
+            maxLength={2000}
+            value={text}
+            onChange={(event) => setText(event.currentTarget.value)}
+          />
+        </label>
+        <button
+          type="submit"
+          disabled={cannotSend || (!text.trim() && !optionId)}
+        >
+          {t("Send", "Отправить")}
+        </button>
+      </form>
+    </section>
+  );
+}

@@ -1,7 +1,14 @@
 locals {
   conversation                = jsondecode(var.st01_conversation_json != "" ? var.st01_conversation_json : file("${path.module}/conversation.json"))
   openai_conversation_enabled = anytrue([for p in local.conversation.profiles : p.engine == "openai"])
-  api_environment = merge(local.database_env, local.qwen_environment, {
+  # Shared, preprod-only flag for ST-02 acceptance. Production has its own stack.
+  st02_clarification_enabled = true
+  # Existing ST-01 sessions remain outside the pilot, including on reload.
+  st02_environment = {
+    ST02_CLARIFICATION_ENABLED               = tostring(local.st02_clarification_enabled)
+    ST02_CLARIFICATION_SESSIONS_CREATED_FROM = "2026-12-03T11:19:00Z"
+  }
+  api_environment = merge(local.database_env, local.qwen_environment, local.st02_environment, {
     JEWELAI_ENVIRONMENT                   = var.deployment_environment
     JEWELAI_REPOSITORY_ROOT               = "/app"
     GCP_PROJECT_ID                        = var.project_id
@@ -66,6 +73,7 @@ locals {
     identityPlatformAuthDomain = data.google_firebase_web_app_config.jewelai.auth_domain
     identityPlatformProjectId  = var.project_id
     identityPlatformAppId      = google_firebase_web_app.jewelai.app_id
+    st02ClarificationEnabled   = local.st02_clarification_enabled
   })
 }
 

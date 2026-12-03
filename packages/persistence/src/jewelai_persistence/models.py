@@ -988,3 +988,52 @@ class LlmInferenceLeaseRow(Base):
     profile_id: Mapped[str] = mapped_column(String(64))
     fence: Mapped[int] = mapped_column(Integer)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ClarificationRoundTurnRow(Base):
+    """ST-02 append-only decisions with a separately write-once delivered reply."""
+
+    __tablename__ = "clarification_round_turn"
+    __table_args__ = (
+        UniqueConstraint("session_id", "sequence", name="uq_clarification_round_sequence"),
+        ForeignKeyConstraint(
+            ["session_id", "parent_revision_id", "design_id"],
+            [
+                "specification_revision.session_id",
+                "specification_revision.revision_id",
+                "specification_revision.design_id",
+            ],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["session_id", "result_revision_id", "design_id"],
+            [
+                "specification_revision.session_id",
+                "specification_revision.revision_id",
+                "specification_revision.design_id",
+            ],
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(
+            "(delivery_payload IS NULL) = (delivery_hash IS NULL)",
+            name="ck_clarification_round_delivery_pair",
+        ),
+        CheckConstraint("sequence > 0", name="ck_clarification_round_sequence"),
+    )
+    session_id: Mapped[UUID] = mapped_column(
+        ForeignKey("design_session.session_id", ondelete="RESTRICT"), primary_key=True
+    )
+    request_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    organization_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organization.organization_id", ondelete="RESTRICT")
+    )
+    sequence: Mapped[int] = mapped_column(Integer)
+    message_id: Mapped[UUID] = mapped_column(ForeignKey("message.message_id", ondelete="RESTRICT"))
+    design_id: Mapped[UUID] = mapped_column(Uuid)
+    parent_revision_id: Mapped[UUID] = mapped_column(Uuid)
+    result_revision_id: Mapped[UUID] = mapped_column(Uuid)
+    payload: Mapped[dict] = mapped_column(JSON)
+    payload_hash: Mapped[str] = mapped_column(String(64))
+    delivery_payload: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    delivery_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

@@ -259,7 +259,9 @@ class OpenAIConversationAdapter(QwenConversationAdapter):
         }
 
     def _payload(self, system, data, *, phase, schema):
-        if phase == "meaning":
+        if "clarification_round" in data:
+            pass  # Shared ST-02 contract supplies its own bounded prompt; no ST-01 additions.
+        elif phase == "meaning":
             system += (
                 " Canonical jewelry_type is earrings (plural), never earring. "
                 "White gold is metal.material gold and metal.color white; quote each separately. "

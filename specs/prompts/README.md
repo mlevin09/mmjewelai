@@ -86,3 +86,7 @@ validation/construction is explicit; existing HTTP defaults and version filters
 are unchanged. Preparation consumers reject 5 rather than downgrade. This does
 not authorize a new public API, durable store or generation handoff consumer.
 See [ADR 0038](../../docs/adr/0038-f06-versioned-readable-description.md).
+
+## ST-02 branch candidate
+
+[Clarification interpretation/reply 1.0.0](st02-clarification-reply-v1.0.0.md) is additive, default-off and does not change any first-turn prompt contract.

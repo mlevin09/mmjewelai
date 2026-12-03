@@ -1,7 +1,10 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError } from "./api";
+import { isSt02ClarificationEnabled } from "./config";
 import { VoiceRecorder } from "./VoiceRecorder";
+import { StudioClarificationController } from "./StudioClarificationController";
+import { studioClarificationTransport } from "./studioClarificationTransport";
 import type {
   Conversation,
   EnrichmentClient,
@@ -100,6 +103,11 @@ export function NaturalTurnPilot({
     });
   }
 
+  const initialTurnId = receipt?.evidence.request.turn_id;
+  const clarification = useMemo(
+    () => studioClarificationTransport(client, initialTurnId),
+    [client, initialTurnId],
+  );
   const delivered = receipt?.delivered_reply;
   const savedSource = receipt?.evidence.request.original_text;
   return (
@@ -267,6 +275,12 @@ export function NaturalTurnPilot({
               {receipt.current_revision.revision_id}
             </p>
           </section>
+        )}
+        {isSt02ClarificationEnabled() && delivered && (
+          <StudioClarificationController
+            transport={clarification}
+            locale={ru ? "ru" : "en"}
+          />
         )}
         {attempted && !receipt && text && (
           <section
