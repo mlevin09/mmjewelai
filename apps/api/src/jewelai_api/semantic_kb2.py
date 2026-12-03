@@ -463,9 +463,12 @@ def evaluate_input(meaning, *, text, parsed, revision, runtime, locale, selectio
                     )
                 )
                 continue
-            match = runtime.lexicon.normalize(
-                span.text if span else change.value, locale=locale, category=category
-            )
+            source_term = span.text if span else change.value
+            if change.selection_index is not None and change.value in runtime.lexicon:
+                # The validated widget carries a canonical ID, not localized user text.
+                # Resolve its governed label; retain qualification and Matrix authority.
+                source_term = getattr(runtime.lexicon[change.value].canonical_terms, locale)
+            match = runtime.lexicon.normalize(source_term, locale=locale, category=category)
             if match.outcome != "resolved" or match.candidate.domain_id != change.value:
                 qualification = runtime.qualify(
                     change.value, locale=locale, source_text=span.text if span else None
