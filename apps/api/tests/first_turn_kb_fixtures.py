@@ -1,5 +1,6 @@
 """Published test-only KB2 source fixtures shared by natural-turn HTTP tests."""
 
+from conftest import ROOT
 from jewelai_persistence import create_session_factory
 from jewelai_persistence.kb_models import KbChangeLogRow, KbReleaseRow
 from jewelai_persistence.knowledge_kb import KbAdmin
@@ -26,7 +27,9 @@ def publish_source_fixture(engine, *, publish=True):
 
         event.listen(factory, "before_flush", audit_ids)
     with factory.begin() as db:
-        report = load_seed(db, read_seed(), "test-first-turn")
+        report = load_seed(
+            db, read_seed(ROOT / "data/knowledge-kb/pilot-v1.6.2.json"), "test-first-turn"
+        )
         assert (report["verified"], report["reference_only"], report["rejected"]) == (68, 217, 2)
         if publish:
             KbAdmin(db, "test-first-turn").publish(

@@ -6,10 +6,18 @@ from uuid import uuid4
 
 import pytest
 from conftest import ROOT
+from kb2_http_support import (
+    ModelDouble,
+    client_for,
+    command,
+    counts,
+    prepare,
+    read,
+    revision,
+    submit,
+)
+from kb2_http_support import post as first_post
 from kb2_story_fixtures import publish_story_fixture
-from test_natural_turn import post as first_post
-from test_natural_turn import prepare
-from test_st02_round import ModelDouble, client_for, command, counts, read, revision, submit
 
 from jewelai_api.clarification_policy import Candidate
 from jewelai_api.conversation_model import UntrustedConversationDraft

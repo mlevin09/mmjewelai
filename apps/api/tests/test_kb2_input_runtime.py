@@ -33,8 +33,7 @@ def test_published_kb2_binding_uses_reviewed_terms_without_legacy_bundle(engine)
 
 
 def test_kb2_boot_options_and_legacy_route_without_package(engine, monkeypatch):
-    from test_natural_turn import prepare
-    from test_st02_round import client_for
+    from kb2_http_support import client_for, prepare
 
     from jewelai_api.prompt_enrichment_runtime import PromptEnrichmentRuntimeService
     from jewelai_api.settings import PromptEnrichmentRuntimeConfig
@@ -69,8 +68,7 @@ def test_kb2_boot_options_and_legacy_route_without_package(engine, monkeypatch):
 def test_real_http_kb2_typed_first_turn_and_reload(engine, monkeypatch):
     import json
 
-    from test_natural_turn import Model, post, prepare
-    from test_st02_round import client_for
+    from kb2_http_support import Model, client_for, post, prepare
 
     from jewelai_api.conversation_model import UntrustedConversationDraft
     from jewelai_api.natural_turn import REPLY_VERSION
@@ -181,9 +179,8 @@ def test_real_http_kb2_typed_first_turn_and_reload(engine, monkeypatch):
 def test_original_mixed_stones_real_http_keeps_three_neutral_groups(engine):
     import json
 
+    from kb2_http_support import Model, client_for, post, prepare
     from kb2_story_fixtures import publish_story_fixture
-    from test_natural_turn import Model, post, prepare
-    from test_st02_round import client_for
 
     from jewelai_api.conversation_model import UntrustedConversationDraft
     from jewelai_api.natural_turn import REPLY_VERSION
