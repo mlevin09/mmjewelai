@@ -1109,6 +1109,72 @@
         "postgres": false,
         "release": true,
         "evidence": "Bounded P1 repair: typed Parser values require their existing target, subject and source group before Matrix; no new field binding or policy. Complete new EN/RU real HTTP/reload and typed controls, existing purity/mixed-stone and continuation persistence checks. Historical owners, state-safety and release gates remain unchanged."
+      },
+      "kb2_native_source_routes": {
+        "tests": [
+          "apps/api/tests/test_kb2_native_compat.py::test_kb2_native_multistone_round_correction_output_reload",
+          "apps/api/tests/test_kb2_native_compat.py::test_kb2_native_answer_conflict_skip_and_reload",
+          "apps/api/tests/test_kb2_native_compat.py::test_kb2_native_answer_selection_source_and_unknown",
+          "apps/api/tests/test_kb2_native_compat.py::test_kb2_native_keep_consent_retains_source_and_reloads",
+          "apps/api/tests/test_kb2_native_compat.py::test_kb2_native_matrix_preserves_lock_confirmation_and_reports_conflict",
+          "apps/api/tests/test_kb2_native_compat.py::test_kb2_native_admission_fences_inflight_round_without_state_change",
+          "apps/api/tests/test_kb2_native_compat.py::test_kb2_native_tampered_source_rejects_without_partial_append",
+          "apps/api/tests/test_kb2_native_compat.py::test_kb2_native_missing_detail_routes_preserve_existing_feature_gate",
+          "apps/api/tests/test_kb2_native_compat.py::test_kb2_native_revalidates_retained_question_after_context_correction",
+          "apps/api/tests/test_kb2_native_compat.py::test_kb2_native_same_message_keep_prevents_disputed_write",
+          "apps/api/tests/test_kb2_native_compat_postgres.py",
+          "apps/api/tests/test_kb2_input_runtime.py::test_kb2_boot_options_and_legacy_route_without_package"
+        ],
+        "postgres": true,
+        "release": true,
+        "evidence": "Exact published KB2 native source/frame routes: root and related history, multistone/RU-EN correction/reload, answer/skip/conflict, KEEP/LOCK, permission/tenant/CAS/replay, active-round fence and guarded PostgreSQL; historical owners are retained, not replaced."
+      },
+      "kb2_inline_source_transport": {
+        "tests": [
+          "apps/api/tests/test_kb2_inline_transport.py::test_inline_correction_lost_response_commits_once_and_reloads",
+          "apps/api/tests/test_kb2_inline_transport.py::test_inline_rejections_and_transaction_failure_leave_no_orphan",
+          "apps/api/tests/test_kb2_inline_transport.py::test_inline_modes_share_source_and_preserve_legacy_receipt_bytes",
+          "apps/api/tests/test_kb2_inline_transport.py::test_inline_source_uses_exact_bounded_text",
+          "apps/api/tests/test_kb2_cutover_invariants.py::test_kb2_staged_failure_rolls_back_all_session_rows_and_source"
+        ],
+        "postgres": false,
+        "release": true,
+        "evidence": "Inline source is one authenticated atomic Message+command transaction; full exact payload/principal replay precedes CAS, no orphan on staged failure, legacy message-ID receipt unchanged. Supplementary all-session-table rollback covers first-turn and native transaction boundaries; does not replace historical Plan2 tests."
+      },
+      "kb2_native_output_binding": {
+        "tests": [
+          "apps/api/tests/test_kb2_native_compat.py::test_kb2_native_completion_uses_existing_policy_and_no_canonical_defaults",
+          "apps/api/tests/test_kb2_native_compat.py::test_kb2_native_multistone_round_correction_output_reload",
+          "apps/api/tests/test_kb2_native_compat_postgres.py::test_kb2_native_postgres[completion]",
+          "apps/api/tests/test_kb2_inline_transport.py::test_inline_modes_share_source_and_preserve_legacy_receipt_bytes",
+          "apps/api/tests/test_kb2_cutover_invariants.py::test_kb2_original_j7_ru_correction_dimensions_output_and_reload"
+        ],
+        "postgres": true,
+        "release": true,
+        "evidence": "Current output basis and completion policy/hash, preserved canonical State and neutral groups, no defaults, final/editing/replay/reload. Original RU J7 input checks center material/shape/setting/dimensions, platinum correction, single Parser and unchanged receipt/session rows on reload. No claim of L/F policy/plan equivalence."
+      },
+      "kb2_published_lexical_source": {
+        "tests": [
+          "apps/api/tests/test_kb2_input_runtime.py",
+          "apps/api/tests/test_kb2_source_guards.py",
+          "apps/api/tests/test_kb2_selection_locale.py",
+          "apps/api/tests/test_kb2_model_wire.py",
+          "apps/api/tests/test_kb2_shipping.py"
+        ],
+        "postgres": false,
+        "release": true,
+        "evidence": "Published release/checksum/policy/profile and lexical source identity, model source/component/group ownership, exact lookup/no-coverage/review outcomes, typed values, RU-EN canonical selection, reply no-invention and 1.x shipping exclusion. Existing typed-source owner and historical Parser/Matrix owners remain."
+      },
+      "kb2_round_source_consumers": {
+        "tests": [
+          "apps/api/tests/test_kb2_stories_http.py",
+          "apps/api/tests/test_kb2_stories_postgres.py",
+          "apps/api/tests/test_kb2_native_compat.py::test_kb2_native_admission_fences_inflight_round_without_state_change",
+          "apps/api/tests/test_kb2_source_guards.py::test_unreviewed_domain_recognition_rejects_reply_without_promoting_value"
+        ],
+        "postgres": true,
+        "release": true,
+        "evidence": "Actual ST01 contract3 to ST02 published-KB2 source consumers: relevant one question, explicit-source admission/no follow-up, send/skip/conflict/replay/reload and unchanged committed facts; held historic reply guard owners are not silently removed."
       }
     },
     "sources": [
@@ -3568,6 +3634,293 @@
           "6749047ed7a990f3e6249b1904d8918ea60edb51ba9550b29294a0d6926a9338"
         ],
         "evidence": "Exact 23ebff2 -> typed ownership repair source pair. Earlier immutable registrations remain unchanged; no other pair inherits this declaration contract."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/app.py",
+        "declarations": [
+          "@module",
+          "_strict_f04_request_body",
+          "create_app"
+        ],
+        "components": [
+          "kb2_native_source_routes",
+          "kb2_inline_source_transport"
+        ],
+        "source_pair": [
+          "44d32dc8e76a167973e447ae521e48c2c239601bc6f8543bc57a79fde5a5f2af",
+          "363b70f0edc8219a4a3163715ef13ae33976f6bb164ae0c625c6833ca526f93c"
+        ],
+        "evidence": "Exact 23ebff2 -> 08f366a reviewed declaration delta only; includes removals where listed. Responsibility-specific current-surface tests supplement all retained historical owners. Not an override, release qualification or authority for any later source pair."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/clarification_round.py",
+        "declarations": [
+          "@module",
+          "ClarificationRounds._projection",
+          "ClarificationRounds._snapshot",
+          "ClarificationRounds._validate_domain_mentions",
+          "ClarificationRounds._validate_question",
+          "ClarificationRounds._validate_reply",
+          "ClarificationRounds.post",
+          "_fields",
+          "_original_explicit",
+          "_question"
+        ],
+        "components": [
+          "kb2_round_source_consumers",
+          "kb2_published_lexical_source"
+        ],
+        "source_pair": [
+          "84be85be05d11c2aa75ca18858896ae0dfa1051c789ea19dddc634a37bed4112",
+          "3a66bebb0ee3e3122eb8ca9926ec346936b16c095c1ecae417a579092ce1325c"
+        ],
+        "evidence": "Exact 23ebff2 -> 08f366a reviewed declaration delta only; includes removals where listed. Responsibility-specific current-surface tests supplement all retained historical owners. Not an override, release qualification or authority for any later source pair."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/conversation.py",
+        "declarations": [
+          "@module",
+          "ConversationResponse",
+          "read_conversation"
+        ],
+        "components": [
+          "kb2_native_source_routes"
+        ],
+        "source_pair": [
+          "6859206dac31275321002ef847f2303e5d66a5d570e82daeb2d796315e7d7440",
+          "6ec774eaa3a3c8939d150000106a3c4c4840c66f77af2616bcab970524af2bef"
+        ],
+        "evidence": "Exact 23ebff2 -> 08f366a reviewed declaration delta only; includes removals where listed. Responsibility-specific current-surface tests supplement all retained historical owners. Not an override, release qualification or authority for any later source pair."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/kb2_runtime.py",
+        "declarations": [
+          "@module",
+          "Kb2Runtime",
+          "Kb2Runtime.load",
+          "Kb2Runtime.qualify",
+          "LexicalEntry",
+          "PublishedLexicon",
+          "PublishedLexicon.__getitem__",
+          "PublishedLexicon.__init__",
+          "PublishedLexicon.__iter__",
+          "PublishedLexicon.__len__",
+          "PublishedLexicon.normalize",
+          "PublishedLexicon.uncommitted_mentions"
+        ],
+        "components": [
+          "kb2_published_lexical_source"
+        ],
+        "source_pair": [
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "8092d2eb2b2dcd26b17cc4f4b6a14db00c0c662aed7fbbf17bf6e4c7defbbeb9"
+        ],
+        "evidence": "Exact 23ebff2 -> 08f366a reviewed declaration delta only; includes removals where listed. Responsibility-specific current-surface tests supplement all retained historical owners. Not an override, release qualification or authority for any later source pair."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/prompt_enrichment_runtime.py",
+        "declarations": [
+          "@module",
+          "PromptEnrichmentRuntimeService",
+          "PromptEnrichmentRuntimeService.__init__",
+          "PromptEnrichmentRuntimeService._commit_verified",
+          "PromptEnrichmentRuntimeService._evaluate",
+          "PromptEnrichmentRuntimeService._load_release",
+          "PromptEnrichmentRuntimeService._parametric_kwargs",
+          "PromptEnrichmentRuntimeService._preparation_context",
+          "PromptEnrichmentRuntimeService._require_native_workflow",
+          "PromptEnrichmentRuntimeService._require_request_profile",
+          "PromptEnrichmentRuntimeService._restore_plan_for_cycle",
+          "PromptEnrichmentRuntimeService._retired_request",
+          "PromptEnrichmentRuntimeService._state_from_cycle",
+          "PromptEnrichmentRuntimeService._validate_parametric_lineage",
+          "PromptEnrichmentRuntimeService._validate_session_artifacts",
+          "PromptEnrichmentRuntimeService.apply_persisted_user_correction",
+          "PromptEnrichmentRuntimeService.apply_scoped_user_correction",
+          "PromptEnrichmentRuntimeService.build_current_internal_final_prompt_handoff",
+          "PromptEnrichmentRuntimeService.build_preparation_source",
+          "PromptEnrichmentRuntimeService.get_current_state",
+          "PromptEnrichmentRuntimeService.record_clarification_answer",
+          "PromptEnrichmentRuntimeService.record_persisted_clarification_answer",
+          "PromptEnrichmentRuntimeService.restore_clarification_plan",
+          "PromptEnrichmentRuntimeService.resume_clarification",
+          "PromptEnrichmentRuntimeService.start_initial_message",
+          "_answer_discharges_question",
+          "_answers_after_cycle",
+          "_aware",
+          "_correction_blocks_from_verified_source",
+          "_effective_correction_blocks",
+          "_hash",
+          "_matching_correction",
+          "_retired_proof",
+          "_verified_native_answer_lineage",
+          "build_final_prompt_snapshot"
+        ],
+        "components": [
+          "kb2_native_source_routes",
+          "kb2_native_output_binding",
+          "kb2_published_lexical_source"
+        ],
+        "source_pair": [
+          "85e9c6032093a7f6c42d1e01967f15795e5a4e1935e0ef69da64e0d16525de35",
+          "a3c216f7fa5642881b6d22559ff6439da0d3b70363bc6fc18e894a31f06af3fd"
+        ],
+        "evidence": "Exact 23ebff2 -> 08f366a reviewed declaration delta only; includes removals where listed. Responsibility-specific current-surface tests supplement all retained historical owners. Not an override, release qualification or authority for any later source pair."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/semantic_kb2.py",
+        "declarations": [
+          "@module",
+          "CandidateOutcome",
+          "SemanticChangeV2",
+          "SemanticProposalV2",
+          "anchored",
+          "associate_group",
+          "canonical_category",
+          "evaluate_input",
+          "source_groups",
+          "source_question",
+          "typed_source_binding",
+          "typed_source_value"
+        ],
+        "components": [
+          "kb2_published_lexical_source",
+          "kb2_typed_source_ownership"
+        ],
+        "source_pair": [
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "ed056f2c5a9fd960607174ee6839e9ac7648045fb259df0f98c6d550072b6ade"
+        ],
+        "evidence": "Exact 23ebff2 -> 08f366a reviewed declaration delta only; includes removals where listed. Responsibility-specific current-surface tests supplement all retained historical owners. Not an override, release qualification or authority for any later source pair."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/kb2_completion.py",
+        "declarations": [
+          "@module",
+          "CompletionBasis",
+          "Constraint",
+          "Gap",
+          "Protection",
+          "Root",
+          "Target",
+          "project"
+        ],
+        "components": [
+          "kb2_native_output_binding"
+        ],
+        "source_pair": [
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "8998d25441b1dbad68a69e6798551ee155c0cd3263a36e6667976259023e3138"
+        ],
+        "evidence": "Exact 23ebff2 -> 08f366a reviewed declaration delta only; includes removals where listed. Responsibility-specific current-surface tests supplement all retained historical owners. Not an override, release qualification or authority for any later source pair."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/kb2_continuation.py",
+        "declarations": [
+          "@module",
+          "Event",
+          "Prefix",
+          "Prefix.__getattr__",
+          "Prefix.__init__",
+          "Prefix.get_current_revision",
+          "Prefix.read_enrichment_history",
+          "_assign",
+          "_decode_request",
+          "_evaluate",
+          "_frame",
+          "_meaning",
+          "_offer",
+          "_question_view",
+          "_root",
+          "_scope",
+          "active_question",
+          "completion_current",
+          "constraints",
+          "correction",
+          "current_question",
+          "declined_intents",
+          "eligible",
+          "execute",
+          "frozen_rounds",
+          "input_outcomes",
+          "load",
+          "output",
+          "output_from_context",
+          "project",
+          "read_initial",
+          "resumable",
+          "round_questions_enabled",
+          "source",
+          "state"
+        ],
+        "components": [
+          "kb2_native_source_routes",
+          "kb2_inline_source_transport",
+          "kb2_native_output_binding"
+        ],
+        "source_pair": [
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "e40b5885c096d303f6bbf483e421f999a5ce15f7e6478171fd7cdf693cccb758"
+        ],
+        "evidence": "Exact 23ebff2 -> 08f366a reviewed declaration delta only; includes removals where listed. Responsibility-specific current-surface tests supplement all retained historical owners. Not an override, release qualification or authority for any later source pair."
+      },
+      {
+        "path": "packages/domain/src/jewelai_domain/kb2_source.py",
+        "declarations": [
+          "@module",
+          "Kb2Answer",
+          "Kb2Binding",
+          "Kb2Command",
+          "Kb2CommandResponse",
+          "Kb2CommandResponse.bound_result",
+          "Kb2Complete",
+          "Kb2CompletionRead",
+          "Kb2CompletionRead.bound_completion",
+          "Kb2Detail",
+          "Kb2Frame",
+          "Kb2Frame.real_cycle_identity",
+          "Kb2InlineAnswer",
+          "Kb2InlineCommand",
+          "Kb2InlineComplete",
+          "Kb2InlineResume",
+          "Kb2InlineSource",
+          "Kb2Output",
+          "Kb2Output.bound_output",
+          "Kb2Question",
+          "Kb2QuestionOption",
+          "Kb2Resume",
+          "Kb2State",
+          "Kb2State.bound_revision"
+        ],
+        "components": [
+          "kb2_native_source_routes",
+          "kb2_inline_source_transport",
+          "kb2_native_output_binding"
+        ],
+        "source_pair": [
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "7f458db32db1095d02172a995f30ffab98ba178c34f3f28a91f33eef5383c7b3"
+        ],
+        "evidence": "Exact 23ebff2 -> 08f366a reviewed declaration delta only; includes removals where listed. Responsibility-specific current-surface tests supplement all retained historical owners. Not an override, release qualification or authority for any later source pair."
+      },
+      {
+        "path": "packages/persistence/src/jewelai_persistence/kb2_source.py",
+        "declarations": [
+          "@module",
+          "append",
+          "inline_message",
+          "rows",
+          "transaction"
+        ],
+        "components": [
+          "kb2_native_source_routes",
+          "kb2_inline_source_transport"
+        ],
+        "source_pair": [
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "a6c75d68924454aa7008181636bc85955d03f0038383e7f14a961dbca6421b66"
+        ],
+        "evidence": "Exact 23ebff2 -> 08f366a reviewed declaration delta only; includes removals where listed. Responsibility-specific current-surface tests supplement all retained historical owners. Not an override, release qualification or authority for any later source pair."
       }
     ],
     "resources": [
@@ -3789,6 +4142,15 @@
           "st01_st02_kb2_cutover"
         ],
         "evidence": "Versioned KB2/State1.2 interface or model prompt specification; same source-bound Story owner, no catalog or release activation."
+      },
+      {
+        "path": "specs/first-turn/kb2-native-continuation.md",
+        "components": [
+          "kb2_native_source_routes",
+          "kb2_inline_source_transport",
+          "kb2_native_output_binding"
+        ],
+        "evidence": "Exact current KB2 native/inline request and output wire consumer tests. Documentation does not itself qualify a runtime or historical receipt."
       }
     ],
     "test_support": {
@@ -4110,6 +4472,12 @@
         "components": [
           "knowledge_kb",
           "us01_semantic_turn"
+        ],
+        "additional_source_pairs": [
+          [
+            "ce78701293050c8b0a818bf7a1cb5e884dc90ad9c110481f4f29f9b3e8741402",
+            "062c8cce7cf76d99b065625d987518921ff35a53024a7c3cd4766fbb3a7d4bbb"
+          ]
         ]
       },
       "apps/api/tests/kb2_story_fixtures.py": {
@@ -4120,7 +4488,26 @@
         "components": [
           "st01_st02_kb2_cutover"
         ],
-        "evidence": "Exact new synthetic published KB2 fixture helper; no active catalog content or qualification."
+        "evidence": "Exact new synthetic published KB2 fixture helper; no active catalog content or qualification.",
+        "additional_source_pairs": [
+          [
+            "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+            "50bf88b6e1768c026697c32876e7d461a8e6ce74699b63d78081b5f989a142e5"
+          ]
+        ]
+      },
+      "apps/api/tests/kb2_http_support.py": {
+        "source_pair": [
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "f18a5a0502947c86d3f670dd6db5b86e1268e97c85f52a70fe9e870b3a89b278"
+        ],
+        "components": [
+          "kb2_native_source_routes",
+          "kb2_inline_source_transport",
+          "kb2_round_source_consumers",
+          "kb2_published_lexical_source"
+        ],
+        "evidence": "Native-only test support extracted from old test modules; real auth/HTTP/State/KB2 with untrusted protocol doubles, not provider acceptance. Reviewed imported consumer closure retained in private selector evidence; old helper pairs/components remain unchanged."
       }
     },
     "support_contract": {
