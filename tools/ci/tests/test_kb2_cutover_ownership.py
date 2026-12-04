@@ -15,6 +15,7 @@ import pr_impact
 ROOT = Path(__file__).resolve().parents[3]
 BASE = "23ebff2ca6bd732cd82d008ca095454d602d713f"
 PRODUCT = "08f366a6805b73f73e3a0fc89d347a35c8465133"
+PINNED_PRODUCT = "ac5b35b419d63282537a0d7dc9be62825de0d290"
 CONFIG = json.loads((ROOT / "tools/ci/pr_routes.json").read_text())
 
 
@@ -54,7 +55,7 @@ def test_cutover_exact_declarations_and_fixture_pairs_are_owned(cached_blobs):
             pr_impact.ast_hash(cached_blobs(ROOT, rev, owner["path"])) for rev in (BASE, PRODUCT)
         ]
         selected = pr_impact.select(
-            ROOT, [owner["path"]], CONFIG, source_sha=PRODUCT, merge_base=BASE
+            ROOT, [owner["path"]], CONFIG, source_sha=PINNED_PRODUCT, merge_base=BASE
         )
         assert selected["blocked_reasons"] == []
         # The current selector intentionally still holds historical safety nodes.
