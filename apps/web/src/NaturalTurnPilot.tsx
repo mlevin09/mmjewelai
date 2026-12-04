@@ -23,6 +23,7 @@ export function NaturalTurnPilot({
   options,
   onClose,
   onViewCurrent,
+  clarificationAvailable = true,
 }: {
   client: EnrichmentClient;
   session: Session;
@@ -31,6 +32,7 @@ export function NaturalTurnPilot({
   options: NaturalTurnOptions;
   onClose: () => void;
   onViewCurrent: () => Promise<void>;
+  clarificationAvailable?: boolean;
 }) {
   const [text, setText] = useState("");
   const [selection, setSelection] = useState("");
@@ -301,13 +303,15 @@ export function NaturalTurnPilot({
             )}
           </section>
         )}
-        {isSt02ClarificationEnabled() && delivered && (
-          <StudioClarificationController
-            transport={clarification}
-            locale={ru ? "ru" : "en"}
-            onExitBlockChange={setExitBlock}
-          />
-        )}
+        {clarificationAvailable &&
+          isSt02ClarificationEnabled() &&
+          delivered && (
+            <StudioClarificationController
+              transport={clarification}
+              locale={ru ? "ru" : "en"}
+              onExitBlockChange={setExitBlock}
+            />
+          )}
         {attempted && !receipt && text && (
           <section
             aria-label={t(

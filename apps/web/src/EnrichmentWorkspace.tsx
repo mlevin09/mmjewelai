@@ -439,6 +439,10 @@ export function EnrichmentWorkspace({
         snapshot={snapshot}
         saved={naturalTurn}
         options={naturalOptions}
+        clarificationAvailable={
+          snapshot.state?.schema_version !== "4.0.0" ||
+          !snapshot.state.current_frame.native_cycle_id
+        }
         onClose={() => setPilot(false)}
         onViewCurrent={async () => {
           const current = epoch.current;
