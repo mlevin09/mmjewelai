@@ -367,9 +367,10 @@ describe("isolated first-turn pilot", () => {
         }),
       ),
       http.post(`${prefix}/completions`, async ({ request }) => {
-        expect(await request.json()).toMatchObject({
+        const body = (await request.json()) as { message_id?: string };
+        expect(typeof body.message_id).toBe("string");
+        expect(body).toMatchObject({
           schema_version: "4.0.0",
-          message_id: expect.any(String),
           source_mode: "inline-content/1.0.0",
           content: "NO",
           anything_else: "NO",
@@ -409,10 +410,11 @@ describe("isolated first-turn pilot", () => {
     expect(legacyPosts).toBe(0);
     expect(posts).toHaveLength(2);
     expect(posts[0]).toEqual(posts[1]);
-    expect(posts[0]).toMatchObject({
+    const sent = posts[0] as { request_id?: string; message_id?: string };
+    expect(typeof sent.request_id).toBe("string");
+    expect(typeof sent.message_id).toBe("string");
+    expect(sent).toMatchObject({
       schema_version: "4.0.0",
-      request_id: expect.any(String),
-      message_id: expect.any(String),
       source_mode: "inline-content/1.0.0",
       content: input,
       expected_head: frame,
