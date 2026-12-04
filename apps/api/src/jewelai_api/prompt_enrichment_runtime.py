@@ -119,10 +119,18 @@ class PromptEnrichmentRuntimeService:
         self._require_native_workflow(request.session_id, request.organization_id)
 
     start_initial_message = _retired_request
-    apply_scoped_user_correction = _retired_request
-    apply_persisted_user_correction = _retired_request
-    record_clarification_answer = _retired_request
-    record_persisted_clarification_answer = _retired_request
+
+    def apply_scoped_user_correction(self, organization_id, correction):
+        self._require_native_workflow(correction.session_id, organization_id)
+
+    def apply_persisted_user_correction(self, organization_id, request):
+        self._require_native_workflow(request.session_id, organization_id)
+
+    def record_clarification_answer(self, organization_id, plan, answer, *, answer_record_id=None):
+        self._require_native_workflow(answer.session_id, organization_id)
+
+    def record_persisted_clarification_answer(self, organization_id, request):
+        self._require_native_workflow(request.session_id, organization_id)
 
     def get_current_state(self, session_id, organization_id, *args, **kwargs):
         self._require_native_workflow(session_id, organization_id)
