@@ -26,7 +26,7 @@ export function NaturalTurnPilot({
 }: {
   client: EnrichmentClient;
   session: Session;
-  snapshot: Conversation;
+  snapshot: Pick<Conversation, "revision">;
   saved: NaturalTurnRead | null;
   options: NaturalTurnOptions;
   onClose: () => void;

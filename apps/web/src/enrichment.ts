@@ -66,13 +66,38 @@ export interface EnrichmentState {
     };
   };
 }
-export interface Conversation {
+export interface Kb2Frame {
+  source_contract: "jewelai.kb2.native/1.0.0";
+  first_turn_hash: string;
+  round_hashes: string[];
+  revision_id: string;
+  revision_sha256: string;
+  native_cycle_id: string | null;
+  sequence: number;
+  history_root_sha256: string;
+}
+
+export interface Kb2EnrichmentState {
+  schema_version: "4.0.0";
+  contract_profile: "jewelai.kb2.native/1.0.0";
+  current_frame: Kb2Frame;
+  description: string;
+  capabilities: {
+    correct: boolean;
+    clarify: boolean;
+    resume: boolean;
+    final_output: boolean;
+    complete: boolean;
+  };
+}
+
+export interface Conversation<State = EnrichmentState> {
   schema_version: "1.0.0";
   session_id: string;
   revision: Omit<DesignRevision, "schema_version"> & {
-    schema_version: "1.0.0" | "1.1.0";
+    schema_version: "1.0.0" | "1.1.0" | "1.2.0";
   };
-  state: EnrichmentState | null;
+  state: State | null;
   events: {
     event_id: string;
     kind: "user" | "question" | "decision";
@@ -82,6 +107,10 @@ export interface Conversation {
     message_id: string | null;
   }[];
 }
+export type StudioConversation = Conversation<
+  EnrichmentState | Kb2EnrichmentState
+>;
+
 /** Immutable ST-01 receipt; never substitute its historical facts for current State. */
 export interface FirstTurnRead {
   schema_version: "1.0.0";
@@ -211,7 +240,7 @@ export class EnrichmentClient {
     this.path = `/v1/sessions/${sessionId}/prompt-enrichment`;
   }
   read() {
-    return this.api.request<Conversation>(`${this.path}/conversation`, {
+    return this.api.request<StudioConversation>(`${this.path}/conversation`, {
       organizationId: this.organizationId,
     });
   }
@@ -232,9 +261,46 @@ export class EnrichmentClient {
       body: JSON.stringify(body),
     });
   }
-  async send(session: Session, snapshot: Conversation, content: string) {
-    const message = await this.message(content);
+  private pendingKb2Correction: {
+    fingerprint: string;
+    body: {
+      schema_version: "4.0.0";
+      request_id: string;
+      message_id: string;
+      expected_head: Kb2Frame;
+    };
+  } | null = null;
+
+  async send(session: Session, snapshot: StudioConversation, content: string) {
     const s = snapshot.state;
+    if (s?.schema_version === "4.0.0") {
+      if (
+        s.contract_profile !== "jewelai.kb2.native/1.0.0" ||
+        !s.capabilities.correct
+      ) {
+        throw new Error("A verified KB2 correction frame is unavailable");
+      }
+      const fingerprint = JSON.stringify([s.current_frame, content]);
+      if (this.pendingKb2Correction?.fingerprint !== fingerprint) {
+        const message = await this.message(content);
+        this.pendingKb2Correction = {
+          fingerprint,
+          body: {
+            schema_version: "4.0.0",
+            request_id: crypto.randomUUID(),
+            message_id: message.message_id,
+            expected_head: s.current_frame,
+          },
+        };
+      }
+      const result = await this.post(
+        "corrections",
+        this.pendingKb2Correction.body,
+      );
+      this.pendingKb2Correction = null;
+      return result;
+    }
+    const message = await this.message(content);
     if (!s)
       return this.post("initial", {
         ...(session.artifacts.questions === "2.0.0"
@@ -267,7 +333,7 @@ export class EnrichmentClient {
     );
   }
   startNaturalTurn(
-    snapshot: Conversation,
+    snapshot: Pick<StudioConversation, "revision">,
     originalText: string,
     turnId: string,
     selection?: string,
@@ -294,7 +360,10 @@ export class EnrichmentClient {
       cache: "no-store",
     });
   }
-  async startFirstTurn(snapshot: Conversation, content: string) {
+  async startFirstTurn(
+    snapshot: Pick<StudioConversation, "revision">,
+    content: string,
+  ) {
     const message = await this.api.request<{ message_id: string }>(
       `${this.path}/first-turn/messages`,
       {

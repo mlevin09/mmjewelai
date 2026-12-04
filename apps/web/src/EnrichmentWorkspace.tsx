@@ -8,7 +8,8 @@ import {
   decisions,
   EnrichmentClient,
   type CompletionView,
-  type Conversation,
+  type EnrichmentState,
+  type StudioConversation,
   type FinalOutput,
   type FirstTurnRead,
   type NaturalTurnRead,
@@ -32,7 +33,7 @@ export function EnrichmentWorkspace({
     [api, organizationId, sessionId],
   );
   const [session, setSession] = useState<Session | null>(null);
-  const [snapshot, setSnapshot] = useState<Conversation | null>(null);
+  const [snapshot, setSnapshot] = useState<StudioConversation | null>(null);
   const [pilot, setPilot] = useState(false);
   const [firstTurn, setFirstTurn] = useState<FirstTurnRead | null>(null);
   const [naturalTurn, setNaturalTurn] = useState<NaturalTurnRead | null>(null);
@@ -46,6 +47,7 @@ export function EnrichmentWorkspace({
   const [completion, setCompletion] = useState<CompletionView | null>(null);
   const [finalReason, setFinalReason] = useState("");
   const [error, setError] = useState("");
+  const [correctionNotice, setCorrectionNotice] = useState("");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -76,6 +78,8 @@ export function EnrichmentWorkspace({
     if (currentEpoch !== epoch.current) return;
     const data = await client.read();
     if (currentEpoch !== epoch.current) return;
+    const kb2 = data.state?.schema_version === "4.0.0" ? data.state : null;
+    const openFirstTurn = openSavedPilot && !kb2?.current_frame.native_cycle_id;
     setSnapshot(data);
     setLoading(false);
     setFinal(null);
@@ -96,13 +100,13 @@ export function EnrichmentWorkspace({
           setNaturalOptions(options);
           setNaturalOptionsResolved(true);
           setNaturalTurn(saved);
-          if (openSavedPilot) {
+          if (openFirstTurn) {
             setPilot(true);
             return;
           }
         } else {
           setFirstTurn(saved);
-          if (openSavedPilot) {
+          if (openFirstTurn) {
             setPilot(true);
             return;
           }
@@ -131,7 +135,12 @@ export function EnrichmentWorkspace({
         if (currentEpoch === epoch.current) setNaturalOptionsResolved(true);
       }
     }
-    if (data.state) {
+    if (kb2) {
+      setCompletionEnabled(false);
+      setFinalReason("");
+      return;
+    }
+    if (data.state?.schema_version === "3.0.0") {
       try {
         const current = await client.currentCompletion();
         if (currentEpoch !== epoch.current) return;
@@ -157,9 +166,10 @@ export function EnrichmentWorkspace({
         }
       }
     }
+    const state = data.state?.schema_version === "3.0.0" ? data.state : null;
     const outputReady =
-      data.state?.status === "final_output_ready" ||
-      data.state?.status === "final_output_ready_with_unresolved";
+      state?.status === "final_output_ready" ||
+      state?.status === "final_output_ready_with_unresolved";
     setFinalReason(
       data.state
         ? outputReady
@@ -167,9 +177,9 @@ export function EnrichmentWorkspace({
           : "final_output_blocked"
         : "",
     );
-    if (data.state && outputReady) {
+    if (state && outputReady) {
       try {
-        const output = await client.final(data.state);
+        const output = await client.final(state);
         if (currentEpoch === epoch.current) {
           setFinal(output);
           setFinalReason("");
@@ -269,7 +279,7 @@ export function EnrichmentWorkspace({
     }
   }
   async function submitClarification(
-    state: NonNullable<Conversation["state"]>,
+    state: EnrichmentState,
     question: Question,
     decision: "SELECT_OPTION" | "ACCEPT" | "REJECT" | "SKIP" | "UNKNOWN" | "",
     option: { value: string; label: string; option_id?: string } | undefined,
@@ -455,10 +465,15 @@ export function EnrichmentWorkspace({
         }}
       />
     );
-  const s = snapshot.state;
+  const s = snapshot.state?.schema_version === "3.0.0" ? snapshot.state : null;
+  const kb2 =
+    snapshot.state?.schema_version === "4.0.0" ? snapshot.state : null;
   // A saved first turn is not an initial command. Without a current frame,
   // do not save a generic Message that the server cannot apply as a correction.
-  const savedTurnWithoutCorrection = naturalTurn !== null && !s;
+  const savedTurnWithoutCorrection = kb2
+    ? kb2.contract_profile !== "jewelai.kb2.native/1.0.0" ||
+      !kb2.capabilities.correct
+    : naturalTurn !== null && !s;
   const activeQuestion = s?.questions[0];
   const readyForFinal =
     s?.status === "final_output_ready" ||
@@ -495,7 +510,8 @@ export function EnrichmentWorkspace({
   const savedCurrentBrief = naturalTurn?.is_current_revision
     ? naturalTurn.current_brief
     : null;
-  const currentDesignText = s?.description.text || savedCurrentBrief;
+  const currentDesignText =
+    kb2?.description || s?.description.text || savedCurrentBrief;
   const fields = designFields(snapshot.revision.design);
   const known = fields.filter((f) => f.availability === "value");
   const unresolved = fields.filter((f) => f.availability !== "value");
@@ -531,7 +547,7 @@ export function EnrichmentWorkspace({
         </div>
         <div className="piece-actions">
           <span className="studio-state">
-            {s || naturalTurn
+            {s || kb2 || naturalTurn
               ? t("Piece in progress", "Изделие в работе")
               : t("New piece", "Новое изделие")}
           </span>
@@ -587,6 +603,7 @@ export function EnrichmentWorkspace({
           </p>
         </section>
       )}
+      {correctionNotice && <p role="status">{correctionNotice}</p>}
       {error && (
         <p role="alert" className="alert">
           {error}
@@ -657,10 +674,37 @@ export function EnrichmentWorkspace({
                 .filter(Boolean)
                 .join("\n");
               if (!payload) return;
+              setCorrectionNotice("");
+              let kb2Outcome: string | null = null;
               void perform(
-                () => client.send(session, snapshot, payload),
+                async () => {
+                  const result = await client.send(session, snapshot, payload);
+                  if (
+                    kb2 &&
+                    result &&
+                    typeof result === "object" &&
+                    "outcome" in result &&
+                    typeof result.outcome === "string"
+                  ) {
+                    kb2Outcome = result.outcome;
+                  }
+                },
                 false,
                 () => {
+                  if (kb2 && kb2Outcome !== "APPLIED") {
+                    setCorrectionNotice(
+                      kb2Outcome === "DEFERRED"
+                        ? t(
+                            "The requested change needs confirmation. Saved details have not changed.",
+                            "Изменение требует подтверждения. Сохранённые параметры не изменились.",
+                          )
+                        : t(
+                            "No design details changed. Review the current design.",
+                            "Параметры изделия не изменились. Проверьте актуальный дизайн.",
+                          ),
+                    );
+                    return;
+                  }
                   setGuidedType("");
                   setGuidedMetal("");
                   setGuidedStone("");
@@ -1029,14 +1073,14 @@ export function EnrichmentWorkspace({
           <p role="status">
             {s
               ? label(s.status)
-              : savedCurrentBrief
+              : kb2 || savedCurrentBrief
                 ? t("First message saved", "Первое сообщение сохранено")
                 : t(
                     "Waiting for your first message",
                     "Ожидается первое сообщение",
                   )}
           </p>
-          {!known.length && !savedCurrentBrief && (
+          {!known.length && !currentDesignText && (
             <p>
               {t(
                 "No accepted characteristics yet.",

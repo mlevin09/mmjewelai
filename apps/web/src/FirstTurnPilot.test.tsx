@@ -270,6 +270,128 @@ describe("isolated first-turn pilot", () => {
     },
   );
 
+  it("sends one KB2 correction and shows the corrected server state after reload", async () => {
+    const f = setup();
+    const first = "White gold earrings with a sapphire.";
+    const corrected = "Platinum earrings with a sapphire.";
+    const input = "Replace gold with platinum.";
+    const frame = {
+      source_contract: "jewelai.kb2.native/1.0.0",
+      first_turn_hash: "first-turn-hash",
+      round_hashes: ["clarification-hash"],
+      revision_id: "r2",
+      revision_sha256: "r2-hash",
+      native_cycle_id: null,
+      sequence: 0,
+      history_root_sha256: "history-r2",
+    } as const;
+    const posts: unknown[] = [];
+    let messages = 0;
+    let saved = false;
+    server.use(
+      http.get(`${prefix}/first-turn`, () =>
+        HttpResponse.json({
+          schema_version: "2.0.0",
+          commit_status: "committed",
+          delivery_status: "delivered",
+          evidence: {
+            request: {
+              turn_id: "first",
+              expected_revision_id: "r1",
+              original_text: first,
+            },
+          },
+          input_hash: frame.first_turn_hash,
+          delivered_reply: { origin: "model", text: first },
+          current_revision: { revision_id: saved ? "r3" : "r2" },
+          current_brief: first,
+          is_current_revision: !saved,
+        }),
+      ),
+      http.get(`${prefix}/first-turn/options`, () =>
+        HttpResponse.json({
+          schema_version: "2.0.0",
+          locale: "en",
+          model_configured: true,
+          options: [],
+        }),
+      ),
+      http.get(`${prefix}/conversation`, () => {
+        const revision = { revision_id: saved ? "r3" : "r2", design: {} };
+        return HttpResponse.json({
+          schema_version: "1.0.0",
+          session_id: "session",
+          revision,
+          events: [],
+          state: {
+            schema_version: "4.0.0",
+            contract_profile: frame.source_contract,
+            current_frame: saved
+              ? {
+                  ...frame,
+                  revision_id: "r3",
+                  revision_sha256: "r3-hash",
+                  native_cycle_id: "cycle-1",
+                  sequence: 1,
+                  history_root_sha256: "history-r3",
+                }
+              : frame,
+            description: saved ? corrected : first,
+            capabilities: { correct: true },
+          },
+        });
+      }),
+      http.post(`${root}/sessions/session/messages`, async ({ request }) => {
+        expect(await request.json()).toEqual({ content: input });
+        messages++;
+        return HttpResponse.json(
+          { message_id: "correction-message" },
+          { status: 201 },
+        );
+      }),
+      http.post(`${prefix}/corrections`, async ({ request }) => {
+        posts.push(await request.json());
+        if (posts.length === 1)
+          return HttpResponse.json({ error: "network" }, { status: 503 });
+        saved = true;
+        return HttpResponse.json({
+          schema_version: "4.0.0",
+          outcome: "APPLIED",
+        });
+      }),
+    );
+    const page = f.mount();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "View saved design" }),
+    );
+    const field = await screen.findByRole("textbox", { name: "Your message" });
+    const submit = () => screen.getByRole("button", { name: "Update design" });
+    fireEvent.change(field, { target: { value: input } });
+    fireEvent.click(submit());
+    await screen.findByRole("alert");
+    expect(field).toHaveValue(input);
+    fireEvent.click(submit());
+    let design = await screen.findByRole("region", {
+      name: "Current design text",
+    });
+    expect(await within(design).findByText(corrected)).toBeInTheDocument();
+    expect(messages).toBe(1);
+    expect(posts).toHaveLength(2);
+    expect(posts[0]).toEqual(posts[1]);
+    expect(posts[0]).toMatchObject({
+      schema_version: "4.0.0",
+      request_id: expect.any(String),
+      message_id: "correction-message",
+      expected_head: frame,
+    });
+    page.unmount();
+    f.mount();
+    design = await screen.findByRole("region", { name: "Current design text" });
+    expect(within(design).getByText(corrected)).toBeInTheDocument();
+    expect(within(design).queryByText(first)).not.toBeInTheDocument();
+    expect(messages).toBe(1);
+  });
+
   it("waits for schema2 options instead of silently submitting schema1", async () => {
     const f = setup("en");
     let releaseOptions: () => void = () => undefined;
