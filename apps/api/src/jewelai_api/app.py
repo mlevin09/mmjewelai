@@ -43,6 +43,16 @@ from jewelai_domain import (
     UnsupportedLocaleError,
     VisualizationVerificationResult,
 )
+from jewelai_domain.kb2_source import (
+    Kb2Answer,
+    Kb2Command,
+    Kb2CommandResponse,
+    Kb2Complete,
+    Kb2CompletionRead,
+    Kb2Output,
+    Kb2Resume,
+    Kb2State,
+)
 from jewelai_domain.models_v1_1 import DesignRevisionV1_1
 from jewelai_generation_queue import GenerationTaskPublisher
 from jewelai_generation_queue_gcp import CloudTasksGenerationPublisher
@@ -232,7 +242,7 @@ async def _strict_f04_request_body(request: Request):
         )
     except (ValueError, UnicodeError):
         return  # Existing FastAPI syntax validation remains authoritative.
-    if isinstance(value, dict) and value.get("schema_version") == "3.0.0":
+    if isinstance(value, dict) and value.get("schema_version") in {"3.0.0", "4.0.0"}:
         if duplicates or constants or len(await request.body()) > 1_048_576:
             raise ContinuationReadError(
                 422, "invalid_continuation_request", "Invalid continuation JSON evidence"
@@ -1534,24 +1544,36 @@ def create_app(
             clock=clock,
         )
         app.state.completion_service = completion
+        prompt_enrichment_service.kb2_completion_registry = completion.registry
 
         @app.post(
             "/v1/sessions/{session_id}/prompt-enrichment/completions",
-            response_model=CompletionResponse,
+            dependencies=[Depends(validate_f04_request_body)],
+            response_model=CompletionResponse | Kb2CommandResponse,
         )
         def complete_design(
             session_id: UUID,
-            request: CompleteRequest,
+            request: CompleteRequest | Kb2Complete,
             organization_id: AuthorizedOrganization,
             principal: Authenticated,
             response: Response,
         ):
             response.headers["Cache-Control"] = "no-store, private"
+            if isinstance(request, Kb2Complete):
+                return native_call(
+                    kb2_native.execute,
+                    prompt_enrichment_service,
+                    session_id,
+                    organization_id,
+                    request,
+                    principal.principal_id,
+                    kind="COMPLETE",
+                )
             return completion.execute(session_id, organization_id, principal.principal_id, request)
 
         @app.get(
             "/v1/sessions/{session_id}/prompt-enrichment/completions/current",
-            response_model=CompletionResponse | CompletionContext,
+            response_model=CompletionResponse | CompletionContext | Kb2CompletionRead,
         )
         def current_completion(
             session_id: UUID,
@@ -1560,6 +1582,15 @@ def create_app(
             response: Response,
         ):
             response.headers["Cache-Control"] = "no-store, private"
+            if kb2_native.eligible(
+                prompt_enrichment_service.repository, session_id, organization_id
+            ):
+                return native_call(
+                    kb2_native.completion_current,
+                    prompt_enrichment_service,
+                    session_id,
+                    organization_id,
+                )
             return completion.current(session_id, organization_id, principal.principal_id)
 
     if prompt_enrichment_service is not None:
@@ -1580,6 +1611,7 @@ def create_app(
                     "US-01 durable source or delivery failed verification",
                 ) from exc
 
+        from . import kb2_continuation as kb2_native
         from .clarification_policy import Candidate
         from .clarification_round import ClarificationRounds, RoundRequest, RoundResponse
 
@@ -1589,6 +1621,21 @@ def create_app(
             else None
         )
         app.state.clarification_rounds = rounds
+        prompt_enrichment_service.kb2_rounds_enabled = rounds is not None
+        prompt_enrichment_service.kb2_rounds_cutoff = (
+            settings.st02_clarification_sessions_created_from
+        )
+        prompt_enrichment_service.kb2_candidate = Candidate.load(settings.repository_root)
+
+        def native_call(function, *args, **kwargs):
+            try:
+                return function(*args, **kwargs)
+            except (EnrichmentIntegrityError, KeyError, TypeError, ValueError) as exc:
+                if isinstance(exc, ContinuationReadError):
+                    raise
+                raise ContinuationReadError(
+                    500, "invalid_durable_history", "KB2 source/history verification failed"
+                ) from exc
 
         def require_rounds(session_id, organization_id):
             if rounds is None:
@@ -1620,9 +1667,19 @@ def create_app(
             session_id: UUID, organization_id: AuthorizedOrganization, response: Response
         ):
             response.headers["Cache-Control"] = "no-store, private"
-            return checked_round_call(
-                require_rounds(session_id, organization_id).get, session_id, organization_id
-            )
+            current = require_rounds(session_id, organization_id)
+            if (
+                native_call(
+                    kb2_native.frozen_rounds, prompt_enrichment_service, session_id, organization_id
+                )
+                is not None
+            ):
+                raise ContinuationReadError(
+                    409,
+                    "kb2_native_handoff",
+                    "Read workflow_version=4.0.0 for current KB2 continuation",
+                )
+            return checked_round_call(current.get, session_id, organization_id)
 
         @app.post(
             "/v1/sessions/{session_id}/prompt-enrichment/clarification-round",
@@ -1637,7 +1694,18 @@ def create_app(
         ):
             response.headers["Cache-Control"] = "no-store, private"
             current = require_rounds(session_id, organization_id)
-            retained = checked_round_call(current.replay, session_id, organization_id, request)
+            frozen = native_call(
+                kb2_native.frozen_rounds, prompt_enrichment_service, session_id, organization_id
+            )
+            retained = checked_round_call(
+                (frozen or current).replay, session_id, organization_id, request
+            )
+            if frozen is not None and retained is None:
+                raise ContinuationReadError(
+                    409,
+                    "kb2_native_handoff",
+                    "Use the current workflow_version=4.0.0 clarification capability",
+                )
             if retained is not None:
                 return retained  # Retained delivered replay requires no model admission.
             try:
@@ -1790,13 +1858,33 @@ def create_app(
             from .continuation_runtime import admit
 
             try:
+                raw = await request.body()
+                if len(raw) > 1_048_576:
+                    raise ValueError("Continuation command exceeds artifact capacity")
+                value = json.loads(raw)
+                if not isinstance(value, dict):
+                    raise ValueError("Continuation command must be an object")
                 command = decode_continuation_command(
-                    ContinuationAdmissionRequest, await request.body()
+                    Kb2Command
+                    if value.get("schema_version") == "4.0.0"
+                    else ContinuationAdmissionRequest,
+                    raw,
                 )
             except (ValueError, TypeError):
                 raise ContinuationReadError(
                     422, "invalid_continuation_request", "Invalid continuation admission request"
                 ) from None
+            if isinstance(command, Kb2Command):
+                return await run_in_threadpool(
+                    native_call,
+                    kb2_native.execute,
+                    prompt_enrichment_service,
+                    session_id,
+                    organization_id,
+                    command,
+                    principal.principal_id,
+                    kind="ADMISSION",
+                )
             try:
                 return await run_in_threadpool(
                     admit,
@@ -1845,7 +1933,8 @@ def create_app(
             "/v1/sessions/{session_id}/prompt-enrichment/state",
             response_model=PromptEnrichmentStateResponse
             | PromptEnrichmentStateResponseV2
-            | ContinuationStateV3,
+            | ContinuationStateV3
+            | Kb2State,
         )
         def get_prompt_enrichment_state(
             session_id: UUID,
@@ -1853,6 +1942,10 @@ def create_app(
             workflow_version: str | None = None,
         ):
             if workflow_version is not None:
+                if workflow_version == "4.0.0":
+                    return native_call(
+                        kb2_native.state, prompt_enrichment_service, session_id, organization_id
+                    )
                 if workflow_version != "3.0.0":
                     raise ContinuationReadError(
                         409, "unsupported_workflow_version", "Unsupported workflow version"
@@ -1867,17 +1960,31 @@ def create_app(
             dependencies=[Depends(validate_f04_request_body)],
             response_model=PromptEnrichmentAnswerResponse
             | PromptEnrichmentAnswerResponseV2
-            | ContinuationCommandResponseV3,
+            | ContinuationCommandResponseV3
+            | Kb2CommandResponse,
         )
         def answer_prompt_enrichment_clarification(
             session_id: UUID,
             request: PromptEnrichmentAnswerRequest
             | ClarificationAnswerRequestV2
             | KeepReleaseAnswerRequest
-            | NativeAnswerRequest,
+            | NativeAnswerRequest
+            | Kb2Answer,
             principal: Authenticated,
             organization_id: AuthorizedOrganization,
         ):
+            if isinstance(request, Kb2Answer):
+                if request.offer_id is None:
+                    require_rounds(session_id, organization_id)
+                return native_call(
+                    kb2_native.execute,
+                    prompt_enrichment_service,
+                    session_id,
+                    organization_id,
+                    request,
+                    principal.principal_id,
+                    kind="ANSWER",
+                )
             if isinstance(request, (KeepReleaseAnswerRequest, NativeAnswerRequest)):
                 from .continuation_runtime import answer
 
@@ -1943,16 +2050,27 @@ def create_app(
             dependencies=[Depends(validate_f04_request_body)],
             response_model=PromptEnrichmentCorrectionResponse
             | PromptEnrichmentCorrectionResponseV2
-            | ContinuationCommandResponseV3,
+            | ContinuationCommandResponseV3
+            | Kb2CommandResponse,
         )
         def correct_prompt_enrichment(
             session_id: UUID,
             request: PromptEnrichmentCorrectionRequest
             | CorrectionRequestV2
-            | ContinuationCorrectionRequest,
+            | ContinuationCorrectionRequest
+            | Kb2Command,
             principal: Authenticated,
             organization_id: AuthorizedOrganization,
         ):
+            if isinstance(request, Kb2Command):
+                return native_call(
+                    kb2_native.execute,
+                    prompt_enrichment_service,
+                    session_id,
+                    organization_id,
+                    request,
+                    principal.principal_id,
+                )
             if isinstance(request, ContinuationCorrectionRequest):
                 from .continuation_runtime import correct
 
@@ -2016,15 +2134,33 @@ def create_app(
         @app.post(
             "/v1/sessions/{session_id}/prompt-enrichment/clarifications/{cause_id}/resume",
             dependencies=[Depends(validate_f04_request_body)],
-            response_model=PromptEnrichmentResumeResponse | ContinuationCommandResponseV3,
+            response_model=PromptEnrichmentResumeResponse
+            | ContinuationCommandResponseV3
+            | Kb2CommandResponse,
         )
         def resume_prompt_enrichment_clarification(
             session_id: UUID,
             cause_id: str,
-            request: ResumeRequest | KeepReleaseResumeRequest | NativeResumeRequest,
+            request: ResumeRequest | KeepReleaseResumeRequest | NativeResumeRequest | Kb2Resume,
             organization_id: AuthorizedOrganization,
             principal: Authenticated,
         ):
+            if isinstance(request, Kb2Resume):
+                if request.resume_kind == "NATIVE":
+                    require_rounds(session_id, organization_id)
+                if cause_id != request.cause_id:
+                    raise ContinuationReadError(
+                        409, "clarification_conflict", "Resume frame differs"
+                    )
+                return native_call(
+                    kb2_native.execute,
+                    prompt_enrichment_service,
+                    session_id,
+                    organization_id,
+                    request,
+                    principal.principal_id,
+                    kind="RESUME",
+                )
             if isinstance(request, (KeepReleaseResumeRequest, NativeResumeRequest)):
                 if (request.resume_kind == "KEEP_RELEASE" and cause_id != request.intent_id) or (
                     request.resume_kind == "NATIVE" and cause_id != request.cause_id
@@ -2060,7 +2196,8 @@ def create_app(
             "/v1/sessions/{session_id}/prompt-enrichment/final-output",
             response_model=PromptEnrichmentFinalOutputResponse
             | PromptEnrichmentFinalOutputResponseV3
-            | CanonicalFinalPromptAssemblyV4,
+            | CanonicalFinalPromptAssemblyV4
+            | Kb2Output,
         )
         def get_prompt_enrichment_final_output(
             session_id: UUID,
@@ -2070,6 +2207,14 @@ def create_app(
             if_match: Annotated[str | None, Header(alias="If-Match")] = None,
         ):
             if output_version is not None:
+                if output_version == "7.0.0":
+                    return native_call(
+                        kb2_native.output,
+                        prompt_enrichment_service,
+                        session_id,
+                        organization_id,
+                        if_match,
+                    )
                 if output_version != "4.0.0":
                     raise ContinuationReadError(
                         409, "unsupported_output_version", "Unsupported output version"

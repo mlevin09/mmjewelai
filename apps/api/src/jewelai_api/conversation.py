@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID
 
+from jewelai_domain.kb2_source import Kb2State
 from jewelai_domain.models import ImmutableModel
 from jewelai_domain.models_v1_1 import AnyDesignRevision
 
@@ -24,7 +25,7 @@ class ConversationResponse(ImmutableModel):
     schema_version: Literal["1.0.0"] = "1.0.0"
     session_id: UUID
     events: tuple[ConversationEvent, ...]
-    state: ContinuationStateV3 | None
+    state: ContinuationStateV3 | Kb2State | None
     revision: AnyDesignRevision
 
 
@@ -37,6 +38,25 @@ def read_conversation(service, sid, oid):
     """
     with service.repository.read_enrichment_history(sid, oid) as repo:
         session = repo.get_design_session(sid, oid)
+        from . import kb2_continuation
+
+        if kb2_continuation.eligible(repo, sid, oid):
+            native_state = kb2_continuation.state(service, sid, oid, repository=repo)
+            return ConversationResponse(
+                session_id=sid,
+                state=native_state,
+                revision=native_state.revision,
+                events=tuple(
+                    ConversationEvent(
+                        event_id=f"message:{m.message_id}",
+                        kind="user",
+                        created_at=m.created_at,
+                        text=m.content,
+                        message_id=m.message_id,
+                    )
+                    for m in repo.list_messages(sid, oid)
+                ),
+            )
         if session.knowledge_package_id is not None:
             service._require_native_workflow(sid, oid, repository=repo)
         cycles = (

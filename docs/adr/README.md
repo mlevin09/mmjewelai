@@ -52,3 +52,5 @@ Add a numbered record for changes, keeping superseded records and linking their 
 Template: status/date, context, decision, alternatives, consequences, validation.
 
 - [0050 — Measured preprod infrastructure cost baseline](0050-preprod-cost-baseline.md)
+
+- [0055 — KB2-native source boundary](0055-kb2-native-source-boundary.md)

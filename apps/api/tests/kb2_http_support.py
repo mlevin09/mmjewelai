@@ -272,7 +272,7 @@ class ModelDouble(Model):
 
 
 @contextmanager
-def client_for(engine, config, model, *, enabled=True):
+def client_for(engine, config, model, *, enabled=True, completion_registry=None, cutoff=None):
     app = create_app(
         RuntimeSettings(
             database_url="sqlite+pysqlite://",
@@ -281,6 +281,7 @@ def client_for(engine, config, model, *, enabled=True):
             prompt_enrichment=config,
             first_turn_knowledge_release_id="test-first-turn-kb2",
             st02_clarification_enabled=enabled,
+            st02_clarification_sessions_created_from=cutoff,
         ),
         engine=engine,
         token_verifier=FakeTokenVerifier(),
@@ -289,6 +290,7 @@ def client_for(engine, config, model, *, enabled=True):
         generation_task_publisher=FakeGenerationTaskPublisher(),
         text_understanding_provider=FakeTextUnderstandingProvider(),
         conversation_model=model,
+        completion_registry=completion_registry,
     )
     with TestClient(app) as client:
         client.headers["Authorization"] = "Bearer test-owner-a"

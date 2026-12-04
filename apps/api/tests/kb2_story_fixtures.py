@@ -8,7 +8,7 @@ from first_turn_kb_fixtures import PIN, publish_source_fixture
 from jewelai_persistence.knowledge_kb import KbAdmin
 
 
-def publish_story_fixture(engine):
+def publish_story_fixture(engine, *, additional_terms=()):
     factory = publish_source_fixture(engine, publish=False)
     with factory.begin() as db:
         admin = KbAdmin(db, "test-st01-st02-only")
@@ -58,6 +58,21 @@ def publish_story_fixture(engine):
                 is_preferred=False,
                 review_status="curated",
                 review_note="TEST ONLY",
+            )
+        # Explicit test variants qualify only source-backed lexical fixture terms.
+        for term_id, entity, lang, text in additional_terms:
+            admin.draft_artifact(
+                "term",
+                term_id + "@1",
+                "TEST ONLY versioned fixture variant",
+                term_id=term_id,
+                entity_id=entity,
+                lang=lang,
+                text=text,
+                kind="synonym",
+                is_preferred=False,
+                review_status="curated",
+                review_note="TEST ONLY; lexical source data/dictionary/v1.0.0.json",
             )
         # Negative recognition fixtures: explicitly UNREVIEWED, no write/option authority.
         admin.ensure_entity(

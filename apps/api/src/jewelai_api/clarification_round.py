@@ -483,6 +483,15 @@ class ClarificationRounds:
             initial = read_first_turn(service, sid, oid)
             if initial.delivery_status != "delivered":
                 raise StaleRevisionError("First-turn reply must be delivered")
+            if not getattr(reader, "_kb2_native_prefix", False):
+                from jewelai_persistence import kb2_source
+
+                if kb2_source.rows(reader, sid, oid):
+                    # This also executes in the write transaction's verify callback.
+                    # A no-State-change native admission must fence an in-flight round.
+                    raise StaleRevisionError(
+                        "KB2 native continuation owns the current source frame"
+                    )
             message = reader.get_message(sid, UUID(initial.evidence["message_id"]), oid)
             initial_source = MessageSource(
                 message_id=str(message.message_id),

@@ -8,7 +8,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 
-from jewelai_domain.clarification_state import StrictEvidenceModel, evidence_hash
+from jewelai_domain.clarification_state import evidence_hash
 from jewelai_domain.dictionary import (
     AmbiguousMatch,
     DictionaryCategory,
@@ -22,19 +22,9 @@ from jewelai_domain.dictionary import (
     UnsupportedMatch,
     normalize_dictionary_text,
 )
+from jewelai_domain.kb2_source import Kb2Binding as Kb2Binding
 from jewelai_domain.kb_contract import KnowledgeKbError
 from jewelai_domain.retired_knowledge import RetiredKnowledgeContract as RetiredKnowledgeContract
-from pydantic import Field
-
-
-class Kb2Binding(StrictEvidenceModel):
-    contract_version: str = "jewelai.kb2.input-binding/1.0.0"
-    release_id: str
-    manifest_checksum: str
-    policy_revision_ids: tuple[str, ...] = Field(min_length=1)
-    validation_profile_revision_ids: tuple[str, ...] = Field(min_length=1)
-    lexical_sha256: str
-
 
 # Taxonomic lexical categories, not value approval or professional inference.
 _ENTITY_CATEGORIES = {
