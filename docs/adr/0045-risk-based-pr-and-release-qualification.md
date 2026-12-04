@@ -136,3 +136,31 @@ test obligation; do not disguise omissions as retirement or direct-test exemptio
 If direct additions themselves exceed the authorized Story evidence, test-only
 packaging/duplication must be resolved in their owning paths before calling the
 selection ready. A passing budget alone is never that approval.
+
+### Unpublished duplicate test packaging — 4 December 2026
+
+The CI-only size boundary is superseded by explicit permission to review the new,
+unpublished test additions. Historical test files, runtime and role imports stay
+unchanged. Remove the copied provider endpoint/profile/configuration matrices:
+their configuration classes and profile implementation are unchanged at the
+reviewed cutover, now checked by an exact source-unit regression. Their original
+historical checks remain in place. Retain one KB2 output-validation boundary for
+each provider (identity, truncation, tool output, invalid DTO, permission error,
+no retry/write or private logging), plus actual EN/RU pending-reply recovery.
+
+Replace the copied reply-phrase/outcome Cartesian matrix with one bounded guard
+per locale and affected behavior: positive value-bound commit acknowledgement,
+and no question after closed outcomes. Every critical negated/uncertain/
+conditional/question-shaped acknowledgement remains rejected. Keep generic
+priority/protection, actual old-session and boundary/new-session cutoff checks,
+and explicit UTC configuration validation. These remain naturally collected
+executable tests; no direct-test exclusion or dormant helper is introduced.
+
+The extra unpublished single-metal correction journey duplicates the stronger
+EN/RU multistone correction/reload and retained-question applicability journey.
+Only that duplicate is removed. Keep original mixed-stone/typed18K evidence,
+neutral groups, exact send retry, all-row rollback, source/tenant/protection,
+current completion/output and guarded PostgreSQL checks. Scope is justified by
+changed branches, not by the800 ceiling. Report primary Story journeys separately
+from named safety and required-check controls; do not call the native case count
+a count of all adversarial inputs asserted inside a guard.

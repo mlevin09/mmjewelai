@@ -25,59 +25,6 @@ def publish_native_fixture(engine):
     )
 
 
-def test_kb2_native_corrects_saved_fact_and_reloads(engine):
-    publish_native_fixture(engine)
-    model = StoryModel(Candidate.load(ROOT))
-    with client_for(engine, PromptEnrichmentRuntimeConfig(), model) as (client, app):
-        ctx = start(client, app, engine, "en", 0, model)
-        headers = {"X-Organization-ID": str(ctx.oid)}
-        path = f"/v1/sessions/{ctx.sid}/prompt-enrichment"
-        state = client.get(path + "/state?workflow_version=4.0.0", headers=headers)
-        assert state.status_code == 200, state.text
-        before = state.json()
-        message = client.post(
-            f"/sessions/{ctx.sid}/messages",
-            headers=headers,
-            json={"content": "Change the metal to platinum."},
-        )
-        assert message.status_code == 201, message.text
-        command = dict(
-            schema_version="4.0.0",
-            request_id=str(uuid4()),
-            message_id=message.json()["message_id"],
-            expected_head=before["current_frame"],
-        )
-        response = client.post(path + "/corrections", headers=headers, json=command)
-        assert response.status_code == 201 or response.status_code == 200, response.text
-        result = response.json()
-        assert result["outcome"] == "APPLIED", result
-        assert (
-            result["current_state"]["revision"]["design"]["metal"]["material"]["value"]
-            == "platinum"
-        )
-        assert (
-            result["current_state"]["revision"]["design"]["metal"]["color"]
-            == before["revision"]["design"]["metal"]["color"]
-        )
-        assert client.post(path + "/corrections", headers=headers, json=command).json()["replayed"]
-        # Generic applicability control: a formerly relevant root question cannot
-        # survive a governed product correction for which that field does not apply.
-        _, changed = send_native(
-            client, ctx.sid, ctx.oid, result["current_state"], "Change the product to a ring."
-        )
-        assert changed.status_code == 200, changed.text
-        assert changed.json()["outcome"] == "APPLIED", changed.text
-        assert changed.json()["current_state"]["question"] is None
-        sid, oid, retained = ctx.sid, ctx.oid, changed.json()["current_state"]
-    with client_for(engine, PromptEnrichmentRuntimeConfig(), None) as (client, _):
-        response = client.get(
-            f"/v1/sessions/{sid}/prompt-enrichment/state?workflow_version=4.0.0",
-            headers={"X-Organization-ID": str(oid)},
-        )
-        assert response.status_code == 200, response.text
-        assert response.json() == retained
-
-
 class MultiStoneModel(StoryModel):
     def interpret(self, context):
         if (

@@ -123,8 +123,6 @@ def test_extracted_guards_and_pg_gate_preserve_assertion_bodies():
             "apps/api/tests/test_st02_round.py",
             [
                 "test_generic_selector_existing_field_priority_and_protection",
-                "test_positive_commit_acknowledgement_guard",
-                "test_closed_round_question_guard",
             ],
         ),
         (
@@ -133,8 +131,6 @@ def test_extracted_guards_and_pg_gate_preserve_assertion_bodies():
                 "gated",
                 "test_old_session_hidden_before_round_read_write_replay_or_inference",
                 "test_boundary_and_new_session_still_admit_and_reload",
-                "test_cutoff_parser_rejects_missing_timezone_and_invalid_dates",
-                "test_preprod_requires_cutoff_local_defaults_and_environment_binding",
             ],
         ),
     ]:
@@ -188,46 +184,20 @@ def test_support_pair_specific_owners_preserve_historical_and_reject_drift(monke
     ]
 
 
-def test_copied_provider_assertions_and_parameters_match_historical_controls():
-    import ast
-
-    def functions(path):
-        return {
-            n.name: n
-            for n in ast.parse((ROOT / path).read_text()).body
-            if isinstance(n, ast.FunctionDef)
-        }
-
-    current = functions("apps/api/tests/test_kb2_provider_guards.py")
-    sources = {
-        "apps/api/tests/test_conversation_openai.py": [
-            "test_gpt4o_mini_rejects_unpinned_or_substituted_identity",
-            "test_gpt4o_mini_logs_exact_identity_without_credentials_or_content",
-            "test_bad_provider_result_is_sanitized_and_not_retried",
-            "test_reject_unsupported_or_unbounded_configuration",
-        ],
-        "apps/api/tests/test_conversation_profiles.py": [
-            "test_profile_configuration_fails_closed",
-            "test_disabled_and_ambiguous_configuration",
-            "test_read_only_registry_separates_config_from_health_and_never_acquires_secrets",
-        ],
-        "apps/api/tests/test_conversation_qwen.py": [
-            "test_safe_status_single_attempt_no_body_or_redirect",
-            "test_network_failure_never_exposes_exception",
-            "test_incomplete_invalid_or_injected_output_fails_closed",
-        ],
-    }
-    for path, names in sources.items():
-        original = functions(path)
-        for name in names:
-            node = original[name]
-            if "test_conversation_qwen" in path:
-                for child in ast.walk(node):
-                    if isinstance(child, ast.Name) and child.id == "config":
-                        child.id = "qwen_config"
-            assert ast.dump(current[name], include_attributes=False) == ast.dump(
-                node, include_attributes=False
-            )
+def test_unmodified_provider_configuration_is_not_a_new_cutover_matrix(cached):
+    for path, prefix in [
+        ("apps/api/src/jewelai_api/conversation_openai.py", "OpenAIConversationConfig"),
+        ("apps/api/src/jewelai_api/conversation_qwen.py", "QwenConversationConfig"),
+    ]:
+        before = pr_impact.units(cached(ROOT, BASE, path))
+        after = pr_impact.units(cached(ROOT, PRODUCT, path))
+        names = [name for name in before if name == prefix or name.startswith(prefix + ".")]
+        assert names
+        assert {name: before[name] for name in names} == {name: after[name] for name in names}
+    path = "apps/api/src/jewelai_api/conversation_profiles.py"
+    assert pr_impact.ast_hash(cached(ROOT, BASE, path)) == pr_impact.ast_hash(
+        cached(ROOT, PRODUCT, path)
+    )
 
 
 def test_later_base_uses_current_safety_without_freezing_unrelated_owned_changes(

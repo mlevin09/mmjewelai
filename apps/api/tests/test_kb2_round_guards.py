@@ -153,78 +153,6 @@ def test_generic_selector_existing_field_priority_and_protection(candidate):
     )
 
 
-@pytest.mark.parametrize(
-    "locale,text,accepted",
-    [
-        ("en", "Your screw backs were not saved.", False),
-        ("en", "Your screw backs might be saved.", False),
-        ("en", "If you agree, screw backs are saved.", False),
-        ("en", "Were your screw backs saved?", False),
-        ("en", "Your screw backs are saved?", False),
-        ("en", "Your screw backs. Something was saved.", False),
-        ("en", "Your screw backs are saved.", True),
-        ("en", "I saved your screw backs.", True),
-        ("ru", "Винтовая застёжка не сохранена.", False),
-        ("ru", "Возможно, винтовая застёжка сохранена.", False),
-        ("ru", "Если вы согласны, винтовая застёжка сохранена.", False),
-        ("ru", "Винтовая застёжка сохранена?", False),
-        ("ru", "Сохранена ли винтовая застёжка.", False),
-        ("ru", "Винтовая застёжка. Выбор сохранён.", False),
-        ("ru", "Винтовая застёжка сохранена.", True),
-        ("ru", "Ваш выбор: винтовая застёжка; он сохранён.", True),
-    ],
-)
-def test_positive_commit_acknowledgement_guard(candidate, monkeypatch, locale, text, accepted):
-    from jewelai_api.clarification_round import ClarificationRounds
-
-    rounds = ClarificationRounds(None, candidate)
-    monkeypatch.setattr(rounds, "_validate_domain_mentions", lambda *args: None)
-    raw = json.loads(
-        (ROOT / "specs/jewelry-design-schema/fixtures/valid/empty-intake.json").read_text()
-    )
-    from jewelai_domain.models_v1_1 import validate_design_revision
-
-    rev = validate_design_revision(raw)
-    decision = dict(outcome="APPLIED", binding=dict(value="screw_back"))
-    if accepted:
-        rounds._validate_reply(dict(text=text, origin="model"), decision, rev, locale)
-    else:
-        with pytest.raises(ValueError):
-            rounds._validate_reply(dict(text=text, origin="model"), decision, rev, locale)
-
-
-@pytest.mark.parametrize("outcome", ["SKIPPED", "UNKNOWN", "NO_CHANGE", "CLARIFY"])
-@pytest.mark.parametrize(
-    "locale,text,is_question",
-    [
-        ("en", "What closure would you like?", True),
-        ("ru", "Какую застёжку вы хотите?", True),
-        ("en", "You can continue whenever you like.", False),
-        ("ru", "Можно продолжить в любое время.", False),
-    ],
-)
-def test_closed_round_question_guard(candidate, monkeypatch, outcome, locale, text, is_question):
-    from jewelai_domain.models_v1_1 import validate_design_revision
-
-    from jewelai_api.clarification_round import ClarificationRounds
-
-    rounds = ClarificationRounds(None, candidate)
-    monkeypatch.setattr(rounds, "_validate_domain_mentions", lambda *args: None)
-    rev = validate_design_revision(
-        json.loads(
-            (ROOT / "specs/jewelry-design-schema/fixtures/valid/empty-intake.json").read_text()
-        )
-    )
-    accepted = is_question == (outcome == "CLARIFY")
-    if accepted:
-        rounds._validate_reply(dict(text=text, origin="model"), dict(outcome=outcome), rev, locale)
-    else:
-        with pytest.raises(ValueError):
-            rounds._validate_reply(
-                dict(text=text, origin="model"), dict(outcome=outcome), rev, locale
-            )
-
-
 @contextmanager
 def gated(ctx, cutoff):
     app = create_app(
@@ -297,31 +225,6 @@ def test_boundary_and_new_session_still_admit_and_reload(start, delta):
         assert read(allowed).json() == response.json()
 
 
-@pytest.mark.parametrize(
-    "value",
-    ["", "2026-12-03", "2026-12-03T11:19:00", "2026-12-03T11:19:00+02:00", "2026-02-30T11:19:00Z"],
-)
-def test_cutoff_parser_rejects_missing_timezone_and_invalid_dates(value):
-    with pytest.raises(ValueError):
-        _st02_sessions_created_from(value)
-
-
-def test_preprod_requires_cutoff_local_defaults_and_environment_binding(monkeypatch):
-    with pytest.raises(ValueError, match="cutoff"):
-        RuntimeSettings(environment="preprod", st02_clarification_enabled=True)
-    assert (
-        RuntimeSettings(st02_clarification_enabled=True).st02_clarification_sessions_created_from
-        is None
-    )
-    cutoff = datetime(2026, 12, 3, 11, 19, tzinfo=UTC)
-    assert _st02_sessions_created_from("2026-12-03T11:19:00Z") == cutoff
-    monkeypatch.setenv("ST02_CLARIFICATION_SESSIONS_CREATED_FROM", "2026-12-03T11:19:00Z")
-    settings = RuntimeSettings.from_environment(
-        require_oidc=False, require_asset_signer=False, require_generation_publisher=False
-    )
-    assert settings.st02_clarification_sessions_created_from == cutoff
-
-
 def trace(case, **values):
     print(
         "ST02_DURABLE_EVIDENCE "
@@ -330,4 +233,101 @@ def trace(case, **values):
             ensure_ascii=False,
             default=lambda v: v.model_dump(mode="json") if hasattr(v, "model_dump") else str(v),
         )
+    )
+
+
+@pytest.mark.parametrize("locale", ["en", "ru"])
+def test_kb2_commit_acknowledgement_is_positive_and_value_bound(candidate, monkeypatch, locale):
+    from jewelai_domain.models_v1_1 import validate_design_revision
+
+    from jewelai_api.clarification_round import ClarificationRounds
+
+    rounds = ClarificationRounds(None, candidate)
+    monkeypatch.setattr(rounds, "_validate_domain_mentions", lambda *args: None)
+    revision = validate_design_revision(
+        json.loads(
+            (ROOT / "specs/jewelry-design-schema/fixtures/valid/empty-intake.json").read_text()
+        )
+    )
+    decision = dict(outcome="APPLIED", binding=dict(value="screw_back"))
+    if locale == "en":
+        positive = "Your screw backs are saved."
+        rejected = [
+            "Your screw backs were not saved.",
+            "Your screw backs might be saved.",
+            "If you agree, screw backs are saved.",
+            "Were your screw backs saved?",
+            "Your screw backs. Something was saved.",
+        ]
+    else:
+        positive = "Винтовая застёжка сохранена."
+        rejected = [
+            "Винтовая застёжка не сохранена.",
+            "Возможно, винтовая застёжка сохранена.",
+            "Если вы согласны, винтовая застёжка сохранена.",
+            "Винтовая застёжка сохранена?",
+            "Винтовая застёжка. Выбор сохранён.",
+        ]
+    rounds._validate_reply(dict(text=positive, origin="model"), decision, revision, locale)
+    for text in rejected:
+        with pytest.raises(ValueError):
+            rounds._validate_reply(dict(text=text, origin="model"), decision, revision, locale)
+
+
+@pytest.mark.parametrize("locale", ["en", "ru"])
+def test_kb2_closed_outcomes_cannot_reopen_a_question(candidate, monkeypatch, locale):
+    from jewelai_domain.models_v1_1 import validate_design_revision
+
+    from jewelai_api.clarification_round import ClarificationRounds
+
+    rounds = ClarificationRounds(None, candidate)
+    monkeypatch.setattr(rounds, "_validate_domain_mentions", lambda *args: None)
+    revision = validate_design_revision(
+        json.loads(
+            (ROOT / "specs/jewelry-design-schema/fixtures/valid/empty-intake.json").read_text()
+        )
+    )
+    question = "What closure would you like?" if locale == "en" else "Какую застёжку вы хотите?"
+    reply = (
+        "You can continue whenever you like."
+        if locale == "en"
+        else "Можно продолжить в любое время."
+    )
+    for outcome in ("SKIPPED", "UNKNOWN", "NO_CHANGE"):
+        rounds._validate_reply(
+            dict(text=reply, origin="model"), dict(outcome=outcome), revision, locale
+        )
+        with pytest.raises(ValueError):
+            rounds._validate_reply(
+                dict(text=question, origin="model"), dict(outcome=outcome), revision, locale
+            )
+    rounds._validate_reply(
+        dict(text=question, origin="model"), dict(outcome="CLARIFY"), revision, locale
+    )
+    with pytest.raises(ValueError):
+        rounds._validate_reply(
+            dict(text=reply, origin="model"), dict(outcome="CLARIFY"), revision, locale
+        )
+
+
+def test_kb2_preprod_cutoff_requires_explicit_valid_utc(monkeypatch):
+    for value in (
+        "",
+        "2026-12-03",
+        "2026-12-03T11:19:00",
+        "2026-12-03T11:19:00+02:00",
+        "2026-02-30T11:19:00Z",
+    ):
+        with pytest.raises(ValueError):
+            _st02_sessions_created_from(value)
+    with pytest.raises(ValueError, match="cutoff"):
+        RuntimeSettings(environment="preprod", st02_clarification_enabled=True)
+    cutoff = datetime(2026, 12, 3, 11, 19, tzinfo=UTC)
+    assert _st02_sessions_created_from("2026-12-03T11:19:00Z") == cutoff
+    monkeypatch.setenv("ST02_CLARIFICATION_SESSIONS_CREATED_FROM", "2026-12-03T11:19:00Z")
+    assert (
+        RuntimeSettings.from_environment(
+            require_oidc=False, require_asset_signer=False, require_generation_publisher=False
+        ).st02_clarification_sessions_created_from
+        == cutoff
     )

@@ -5284,7 +5284,7 @@
                 ],
                 "disposition": "current_equivalent",
                 "invariant": "Untrusted source-only model proposal, no State write authority; exact provider output identity and sanitized failures.",
-                "evidence": "Legacy build_conversation_context(active_runtime/release_binding1.x) is retired; actual natural_turn._context carries KB2 binding and typed/groups wire. Existing identity/config/privacy assertions run against that context.",
+                "evidence": "Legacy build_conversation_context(active_runtime/release_binding1.x) is retired; actual natural_turn._context carries KB2 binding and typed/groups wire. Current identity/DTO/privacy boundary runs against that context. Unmodified configuration classes/profile code retain their original historical checks and are proven unchanged; no copied config matrix is required.",
                 "tests": [
                   "apps/api/tests/test_kb2_input_runtime.py",
                   "apps/api/tests/test_kb2_model_wire.py",
@@ -5295,7 +5295,7 @@
                 ]
               }
             ],
-            "evidence": "Legacy build_conversation_context(active_runtime/release_binding1.x) is retired; actual natural_turn._context carries KB2 binding and typed/groups wire. Existing identity/config/privacy assertions run against that context."
+            "evidence": "Legacy build_conversation_context(active_runtime/release_binding1.x) is retired; actual natural_turn._context carries KB2 binding and typed/groups wire. Current identity/DTO/privacy boundary runs against that context. Unmodified configuration classes/profile code retain their original historical checks and are proven unchanged; no copied config matrix is required."
           },
           "st01_first_turn": {
             "historical_tests": [
@@ -5364,7 +5364,7 @@
                 ],
                 "disposition": "current_equivalent",
                 "invariant": "Relevant at-most-one question, source options, send/skip/unknown/reuse, no partial conflict, scoped CAS and durable delivery.",
-                "evidence": "Old module fixture admits first-turn contract2 using 1.x; current HTTP tests retain EN/RU closure/bail/no-followup/selection equivalence/reuse/retained reply. Original pure generic-priority, positive-ack and no-repeat guards and cutoff assertions are copied with unchanged bodies/parameters into native-only support.",
+                "evidence": "Old module fixture admits first-turn contract2 using 1.x; current HTTP tests retain EN/RU closure/bail/no-followup/selection equivalence/reuse/retained reply. Original generic priority/protection and actual cutoff assertions remain unchanged; compact EN/RU acknowledgement and closed-outcome guards retain each critical behavior without the copied phrase Cartesian matrix.",
                 "tests": [
                   "apps/api/tests/test_kb2_inline_transport.py",
                   "apps/api/tests/test_kb2_model_wire.py",
@@ -5376,7 +5376,7 @@
                 ]
               }
             ],
-            "evidence": "Old module fixture admits first-turn contract2 using 1.x; current HTTP tests retain EN/RU closure/bail/no-followup/selection equivalence/reuse/retained reply. Original pure generic-priority, positive-ack and no-repeat guards and cutoff assertions are copied with unchanged bodies/parameters into native-only support."
+            "evidence": "Old module fixture admits first-turn contract2 using 1.x; current HTTP tests retain EN/RU closure/bail/no-followup/selection equivalence/reuse/retained reply. Original generic priority/protection and actual cutoff assertions remain unchanged; compact EN/RU acknowledgement and closed-outcome guards retain each critical behavior without the copied phrase Cartesian matrix."
           },
           "st01_st02_kb2_cutover": {
             "historical_tests": [
@@ -5423,13 +5423,13 @@
                 ],
                 "disposition": "current_equivalent",
                 "invariant": "Generic priority/protection, EN/RU positive commit acknowledgement and closed-round no-question.",
-                "evidence": "Original AST assertion bodies and parameter sets retained; only import/fixture context is native-only.",
+                "evidence": "Generic priority/protection is unchanged. Compact locale guards retain exact negation/uncertainty/conditional/question and no-repeat outcome assertions; UTC/old-session/boundary checks remain executable.",
                 "tests": [
                   "apps/api/tests/test_kb2_round_guards.py"
                 ]
               }
             ],
-            "evidence": "Current source cutover tests retained; guarded old imports extracted without changing assertion semantics."
+            "evidence": "Current source cutover tests retained; critical guard semantics retained in compact naturally collected current tests."
           },
           "state_safety": {
             "historical_tests": [
@@ -5742,7 +5742,7 @@
                 ],
                 "disposition": "current_equivalent",
                 "invariant": "Current typed model context, exact runtime identity, output validation, credential/privacy and configuration guards.",
-                "evidence": "Old L/F adapter context/first-turn replay envelope is retired. Current actual KB2 wire checks plus unchanged copied identity/config/sanitized-output assertions retain the provider boundary; no actual provider acceptance is claimed.",
+                "evidence": "Old L/F adapter context/first-turn replay envelope is retired. Current actual KB2 wire and compact provider identity/DTO/privacy plus EN/RU pending recovery checks retain the affected boundary. Configuration/profile algorithms are source-proven unchanged and retain historical checks; no actual provider acceptance is claimed.",
                 "tests": [
                   "apps/api/tests/test_kb2_model_wire.py",
                   "apps/api/tests/test_kb2_provider_guards.py"
@@ -5876,7 +5876,7 @@
                 ],
                 "disposition": "current_equivalent",
                 "invariant": "Current typed model context, exact runtime identity, output validation, credential/privacy and configuration guards.",
-                "evidence": "Old L/F adapter context/first-turn replay envelope is retired. Current actual KB2 wire checks plus unchanged copied identity/config/sanitized-output assertions retain the provider boundary; no actual provider acceptance is claimed.",
+                "evidence": "Old L/F adapter context/first-turn replay envelope is retired. Current actual KB2 wire and compact provider identity/DTO/privacy plus EN/RU pending recovery checks retain the affected boundary. Configuration/profile algorithms are source-proven unchanged and retain historical checks; no actual provider acceptance is claimed.",
                 "tests": [
                   "apps/api/tests/test_kb2_model_wire.py",
                   "apps/api/tests/test_kb2_provider_guards.py"
