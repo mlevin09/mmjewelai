@@ -15,7 +15,7 @@ from jewelai_domain.kb2_source import SOURCE_CONTRACT
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
-from .models import DesignSessionRow, EnrichmentCycleRow
+from .models import DesignSessionRow, EnrichmentCycleRow, MessageRow
 from .preparations import _authorize_and_lock, locked_reader
 from .repository import EnrichmentIntegrityError, StaleRevisionError
 
@@ -75,6 +75,26 @@ def transaction(repository, sid, oid, principal_id, operation):
             return operation(db, locked_reader(db), session)
     except IntegrityError as exc:
         raise StaleRevisionError("Concurrent KB2 native command") from exc
+
+
+def inline_message(db, session_id, message_id, content, created_at):
+    """Called only under the existing authorized session transaction, after replay/CAS.
+
+    Never adopt a pre-existing UUID, even with identical text in this session. Only
+    replay of its original command can reuse an inline-created source Message.
+    """
+    if db.get(MessageRow, message_id) is not None:
+        raise StaleRevisionError("Inline source Message ID is unavailable")
+    message = MessageRow(
+        message_id=message_id,
+        session_id=session_id,
+        actor="user",
+        content=content,
+        created_at=created_at,
+    )
+    db.add(message)
+    db.flush()
+    return message
 
 
 def append(db, session, repository, payload, revision):

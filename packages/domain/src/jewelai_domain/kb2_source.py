@@ -1,9 +1,9 @@
 """Exact KB2 source/frame variants; never an L/F proof or a Knowledge1 release pin."""
 
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field, JsonValue, model_validator
+from pydantic import Field, JsonValue, StringConstraints, model_validator
 
 from .clarification_state import Sha256, StrictEvidenceModel, evidence_hash
 from .models_v1_1 import AnyDesignRevision
@@ -58,6 +58,34 @@ class Kb2Resume(Kb2Command):
 
 class Kb2Complete(Kb2Command):
     anything_else: Literal["YES", "NO"]
+
+
+INLINE_SOURCE_MODE = "inline-content/1.0.0"
+
+
+class Kb2InlineSource(StrictEvidenceModel):
+    """An explicit additive transport member; legacy request defaults stay untouched."""
+
+    source_mode: Literal["inline-content/1.0.0"]
+    content: Annotated[
+        str, StringConstraints(strict=True, min_length=1, max_length=4000, pattern=r"\S")
+    ]
+
+
+class Kb2InlineCommand(Kb2Command, Kb2InlineSource):
+    pass
+
+
+class Kb2InlineAnswer(Kb2Answer, Kb2InlineSource):
+    pass
+
+
+class Kb2InlineResume(Kb2Resume, Kb2InlineSource):
+    pass
+
+
+class Kb2InlineComplete(Kb2Complete, Kb2InlineSource):
+    pass
 
 
 class Kb2Detail(StrictEvidenceModel):

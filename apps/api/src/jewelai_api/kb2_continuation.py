@@ -24,6 +24,11 @@ from jewelai_domain.kb2_source import (
     Kb2Complete,
     Kb2CompletionRead,
     Kb2Frame,
+    Kb2InlineAnswer,
+    Kb2InlineCommand,
+    Kb2InlineComplete,
+    Kb2InlineResume,
+    Kb2InlineSource,
     Kb2Output,
     Kb2Resume,
     Kb2State,
@@ -384,15 +389,16 @@ def _frame(previous, event, revision):
 
 
 def _decode_request(event):
-    cls = (
-        Kb2Answer
-        if event.kind == "ANSWER"
-        else Kb2Complete
-        if event.kind == "COMPLETE"
-        else Kb2Resume
-        if event.kind == "RESUME"
-        else Kb2Command
-    )
+    # Select the new transport explicitly. Never add default fields to a retained
+    # message_id-only request or reinterpret its original payload/hash spelling.
+    legacy, inline = {
+        "ANSWER": (Kb2Answer, Kb2InlineAnswer),
+        "COMPLETE": (Kb2Complete, Kb2InlineComplete),
+        "RESUME": (Kb2Resume, Kb2InlineResume),
+        "ADMISSION": (Kb2Command, Kb2InlineCommand),
+        "CORRECTION": (Kb2Command, Kb2InlineCommand),
+    }[event.kind]
+    cls = inline if "source_mode" in event.request else legacy
     return cls.model_validate(event.request)
 
 
@@ -648,6 +654,11 @@ def load(service, repo, sid, oid):
         if (
             message.actor != "user"
             or event.source_message_sha256 != hashlib.sha256(message.content.encode()).hexdigest()
+            or isinstance(request, Kb2InlineSource)
+            and (
+                message.content != request.content
+                or source(message).recorded_at != event.created_at
+            )
         ):
             raise EnrichmentIntegrityError("KB2 native source Message mismatch")
         design, parsed, outcomes, new_roots, new_pending, new_closed, outcome = _evaluate(
@@ -900,7 +911,12 @@ def execute(service, sid, oid, request, principal_id, kind="CORRECTION"):
             e.request["message_id"] == str(request.message_id) for e, _, _ in context["verified"]
         ):
             raise StaleRevisionError("Source Message already has a native decision")
-        message = repo.get_message(sid, request.message_id, oid)
+        at = service._clock()
+        message = (
+            storage.inline_message(db, sid, request.message_id, request.content, at)
+            if isinstance(request, Kb2InlineSource)
+            else repo.get_message(sid, request.message_id, oid)
+        )
         if message.actor != "user":
             raise ContinuationReadError(
                 422, "invalid_source_message", "A scoped user Message is required"
@@ -908,7 +924,6 @@ def execute(service, sid, oid, request, principal_id, kind="CORRECTION"):
         if str(message.message_id) in context["retained_messages"]:
             raise StaleRevisionError("A retained Submit cannot be reinterpreted as a new command")
         before = context["revision"]
-        at = service._clock()
         design, parsed, outcomes, roots, pending, closed, outcome = _evaluate(
             kind,
             request,
