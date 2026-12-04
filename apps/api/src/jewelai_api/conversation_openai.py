@@ -202,13 +202,18 @@ class OpenAIConversationAdapter(QwenConversationAdapter):
 
     def _request(self, system, context, *, phase, schema):
         raw = super()._request(system, context, phase=phase, schema=schema)
-        if phase == "meaning" and data_contract(context) == "jewelai.us01.first-turn/3.0.0":
+        if (
+            self.config.model == "gpt-4o-mini-2024-07-18"
+            and phase == "meaning"
+            and data_contract(context) == "jewelai.us01.first-turn/3.0.0"
+        ):
             return decode_typed_meaning(raw, schema)
         return raw
 
     def _payload(self, system, data, *, phase, schema):
         strict = (
-            phase == "meaning"
+            self.config.model == "gpt-4o-mini-2024-07-18"
+            and phase == "meaning"
             and data.get("input_contract") == "jewelai.us01.first-turn/3.0.0"
             and "clarification_round" not in data
         )

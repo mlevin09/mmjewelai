@@ -1,9 +1,12 @@
 # One ST-01/ST-02 backend acceptance journey
 
 This opt-in script is prepared against product `4bc27fc1c4b9337e7033e0db31558c5241790ef1`.
+The expected tested SHA is supplied explicitly; the preparation base is not a deployment claim.
 It has **not been executed against preprod**. The original `st01_live.py` is unchanged.
 No UI, fixture, model double, KB seed, DB access, provider configuration or CI dispatch is used.
-The only allowed origin is `https://api.preprod.jewellai.online`; redirects/proxies and
+Allowed origins are exactly `https://api.preprod.jewellai.online` or explicit
+`http://127.0.0.1:<port>` for the isolated exact-candidate runner. Other hosts, hostname
+aliases, URL paths/credentials/query/fragments and redirects/proxies are rejected;
 automatic retries are disabled. A failed request stops this one journey.
 
 ## Prerequisites and invocation
@@ -25,6 +28,8 @@ pins (do not infer pins from the harness or substitute another release):
 ```sh
 python3.12 tools/benchmarks/st0102_acceptance.py --execute \
   --own-synthetic-session \
+  --expected-sha "$EXPECTED_CANDIDATE_SHA" \
+  --deployment-receipt "$EXTERNALLY_VERIFIED_DEPLOYMENT_RECEIPT" \
   --organization-id "$SYNTHETIC_ORG_ID" \
   --project-id "$SYNTHETIC_PROJECT_ID" \
   --session-id "$FRESH_SYNTHETIC_SESSION_ID" \
@@ -32,6 +37,17 @@ python3.12 tools/benchmarks/st0102_acceptance.py --execute \
   --profile "$APPROVED_PROFILE" --release-id "$PUBLISHED_KB2_RELEASE_ID" \
   --checksum "$PUBLISHED_KB2_MANIFEST_CHECKSUM"
 ```
+
+`--expected-sha` is the complete 40-character candidate commit, not the old baseline.
+`--deployment-receipt` names the existing sanitized external deployment/runner receipt
+that the coordinator has independently verified binds that commit to this exact API
+endpoint. The harness records its SHA-256 alongside the expected SHA. It does not
+validate that external receipt's authenticity or claim a hash is deployment attestation;
+output explicitly marks external verification as required. Keep the original receipt
+with the result. A matching model/KB identity alone cannot prove the server's code SHA.
+For an isolated candidate, add `--api-origin http://127.0.0.1:8000`; normal server auth,
+organization scope, actual PostgreSQL/KB2 and model checks remain mandatory. No local
+identity/model/KB substitution is authorized by this endpoint option.
 
 Execution performs real writes/provider calls and needs the coordinator's execution
 authorization. Do not execute merely to validate this script. There is exactly one
@@ -54,8 +70,12 @@ for this harness. This deliberately may expose a published coverage/contract gap
 The original prompt does not warrant a closure question. After no-write admission,
 a new explicit user concern (`I haven't decided which closure to use.`) starts the
 same interaction. The script requires one model-phrased applicable closure question,
-selects the returned approved screw-back option, and sends it once. It checks no write
-before Send, the persisted closure and unchanged other design fields. It then changes
+and uses the returned approved screw-back option. It snapshots State before the
+uncertain message, then compares fetched State, the canonical revision and saved
+details directly against that original snapshot before selection Send. A premature
+write cannot pass by returning the same changed revision in the uncertain response
+and reload. It sends the selection once, then checks the persisted closure and
+unchanged other design fields. It then changes
 only metal color to yellow using the current version-4 **inline** correction command
 (one atomic POST, no generic Message POST). A separate authenticated HTTP client GETs
 State4 and checks exact equality, group retention, old receipt immutability and stable
@@ -68,12 +88,15 @@ Using normal existing authentication and the session's organization scope:
 ```sh
 python3.12 tools/benchmarks/st0102_acceptance.py --diagnose \
   --own-synthetic-session \
+  --expected-sha "$EXPECTED_CANDIDATE_SHA" \
+  --deployment-receipt "$EXTERNALLY_VERIFIED_DEPLOYMENT_RECEIPT" \
   --organization-id "$SYNTHETIC_ORG_ID" --session-id "$SYNTHETIC_SESSION_ID"
 ```
 
 This mode makes exactly one GET to the existing first-turn reader with
 `turn_version=2.0.0`; it never submits, retries delivery or calls a model. Output contains
-only safe origin/failure codes and candidate reason/outcome counts. It does not print
+safe origin/failure codes and candidate reason/outcome counts, alongside the expected
+SHA and external receipt hash. It does not print
 text, source spans, receipts, bearer values, provider credentials or session/tenant IDs.
 A diagnostic result cannot establish live acceptance or the original RCA by itself.
 

@@ -13,12 +13,13 @@ import os
 import re
 from collections import Counter
 from pathlib import Path
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 import httpx
 
 ORIGIN = "https://api.preprod.jewellai.online"
-PRODUCT_SHA = "4bc27fc1c4b9337e7033e0db31558c5241790ef1"
+PREPARATION_BASE_SHA = "4bc27fc1c4b9337e7033e0db31558c5241790ef1"
 SHADE = "deep cornflower-blue"
 INPUT_SHA256 = "3aa9f91a9e1cf886dd429780445068232a67cb1c5e1961e25e30e816a251d771"
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,6 +32,55 @@ class Failed(Exception):
 def require(condition, code):
     if not condition:
         raise Failed(code)
+
+
+def allowed_origin(value):
+    if value == ORIGIN:
+        return value
+    try:
+        parsed = urlsplit(value)
+        if (
+            parsed.scheme == "http"
+            and parsed.hostname == "127.0.0.1"
+            and parsed.port is not None
+            and 1 <= parsed.port <= 65535
+            and value == f"http://127.0.0.1:{parsed.port}"
+        ):
+            return value
+    except ValueError:
+        pass
+    raise argparse.ArgumentTypeError("Only exact preprod or http://127.0.0.1:<port> is allowed")
+
+
+def record_target(args, report):
+    require(
+        isinstance(args.expected_sha, str)
+        and re.fullmatch(r"[0-9a-f]{40}", args.expected_sha)
+        and args.expected_sha != "0" * 40,
+        "expected_tested_sha_required",
+    )
+    require(args.deployment_receipt is not None, "external_deployment_receipt_required")
+    try:
+        evidence = args.deployment_receipt.read_bytes()
+    except OSError:
+        raise Failed("external_deployment_receipt_unreadable") from None
+    require(0 < len(evidence) <= 1048576, "external_deployment_receipt_invalid_size")
+    report["expected_tested_sha"] = args.expected_sha
+    report["external_deployment_receipt"] = {
+        "sha256": hashlib.sha256(evidence).hexdigest(),
+        "verification": "external_verification_required_not_attested_by_harness",
+    }
+    report["api_origin"] = args.api_origin
+
+
+def verify_before_selection(before, after, canonical_revision, round_view):
+    require(
+        after["revision"] == before["revision"]
+        and canonical_revision == before["revision"]
+        and after["saved_details"] == before["saved_details"]
+        and round_view["revision_id"] == before["revision"]["revision_id"],
+        "write_before_send",
+    )
 
 
 def code(value):
@@ -269,6 +319,7 @@ def journey(client, args, report, headers):
         and admitted["question"] is None,
         "irrelevant_initial_question_or_write",
     )
+    before_uncertain = get("/state?workflow_version=4.0.0", "before_uncertain")
     # New explicit user concern: the original prompt does not justify a closure question.
     view = round_post(admitted, "send", "I haven't decided which closure to use.")
     question = view["question"]
@@ -284,10 +335,20 @@ def journey(client, args, report, headers):
         len(selected) == 1 and len({o["id"] for o in options}) == len(options),
         "approved_screw_back_option_missing",
     )
-    require(
-        get("/clarification-round", "before_send")["revision_id"] == view["revision_id"],
-        "write_before_send",
+    after_uncertain = get("/state?workflow_version=4.0.0", "after_uncertain")
+    canonical_revision = request(
+        client,
+        "GET",
+        f"/sessions/{sid}/revisions/{after_uncertain['revision']['revision_id']}",
+        stage="before_send_revision",
     )
+    verify_before_selection(
+        before_uncertain,
+        after_uncertain,
+        canonical_revision,
+        get("/clarification-round", "before_send"),
+    )
+    require(view["revision_id"] == before_uncertain["revision"]["revision_id"], "write_before_send")
     answered = round_post(view, "send", option=selected[0]["id"])
     require(
         answered["outcome"] == "APPLIED"
@@ -329,7 +390,11 @@ def journey(client, args, report, headers):
     expected_design(after["revision"]["design"], "yellow")
     unchanged_except(before, after["revision"]["design"], "metal.color")
     with httpx.Client(
-        base_url=ORIGIN, headers=headers, timeout=65, follow_redirects=False, trust_env=False
+        base_url=args.api_origin,
+        headers=headers,
+        timeout=65,
+        follow_redirects=False,
+        trust_env=False,
     ) as reload_client:
         reloaded = request(
             reload_client, "GET", path + "/state?workflow_version=4.0.0", stage="reload"
@@ -358,7 +423,9 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--execute", action="store_true")
     mode.add_argument("--diagnose", action="store_true")
-    parser.add_argument("--api-origin", choices=[ORIGIN], default=ORIGIN)
+    parser.add_argument("--api-origin", type=allowed_origin, default=ORIGIN)
+    parser.add_argument("--expected-sha")
+    parser.add_argument("--deployment-receipt", type=Path)
     parser.add_argument("--organization-id", type=UUID)
     parser.add_argument("--project-id", type=UUID)
     parser.add_argument("--session-id", type=UUID)
@@ -368,7 +435,7 @@ def main():
     args = parser.parse_args()
     report = {
         "scenario": "ST01-ST02-real-api/1",
-        "product_source_sha": PRODUCT_SHA,
+        "preparation_base_sha": PREPARATION_BASE_SHA,
         "status": "NOT_RUN",
     }
     if not (args.execute or args.diagnose):
@@ -387,6 +454,7 @@ def main():
             ),
             "execution_pins_and_project_required",
         )
+        record_target(args, report)
         token = os.environ.get("JEWELAI_BENCHMARK_TOKEN", "")
         require(token and not any(c in token for c in "\r\n"), "authorized_bearer_missing")
         headers = {
@@ -395,7 +463,11 @@ def main():
         }
         report["status"] = "LIVE_API_ATTEMPT"
         with httpx.Client(
-            base_url=ORIGIN, headers=headers, timeout=65, follow_redirects=False, trust_env=False
+            base_url=args.api_origin,
+            headers=headers,
+            timeout=65,
+            follow_redirects=False,
+            trust_env=False,
         ) as client:
             if args.diagnose:
                 body = request(

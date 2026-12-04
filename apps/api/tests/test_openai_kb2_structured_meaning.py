@@ -1,7 +1,9 @@
 """Offline provider-wire evidence only; no KB/State mutation or live acceptance."""
 
+import ast
 import copy
 import json
+import subprocess
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -56,7 +58,7 @@ def wire_change(value):
     return change
 
 
-def adapter(raw, inspect=None):
+def adapter(raw, inspect=None, snapshot="gpt-4o-mini-2024-07-18"):
     def respond(request):
         payload = json.loads(request.content)
         if inspect:
@@ -64,13 +66,13 @@ def adapter(raw, inspect=None):
         return httpx.Response(
             200,
             json={
-                "model": "gpt-4o-mini-2024-07-18",
+                "model": snapshot,
                 "choices": [{"finish_reason": "stop", "message": {"content": json.dumps(raw)}}],
             },
         )
 
     result = OpenAIConversationAdapter(
-        OpenAIConversationConfig(profile_id="offline", model="gpt-4o-mini-2024-07-18"),
+        OpenAIConversationConfig(profile_id="offline", model=snapshot),
         client=httpx.Client(transport=httpx.MockTransport(respond)),
     )
     result._headers = lambda: {}  # No environment/credential read, even with a local transport.
@@ -167,5 +169,40 @@ def test_openai_structured_meaning_does_not_change_other_payloads():
             )
             assert payload["response_format"] == {"type": "json_object"}
             assert "value_json" not in payload["messages"][0]["content"]
+    finally:
+        model.close()
+
+
+@pytest.mark.parametrize("snapshot", ["gpt-4.1-2025-04-14", "gpt-4.1-mini-2025-04-14"])
+def test_other_openai_profiles_keep_exact_deployed_payload_and_decoder(snapshot):
+    source = subprocess.check_output(
+        ["git", "show", "4bc27fc1:apps/api/src/jewelai_api/conversation_openai.py"], text=True
+    )
+    original = next(
+        n
+        for c in ast.parse(source).body
+        if isinstance(c, ast.ClassDef) and c.name == "OpenAIConversationAdapter"
+        for n in c.body
+        if isinstance(n, ast.FunctionDef) and n.name == "_payload"
+    )
+    namespace = {"json": json}
+    exec(
+        compile(ast.Module(body=[original], type_ignores=[]), "deployed_payload", "exec"), namespace
+    )
+    change = wire_change("gold")
+    change["value"] = json.loads(change.pop("value_json"))
+    model = adapter({"intent": "creation", "changes": [change]}, snapshot=snapshot)
+    try:
+        schema = semantic_wire_schema(typed=True)
+        for phase, data in [
+            ("meaning", {"input_contract": CONTRACT}),
+            ("reply", {"input_contract": CONTRACT}),
+            ("meaning", {"input_contract": CONTRACT, "clarification_round": {}}),
+        ]:
+            before = namespace["_payload"](model, "unchanged", data, phase=phase, schema=schema)
+            after = model._payload("unchanged", data, phase=phase, schema=schema)
+            assert json.dumps(after).encode() == json.dumps(before).encode()
+        meaning = model.interpret(context())
+        assert meaning.changes[0].value == "gold"
     finally:
         model.close()
