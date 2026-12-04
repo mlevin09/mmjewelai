@@ -84,6 +84,85 @@ def data_contract(context):
     return json.loads(context.turn_binding_json).get("contract_version")
 
 
+def strict_meaning_schema(schema):
+    """Private transport for JsonValue, which cannot be an open strict-schema object.
+
+    Encode only the value as JSON text; the decoded semantic DTO stays unchanged.
+    DTO defaults are explicit; nullable members stay nullable, never inferred facts.
+    Provider subset: https://developers.openai.com/api/docs/guides/structured-outputs
+    """
+    result = json.loads(json.dumps(schema))
+    result.pop("$defs", None)  # Removed source spans and unconstrained JsonValue are unused.
+    properties = result["properties"]["changes"]["items"]["properties"]
+    properties.pop("value")
+    properties["value_json"] = {
+        "type": "string",
+        "minLength": 1,
+        "description": (
+            'Exact JSON-encoded value, e.g. "gold", {"value":18,"unit":"karat"}, or null.'
+        ),
+    }
+
+    def close(node):
+        if isinstance(node, dict):
+            node.pop("default", None)
+            node.pop("title", None)
+            if node.get("type") == "object":
+                node["required"] = list(node["properties"])
+                node["additionalProperties"] = False
+            for child in node.values():
+                close(child)
+        elif isinstance(node, list):
+            for child in node:
+                close(child)
+
+    close(result)
+    return result
+
+
+def decode_typed_meaning(raw, schema):
+    """Reject a malformed envelope in full; never salvage or coerce a value."""
+
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("Duplicate JSON key")
+            result[key] = value
+        return result
+
+    def invalid_constant(value):
+        raise ValueError("Non-JSON number")
+
+    def finite(value):
+        if isinstance(value, float) and not math.isfinite(value):
+            raise ValueError("Non-finite JSON number")
+        if isinstance(value, (list, dict)):
+            for item in value.values() if isinstance(value, dict) else value:
+                finite(item)
+
+    try:
+        if not isinstance(raw, dict) or set(raw) != {"intent", "changes"}:
+            raise ValueError("Invalid envelope")
+        if not isinstance(raw["changes"], list) or len(raw["changes"]) > 64:
+            raise ValueError("Invalid changes")
+        keys = set(strict_meaning_schema(schema)["properties"]["changes"]["items"]["properties"])
+        changes = []
+        for original in raw["changes"]:
+            if not isinstance(original, dict) or set(original) != keys:
+                raise ValueError("Invalid change shape")
+            change = dict(original)
+            encoded = change.pop("value_json")
+            if not isinstance(encoded, str):
+                raise ValueError("Expected JSON text")
+            value = json.loads(encoded, object_pairs_hook=unique, parse_constant=invalid_constant)
+            finite(value)
+            changes.append(dict(change, value=value))
+        return dict(intent=raw["intent"], changes=changes)
+    except (KeyError, TypeError, ValueError, RecursionError):
+        raise ConversationProviderError("invalid_semantics") from None
+
+
 class OpenAIConversationAdapter(QwenConversationAdapter):
     """Reuse source phrases, SemanticProposal validation and exact returned-model check."""
 
@@ -121,7 +200,18 @@ class OpenAIConversationAdapter(QwenConversationAdapter):
             ),
         }
 
+    def _request(self, system, context, *, phase, schema):
+        raw = super()._request(system, context, phase=phase, schema=schema)
+        if phase == "meaning" and data_contract(context) == "jewelai.us01.first-turn/3.0.0":
+            return decode_typed_meaning(raw, schema)
+        return raw
+
     def _payload(self, system, data, *, phase, schema):
+        strict = (
+            phase == "meaning"
+            and data.get("input_contract") == "jewelai.us01.first-turn/3.0.0"
+            and "clarification_round" not in data
+        )
         if "clarification_round" in data:
             pass  # Shared ST-02 contract supplies its own bounded prompt; no ST-01 additions.
         elif data.get("input_contract") == "jewelai.us01.first-turn/3.0.0":
@@ -130,17 +220,39 @@ class OpenAIConversationAdapter(QwenConversationAdapter):
                 " distinguish saved, unresolved and coverage; never claim unresolved values "
                 "were saved."
             )
+        if strict:
+            schema = strict_meaning_schema(schema)
+            system += (
+                " For this transport replace each change's value with value_json: a string "
+                "containing the complete JSON literal, including JSON quotes for a string. "
+                "Preserve exact numbers, units, arrays and objects. Use null only for absent "
+                "nullable members and [] for absent group_sources; never invent a value."
+            )
         return {
             "model": self.config.request_model,
             "messages": [
-                {"role": "system", "content": system + " JSON schema: " + json.dumps(schema)},
+                {
+                    "role": "system",
+                    "content": system if strict else system + " JSON schema: " + json.dumps(schema),
+                },
                 {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
             ],
             "temperature": self.config.temperature,
             "max_completion_tokens": (
                 self.config.max_tokens if phase == "meaning" else self.config.reply_max_tokens
             ),
-            "response_format": {"type": "json_object"},
+            "response_format": (
+                {
+                    "type": "json_schema",
+                    "json_schema": {
+                        "name": "jewelai_kb2_meaning",
+                        "strict": True,
+                        "schema": schema,
+                    },
+                }
+                if strict
+                else {"type": "json_object"}
+            ),
             "stream": False,
             "store": False,
         }
