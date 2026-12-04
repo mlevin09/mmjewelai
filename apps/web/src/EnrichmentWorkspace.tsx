@@ -331,6 +331,22 @@ export function EnrichmentWorkspace({
       setBusy(false);
     }
   }
+  function presentNativeAnswer(result: unknown, target?: string) {
+    if (
+      !result ||
+      typeof result !== "object" ||
+      !("outcome" in result) ||
+      result.outcome !== "CLARIFY"
+    )
+      return;
+    const notice = t(
+      "No answer was saved. Which answer did you mean? Choose one option or type one answer, then send it again.",
+      "Ответ не сохранён. Какой ответ вы имели в виду? Выберите один вариант или введите один ответ и отправьте его снова.",
+    );
+    if (target) setNativeAnswerNotice({ target, text: notice });
+    else setCorrectionNotice(notice);
+  }
+
   async function submitClarification(
     state: EnrichmentState,
     question: Question,
@@ -684,7 +700,14 @@ export function EnrichmentWorkspace({
           <button
             type="button"
             disabled={busy}
-            onClick={() => void perform(() => client.retryPendingKb2())}
+            onClick={() =>
+              void perform(async () => {
+                const recovered = await client.retryPendingKb2();
+                if (recovered.nativeAnswer) {
+                  presentNativeAnswer(recovered.result, kb2.question?.target);
+                }
+              })
+            }
           >
             {t("Retry last action", "Повторить последнее действие")}
           </button>
@@ -1055,7 +1078,7 @@ export function EnrichmentWorkspace({
                     ? nativeAnswerNotice.text
                     : ""
                 }
-                answer={(decision, content, option, mixed) => {
+                answer={(decision, content, option) => {
                   const question = kb2.question!;
                   setNativeAnswerNotice(null);
                   void perform(async () => {
@@ -1064,25 +1087,7 @@ export function EnrichmentWorkspace({
                       question_id: question.id,
                       ...(option ? { selected_option_id: option } : {}),
                     });
-                    if (
-                      result &&
-                      typeof result === "object" &&
-                      "outcome" in result &&
-                      result.outcome === "CLARIFY"
-                    ) {
-                      setNativeAnswerNotice({
-                        target: question.target,
-                        text: mixed
-                          ? t(
-                              "Nothing was saved. Which answer did you mean: the selected option or what you typed? Keep just the one you want and send it again.",
-                              "Ничего не сохранено. Какой ответ вы имели в виду: выбранный вариант или введённый текст? Оставьте один ответ и отправьте его снова.",
-                            )
-                          : t(
-                              "Nothing was saved. Choose a listed value or clarify your answer and send it again.",
-                              "Ничего не сохранено. Выберите значение из списка или уточните ответ и отправьте его снова.",
-                            ),
-                      });
-                    }
+                    presentNativeAnswer(result, question.target);
                   });
                 }}
               />
@@ -1980,7 +1985,6 @@ function Kb2QuestionCard({
     decision: "SELECT_OPTION" | "SKIP" | "UNKNOWN",
     content: string,
     option?: string,
-    mixed?: boolean,
   ) => void;
 }) {
   const [option, setOption] = useState("");
@@ -2025,7 +2029,6 @@ function Kb2QuestionCard({
             "SELECT_OPTION",
             typed.trim() || choice?.label || "",
             choice?.id,
-            Boolean(typed.trim() && choice),
           )
         }
       >

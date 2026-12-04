@@ -389,89 +389,114 @@ describe("Studio KB2 reviewer regressions", () => {
     }
   });
 
-  it("preserves the conflicting answer and explains that neither value was saved", async () => {
-    const f = setup();
-    let conflict = false;
-    const frame = {
-      source_contract: "jewelai.kb2.native/1.0.0",
-      first_turn_hash: "first",
-      round_hashes: [],
-      revision_id: "r2",
-      revision_sha256: "r2-hash",
-      native_cycle_id: "cycle1",
-      sequence: 1,
-      history_root_sha256: "h1",
-    };
-    const question = () => ({
-      id: conflict ? "q2" : "q1",
-      target: "construction.closure_type",
-      text: "Which closure?",
-      can_skip: true,
-      options: [
-        { id: "screw", label: "Screw-back", value: "screw_back" },
-        { id: "push", label: "Push-back", value: "push_back" },
-      ],
-    });
-    server.use(
-      http.get(`${prefix}/conversation`, () =>
-        HttpResponse.json({
-          schema_version: "1.0.0",
-          session_id: "session",
-          revision: { revision_id: "r2", design: {} },
-          events: [],
-          state: {
-            schema_version: "4.0.0",
-            contract_profile: frame.source_contract,
-            current_frame: {
-              ...frame,
-              sequence: conflict ? 2 : 1,
-              history_root_sha256: conflict ? "h2" : "h1",
+  it.each([false, true])(
+    "preserves the conflict and explains non-save (lost response: %s)",
+    async (lostResponse) => {
+      const f = setup();
+      let conflict = false;
+      const wires: unknown[] = [];
+      const frame = {
+        source_contract: "jewelai.kb2.native/1.0.0",
+        first_turn_hash: "first",
+        round_hashes: [],
+        revision_id: "r2",
+        revision_sha256: "r2-hash",
+        native_cycle_id: "cycle1",
+        sequence: 1,
+        history_root_sha256: "h1",
+      };
+      const question = () => ({
+        id: conflict ? "q2" : "q1",
+        target: "construction.closure_type",
+        text: "Which closure?",
+        can_skip: true,
+        options: [
+          { id: "screw", label: "Screw-back", value: "screw_back" },
+          { id: "push", label: "Push-back", value: "push_back" },
+        ],
+      });
+      server.use(
+        http.get(`${prefix}/conversation`, () =>
+          HttpResponse.json({
+            schema_version: "1.0.0",
+            session_id: "session",
+            revision: { revision_id: "r2", design: {} },
+            events: [],
+            state: {
+              schema_version: "4.0.0",
+              contract_profile: frame.source_contract,
+              current_frame: {
+                ...frame,
+                sequence: conflict ? 2 : 1,
+                history_root_sha256: conflict ? "h2" : "h1",
+              },
+              description: "White gold earrings.",
+              capabilities: { correct: true, clarify: true, complete: false },
+              question: question(),
+              pending: [],
             },
-            description: "White gold earrings.",
-            capabilities: { correct: true, clarify: true, complete: false },
-            question: question(),
-            pending: [],
-          },
+          }),
+        ),
+        http.post(`${prefix}/clarification-answers`, async ({ request }) => {
+          const wire = await request.json();
+          wires.push(wire);
+          expect(wire).toMatchObject({
+            selected_option_id: "screw",
+            content: "Push-back",
+          });
+          conflict = true;
+          if (lostResponse && wires.length === 1) return HttpResponse.error();
+          return HttpResponse.json({
+            schema_version: "4.0.0",
+            outcome: "CLARIFY",
+            replayed: wires.length > 1,
+          });
         }),
-      ),
-      http.post(`${prefix}/clarification-answers`, async ({ request }) => {
-        expect(await request.json()).toMatchObject({
-          selected_option_id: "screw",
-          content: "Push-back",
+      );
+      f.mount();
+      const field = await screen.findByRole("textbox", {
+        name: "Your parameter value",
+      });
+      fireEvent.change(
+        screen.getByRole("combobox", { name: "Parameter / decision" }),
+        { target: { value: "screw" } },
+      );
+      fireEvent.change(field, { target: { value: "Push-back" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save answer" }));
+      await waitFor(() => expect(conflict).toBe(true));
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: "Save answer" }),
+        ).toBeEnabled(),
+      );
+      if (lostResponse) {
+        const retry = await screen.findByRole("button", {
+          name: "Retry last action",
         });
-        conflict = true;
-        return HttpResponse.json({
-          schema_version: "4.0.0",
-          outcome: "CLARIFY",
-          replayed: false,
-        });
-      }),
-    );
-    f.mount();
-    const field = await screen.findByRole("textbox", {
-      name: "Your parameter value",
-    });
-    fireEvent.change(
-      screen.getByRole("combobox", { name: "Parameter / decision" }),
-      { target: { value: "screw" } },
-    );
-    fireEvent.change(field, { target: { value: "Push-back" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save answer" }));
-    await waitFor(() => expect(conflict).toBe(true));
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Save answer" })).toBeEnabled(),
-    );
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Which answer did you mean",
-    );
-    expect(
-      screen.getByRole("combobox", { name: "Parameter / decision" }),
-    ).toHaveValue("screw");
-    expect(
-      screen.getByRole("textbox", { name: "Your parameter value" }),
-    ).toHaveValue("Push-back");
-    expect(
-      screen.getByRole("region", { name: "Current design text" }),
-    ).toHaveTextContent("White gold earrings.");
-  });
+        await waitFor(() => expect(retry).toBeEnabled());
+        fireEvent.click(retry);
+        await waitFor(() =>
+          expect(
+            screen.queryByRole("button", { name: "Retry last action" }),
+          ).not.toBeInTheDocument(),
+        );
+        expect(wires).toHaveLength(2);
+        expect(wires[1]).toEqual(wires[0]);
+      } else {
+        expect(wires).toHaveLength(1);
+      }
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Which answer did you mean",
+      );
+      expect(
+        screen.getByRole("combobox", { name: "Parameter / decision" }),
+      ).toHaveValue("screw");
+      expect(
+        screen.getByRole("textbox", { name: "Your parameter value" }),
+      ).toHaveValue("Push-back");
+      expect(
+        screen.getByRole("region", { name: "Current design text" }),
+      ).toHaveTextContent("White gold earrings.");
+    },
+  );
 });

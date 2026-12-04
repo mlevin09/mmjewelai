@@ -389,10 +389,16 @@ export class EnrichmentClient {
     }
   }
 
-  retryPendingKb2() {
+  async retryPendingKb2() {
     const pending = this.readPendingKb2();
     if (!pending) throw new Error("No pending KB2 command");
-    return this.postPendingKb2(pending);
+    const result = await this.postPendingKb2(pending);
+    return {
+      result,
+      nativeAnswer:
+        pending.route === "clarification-answers" &&
+        "question_id" in pending.body,
+    };
   }
 
   private async kb2Command(
