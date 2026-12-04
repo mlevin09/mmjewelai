@@ -28,6 +28,16 @@ def cached(monkeypatch):
 
 def test_both_reviewed_transitions_preserve_exact_historical_receipt(cached):
     old = json.loads(BLOBS(ROOT, BASE, "tools/ci/pr_routes.json"))
+    additions = CONFIG["ownership"]["sources"][len(old["ownership"]["sources"]) :]
+    assert len(additions) == 1
+    owner = additions[0]
+    assert owner["path"] == PATH
+    assert owner["declarations"] == pr_impact.changes(ROOT, BASE, SOURCE, PATH)
+    assert "*" not in owner["declarations"]
+    assert owner["source_pair"] == [
+        pr_impact.ast_hash(BLOBS(ROOT, rev, PATH)) for rev in (BASE, SOURCE)
+    ]
+    assert owner["components"] == ["st01_openai_kb2_strict_wire"]
     previous = pr_impact.active_surface(
         ROOT, [PATH], old, source_sha=HISTORICAL, merge_base=HISTORICAL_BASE
     )
