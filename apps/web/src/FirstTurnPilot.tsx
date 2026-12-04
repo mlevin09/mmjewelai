@@ -19,7 +19,7 @@ export function FirstTurnPilot({
 }: {
   client: EnrichmentClient;
   session: Session;
-  snapshot: Conversation;
+  snapshot: Pick<Conversation, "revision" | "events">;
   saved: FirstTurnRead | null;
   onClose: () => void;
   onViewCurrent: () => Promise<void>;
