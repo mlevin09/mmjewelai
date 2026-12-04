@@ -56,6 +56,9 @@
         },
         {
           "$ref": "#/$defs/DesignRevisionV1_1"
+        },
+        {
+          "$ref": "#/$defs/DesignRevisionV1_2"
         }
       ]
     },
@@ -5900,6 +5903,66 @@
       "title": "DesignRevisionV1_1",
       "type": "object"
     },
+    "DesignRevisionV1_2": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "1.2.0",
+          "default": "1.2.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "design_id": {
+          "format": "uuid",
+          "title": "Design Id",
+          "type": "string"
+        },
+        "revision_id": {
+          "format": "uuid",
+          "title": "Revision Id",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "parent_revision_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Revision Id"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "event": {
+          "$ref": "#/$defs/RevisionEvent"
+        },
+        "design": {
+          "$ref": "#/$defs/DesignV1_2"
+        }
+      },
+      "required": [
+        "design_id",
+        "revision_id",
+        "revision",
+        "created_at",
+        "event",
+        "design"
+      ],
+      "title": "DesignRevisionV1_2",
+      "type": "object"
+    },
     "DesignV1_1": {
       "additionalProperties": false,
       "properties": {
@@ -6063,6 +6126,179 @@
         }
       },
       "title": "DesignV1_1",
+      "type": "object"
+    },
+    "DesignV1_2": {
+      "additionalProperties": false,
+      "properties": {
+        "jewelry_type": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/jewelai_domain__models__State_Annotated_str__StringConstraints____1"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "metal": {
+          "$ref": "#/$defs/MetalV1_1"
+        },
+        "center_stone": {
+          "$ref": "#/$defs/StoneV1_1"
+        },
+        "side_stones": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/SideStoneGroupV1_1"
+          },
+          "title": "Side Stones",
+          "type": "array"
+        },
+        "construction": {
+          "$ref": "#/$defs/ConstructionV1_1"
+        },
+        "style": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/State_tuple_Annotated_str__StringConstraints___________"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "references": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/State_tuple_AssetReference__________"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "visual_constraints": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/State_tuple_VisualConstraint__________"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "prong_count": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/State_Annotated_int__FieldInfo_annotation_NoneType__required_True__metadata__Strict_strict_True___Gt_gt_0_____"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "prong_style": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/jewelai_domain__models__State_Annotated_str__StringConstraints____1"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "prong_configuration": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/jewelai_domain__models__State_Annotated_str__StringConstraints____1"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "halo": {
+          "$ref": "#/$defs/HaloV1_1"
+        },
+        "pave": {
+          "$ref": "#/$defs/PaveV1_1"
+        },
+        "product": {
+          "$ref": "#/$defs/ProductDimensionsV1_1"
+        },
+        "decorative_elements": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/State_tuple_DecorativeElementV1_1__________"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "composition": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/State_CompositionV1_1_"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "style_period_or_movement": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/jewelai_domain__models__State_Annotated_str__StringConstraints____1"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "style_influences": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/State_tuple_Annotated_str__StringConstraints___________"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "style_descriptors": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/State_tuple_Annotated_str__StringConstraints___________"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stone_groups": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/StoneGroupV1_2"
+          },
+          "title": "Stone Groups",
+          "type": "array"
+        }
+      },
+      "title": "DesignV1_2",
       "type": "object"
     },
     "DiameterRange": {
@@ -11694,6 +11930,37 @@
         }
       },
       "title": "Stone",
+      "type": "object"
+    },
+    "StoneGroupV1_2": {
+      "additionalProperties": false,
+      "description": "A source-associated group with no inferred center/side placement or count.",
+      "properties": {
+        "group_id": {
+          "pattern": "^[a-z][a-z0-9_]{0,79}$",
+          "title": "Group Id",
+          "type": "string"
+        },
+        "stones": {
+          "$ref": "#/$defs/StoneV1_1"
+        },
+        "quantity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/State_StoneQuantity_"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "group_id",
+        "stones"
+      ],
+      "title": "StoneGroupV1_2",
       "type": "object"
     },
     "StoneQuantity": {

@@ -4992,6 +4992,13 @@
               "365ef20be86962ae777e496992c1f889966117059f6bf905da8a2bec38cdcdcf"
             ]
           },
+          "specs/prompts/canonical-preparation-schema.json": {
+            "kind": "bytes",
+            "source_pair": [
+              "f21c7834c688e635942f05e5931bf11f97229d65f8618051d78e3eb1dea65269",
+              "079c6149eb7339f159aef8a7257f5f20acc3fe17abc763bf8efa8f854adf3066"
+            ]
+          },
           "specs/prompts/st01-kb2-conversation-v2.0.0.md": {
             "kind": "bytes",
             "source_pair": [
