@@ -184,12 +184,17 @@ async function openLegacyPilot() {
 }
 describe("isolated first-turn pilot", () => {
   it.each(["en", "ru"])(
-    "shows the saved schema2 current brief across both legacy design panels (%s)",
+    "shows the saved schema2 brief without a writable frame and sends no legacy message (%s)",
     async (locale) => {
       const f = setup(locale);
       const brief =
         locale === "ru" ? "Серьги из белого золота" : "White gold earrings";
+      const legacyPost = vi.fn();
       server.use(
+        http.post(`${root}/sessions/session/messages`, () => {
+          legacyPost();
+          return HttpResponse.json({ message_id: "unexpected" });
+        }),
         http.get(`${prefix}/first-turn`, () =>
           HttpResponse.json({
             schema_version: "2.0.0",
@@ -228,6 +233,19 @@ describe("isolated first-turn pilot", () => {
         name: /Current design text|Актуальное описание украшения/,
       });
       expect(within(current).getByText(brief)).toBeInTheDocument();
+      const input = screen.getByRole("textbox", {
+        name: locale === "ru" ? "Ваше сообщение" : "Your message",
+      });
+      const button = screen.getByRole("button", {
+        name: locale === "ru" ? "Обновить дизайн" : "Update design",
+      });
+      fireEvent.change(input, { target: { value: "A correction" } });
+      expect(button).toBeDisabled();
+      const form = button.closest("form");
+      if (!form) throw new Error("Update button was not in the design form");
+      fireEvent.submit(form);
+      expect(legacyPost).not.toHaveBeenCalled();
+      expect(input).toHaveValue("A correction");
       expect(
         screen
           .getAllByRole("status")

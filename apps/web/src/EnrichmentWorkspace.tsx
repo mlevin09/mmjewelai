@@ -456,6 +456,9 @@ export function EnrichmentWorkspace({
       />
     );
   const s = snapshot.state;
+  // A saved first turn is not an initial command. Without a current frame,
+  // do not save a generic Message that the server cannot apply as a correction.
+  const savedTurnWithoutCorrection = naturalTurn !== null && !s;
   const activeQuestion = s?.questions[0];
   const readyForFinal =
     s?.status === "final_output_ready" ||
@@ -641,6 +644,7 @@ export function EnrichmentWorkspace({
             className="guided-piece-form"
             onSubmit={(e) => {
               e.preventDefault();
+              if (savedTurnWithoutCorrection) return;
               const payload = [
                 guidedType.trim() ? `Jewelry type: ${guidedType.trim()}` : "",
                 guidedMetal.trim() ? `Metal: ${guidedMetal.trim()}` : "",
@@ -800,8 +804,14 @@ export function EnrichmentWorkspace({
               }
             />
             <button
+              aria-describedby={
+                savedTurnWithoutCorrection
+                  ? "design-correction-unavailable"
+                  : undefined
+              }
               disabled={
                 busy ||
+                savedTurnWithoutCorrection ||
                 ![guidedType, guidedMetal, guidedStone, guidedStyle, text].some(
                   (v) => v.trim(),
                 )
@@ -812,6 +822,14 @@ export function EnrichmentWorkspace({
                 ? t("Updating your design…", "Обновляем дизайн…")
                 : t("Update design", "Обновить дизайн")}
             </button>
+            {savedTurnWithoutCorrection && (
+              <p id="design-correction-unavailable" role="status">
+                {t(
+                  "The saved design is available to view, but Studio cannot save changes in this session right now. Your draft has not been sent.",
+                  "Сохранённый дизайн можно посмотреть, но сейчас Studio не может сохранить изменения в этой сессии. Черновик не отправлен.",
+                )}
+              </p>
+            )}
             <small>
               {t(
                 "JewelAI interprets these details using the existing API. Saved values appear in the current design, not in a second copy.",
