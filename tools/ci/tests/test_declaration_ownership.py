@@ -229,8 +229,14 @@ def test_representative_native_component_owners(monkeypatch, path, owner, exclud
         lambda root, rev, path: "" if rev == BASE else "def changed():\n return 1\n",
     )
     m = pr_selection.build_selection(ROOT, [path], CONFIG, source_sha=ROLES, merge_base=BASE)
-    assert not m["blocked_reasons"]
-    assert owner in m["buckets"]
+    if path == "packages/parser/src/jewelai_parser/full_message.py":
+        # This shared Parser now has an exact cutover pair. An unrelated synthetic
+        # future delta must fail closed, never inherit that pair's narrower owner.
+        assert "shared_declaration_contract_changed:" + path in m["blocked_reasons"]
+        assert "st01_st02_kb2_cutover" not in m["buckets"]
+    else:
+        assert not m["blocked_reasons"]
+        assert owner in m["buckets"]
     assert excluded not in m["suites"]
 
 
@@ -332,7 +338,12 @@ def test_current_shared_source_pairs_remain_exact_and_owned():
             if c["source_pair"][1] == pr_impact.ast_hash((ROOT / path).read_text())
         ]
         assert len(current) == 1
-        assert "st02_clarification_round" in current[0]["components"]
+        expected_owners = (
+            {"kb2_native_source_routes", "kb2_inline_source_transport"}
+            if path == "apps/api/src/jewelai_api/app.py"
+            else {"st02_clarification_round", "st02_adjacent_composition"}
+        )
+        assert set(current[0]["components"]) == expected_owners
         historical = [c for c in contracts if c not in current]
         assert historical
         assert any("st01_first_turn_composition" in c["components"] for c in historical)
@@ -511,5 +522,12 @@ def test_direct_state_algorithm_changes_still_own_complete_domain(monkeypatch, m
         source_sha=ROLES,
         merge_base=BASE,
     )
-    assert not result["blocked_reasons"]
-    assert "packages/domain/tests" in result["suites"]["packages/domain"]["targets"]
+    if module == "revisions.py":
+        assert (
+            "shared_declaration_contract_changed:packages/domain/src/jewelai_domain/revisions.py"
+            in result["blocked_reasons"]
+        )
+        assert "st01_st02_kb2_cutover" not in result["buckets"]
+    else:
+        assert not result["blocked_reasons"]
+        assert "packages/domain/tests" in result["suites"]["packages/domain"]["targets"]

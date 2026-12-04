@@ -14,6 +14,7 @@ test = ["jsonschema>=4.23,<5", "pytest>=8.4,<9", "ruff>=0.12,<1"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/jewelai_parser"]
+exclude = ["src/jewelai_parser/knowledge_matcher.py"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -15,7 +15,7 @@ from jewelai_domain.clarification_state import evidence_hash
 from jewelai_domain.lock_protection import locked_ancestor, state_fields
 from jewelai_domain.models import Explicit, MessageSource, Unknown
 from jewelai_domain.models_v1_1 import (
-    DesignV1_1,
+    DesignV1_2,
     migrate_design_revision_v1_to_v1_1,
     validate_design_revision,
 )
@@ -31,6 +31,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from .clarification_policy import _contains, _normal, source_span
 from .conversation_model import ConversationContext, UntrustedConversationDraft
 from .natural_turn import read as read_first_turn
+from .semantic_kb2 import SemanticProposalV2
 from .semantic_proposal import SemanticProposal
 
 CONTRACT = "jewelai.st02.clarification-round/1.0.0"
@@ -132,7 +133,7 @@ def _parse(text, *, locale, dictionary):
 
 
 def _fields(revision):
-    return state_fields(DesignV1_1.model_validate(revision.design.model_dump()))
+    return state_fields(DesignV1_2.model_validate(revision.design.model_dump()))
 
 
 def _eligible(revision, field):
@@ -152,7 +153,7 @@ def _eligible(revision, field):
 def _original_explicit(candidate, initial, revision, meaning=None):
     """New binding of retained explicit source, never reinterpret/backfill ST-01."""
     raw = initial.evidence["request"]["original_text"]
-    meaning = meaning or SemanticProposal.model_validate(initial.evidence["meaning"])
+    meaning = meaning or SemanticProposalV2.model_validate(initial.evidence["meaning"])
     found = []
     for field in candidate.fields:
         if not _eligible(revision, field):
@@ -235,9 +236,9 @@ def _question(candidate, initial, revision, closed, meaning=None):
     if closed:
         return None
     explicit = _original_explicit(candidate, initial, revision, meaning)
-    meaning = (meaning or SemanticProposal.model_validate(initial.evidence["meaning"])).model_copy(
-        update={"based_on_revision": revision.revision_id}
-    )
+    meaning = (
+        meaning or SemanticProposalV2.model_validate(initial.evidence["meaning"])
+    ).model_copy(update={"based_on_revision": revision.revision_id})
     question = candidate.select(
         revision,
         meaning,
@@ -482,6 +483,15 @@ class ClarificationRounds:
             initial = read_first_turn(service, sid, oid)
             if initial.delivery_status != "delivered":
                 raise StaleRevisionError("First-turn reply must be delivered")
+            if not getattr(reader, "_kb2_native_prefix", False):
+                from jewelai_persistence import kb2_source
+
+                if kb2_source.rows(reader, sid, oid):
+                    # This also executes in the write transaction's verify callback.
+                    # A no-State-change native admission must fence an in-flight round.
+                    raise StaleRevisionError(
+                        "KB2 native continuation owns the current source frame"
+                    )
             message = reader.get_message(sid, UUID(initial.evidence["message_id"]), oid)
             initial_source = MessageSource(
                 message_id=str(message.message_id),
@@ -620,6 +630,7 @@ class ClarificationRounds:
                             delivery_question,
                             initial.evidence["locale"],
                             after,
+                            initial.evidence["knowledge_binding"],
                         )
                     else:
                         self._validate_reply(
@@ -627,6 +638,7 @@ class ClarificationRounds:
                             decision,
                             after,
                             initial.evidence["locale"],
+                            initial.evidence["knowledge_binding"],
                         )
                 elif seq != len(records):
                     raise EnrichmentIntegrityError("A pending delivery cannot have successors")
@@ -662,7 +674,11 @@ class ClarificationRounds:
                         break
             if question_draft:
                 self._validate_question(
-                    question_draft, question, initial.evidence["locale"], revision
+                    question_draft,
+                    question,
+                    initial.evidence["locale"],
+                    revision,
+                    initial.evidence["knowledge_binding"],
                 )
         latest = records[-1] if records else None
         if reply is None and latest and latest["delivery"]:
@@ -765,7 +781,7 @@ class ClarificationRounds:
             ),
         }[decision["outcome"]][locale == "ru"]
 
-    def _validate_question(self, text, question, locale, revision):
+    def _validate_question(self, text, question, locale, revision, knowledge_binding=None):
         field = next(f for f in self.candidate.fields if f["target"] == question["target"])
         if (
             not isinstance(text, str)
@@ -786,9 +802,9 @@ class ClarificationRounds:
             for e in project_revision(revision).specification_entries
             if e.applicability == "value" and isinstance(e.value, str)
         }
-        self._validate_domain_mentions(text, locale, allowed)
+        self._validate_domain_mentions(text, locale, allowed, knowledge_binding)
 
-    def _validate_domain_mentions(self, text, locale, allowed):
+    def _validate_domain_mentions(self, text, locale, allowed, knowledge_binding=None):
         for entry in self.candidate.dictionary.values():
             if entry.domain_id not in allowed and any(
                 _contains(text, term)
@@ -798,19 +814,18 @@ class ClarificationRounds:
                 )
             ):
                 raise ValueError("Uncommitted or unrelated domain value")
-        # natural_turn._evaluate_record verifies the retained Knowledge1.x compiled binding.
-        # KB2 source qualification is additional; recognition here is not KB2 write authority.
-        # Recognition is a rejection guard only, never new option/write authority.
-        parsed = parse_full_message(
-            text,
-            locale=locale,
-            dictionary=self.candidate.dictionary,
-            knowledge_runtime=self.service._load_release().compiled_runtime,
-        )
+        # The first-turn reader verifies the pinned published KB2 identity. Recognition
+        # rejects unsupported reply claims; it is not field/write authority.
+        from .natural_turn import retained_runtime
+
+        runtime = retained_runtime(self.service, knowledge_binding)
+        if runtime.lexicon.uncommitted_mentions(text, locale, allowed):
+            raise ValueError("Uncommitted published-domain mention")
+        parsed = parse_full_message(text, locale=locale, dictionary=runtime.lexicon)
         if any(set(c.normalized_values) - allowed for c in parsed.candidates):
             raise ValueError("Uncommitted Knowledge-recognized value")
 
-    def _validate_reply(self, reply, decision, revision, locale):
+    def _validate_reply(self, reply, decision, revision, locale, knowledge_binding=None):
         if set(reply) != {"text", "origin"} or reply["origin"] not in {"model", "fallback"}:
             raise EnrichmentIntegrityError("Invalid ST-02 reply envelope")
         text = reply["text"]
@@ -887,7 +902,7 @@ class ClarificationRounds:
             for e in project_revision(revision).specification_entries
             if isinstance(e.value, str)
         }
-        self._validate_domain_mentions(text, locale, allowed)
+        self._validate_domain_mentions(text, locale, allowed, knowledge_binding)
 
     def post(self, sid, oid, request, model):
         initial, before, records, closed = self._snapshot(sid, oid)
@@ -1073,11 +1088,21 @@ class ClarificationRounds:
             delivery_question = _delivery_question(self.candidate, initial, before, record["input"])
             if delivery_question:
                 self._validate_question(
-                    draft.text, delivery_question, initial.evidence["locale"], before
+                    draft.text,
+                    delivery_question,
+                    initial.evidence["locale"],
+                    before,
+                    initial.evidence["knowledge_binding"],
                 )
                 question_draft = draft.text
             else:
-                self._validate_reply(reply, decision, before, initial.evidence["locale"])
+                self._validate_reply(
+                    reply,
+                    decision,
+                    before,
+                    initial.evidence["locale"],
+                    initial.evidence["knowledge_binding"],
+                )
             provenance = dict(
                 provider=draft.provider, model=draft.model, prompt_version=draft.prompt_version
             )

@@ -11,11 +11,6 @@ from typing import TYPE_CHECKING, Annotated, Literal
 from uuid import UUID
 
 from jewelai_domain.dictionary import DictionaryLocale, DictionaryRegistry
-from jewelai_domain.knowledge_policy import (
-    PreservationIntent,
-    RuntimeProvenance,
-    RuntimeSemanticState,
-)
 from jewelai_domain.models import (
     Assumed,
     Derived,
@@ -27,6 +22,11 @@ from jewelai_domain.models import (
 )
 from jewelai_domain.models_v1_1 import AnyDesignRevision
 from jewelai_domain.rules import BlockDecision, ReadyDecision, RuleDecision
+from jewelai_domain.state_policy import (
+    PreservationIntent,
+    RuntimeProvenance,
+    RuntimeSemanticState,
+)
 from pydantic import Field, JsonValue, StringConstraints, ValidationError, model_validator
 
 from .enrichment import (

@@ -184,12 +184,17 @@ async function openLegacyPilot() {
 }
 describe("isolated first-turn pilot", () => {
   it.each(["en", "ru"])(
-    "shows the saved schema2 current brief across both legacy design panels (%s)",
+    "shows the saved schema2 brief without a writable frame and sends no legacy message (%s)",
     async (locale) => {
       const f = setup(locale);
       const brief =
         locale === "ru" ? "Серьги из белого золота" : "White gold earrings";
+      const legacyPost = vi.fn();
       server.use(
+        http.post(`${root}/sessions/session/messages`, () => {
+          legacyPost();
+          return HttpResponse.json({ message_id: "unexpected" });
+        }),
         http.get(`${prefix}/first-turn`, () =>
           HttpResponse.json({
             schema_version: "2.0.0",
@@ -220,13 +225,27 @@ describe("isolated first-turn pilot", () => {
       );
       f.mount();
       const view = await screen.findByRole("button", {
-        name: /Continue with my design|Продолжить работу над дизайном/,
+        name:
+          locale === "ru" ? "Показать сохранённый дизайн" : "View saved design",
       });
       fireEvent.click(view);
       const current = await screen.findByRole("region", {
         name: /Current design text|Актуальное описание украшения/,
       });
       expect(within(current).getByText(brief)).toBeInTheDocument();
+      const input = screen.getByRole("textbox", {
+        name: locale === "ru" ? "Ваше сообщение" : "Your message",
+      });
+      const button = screen.getByRole("button", {
+        name: locale === "ru" ? "Обновить дизайн" : "Update design",
+      });
+      fireEvent.change(input, { target: { value: "A correction" } });
+      expect(button).toBeDisabled();
+      const form = button.closest("form");
+      if (!form) throw new Error("Update button was not in the design form");
+      fireEvent.submit(form);
+      expect(legacyPost).not.toHaveBeenCalled();
+      expect(input).toHaveValue("A correction");
       expect(
         screen
           .getAllByRole("status")
@@ -250,6 +269,172 @@ describe("isolated first-turn pilot", () => {
       ).not.toBeInTheDocument();
     },
   );
+
+  it("retries the same inline KB2 correction after a lost reply and reloads the corrected design", async () => {
+    const f = setup();
+    const first = "White gold earrings with a sapphire.";
+    const corrected = "Platinum earrings with a sapphire.";
+    const input = "Replace gold with platinum.";
+    const frame = {
+      source_contract: "jewelai.kb2.native/1.0.0",
+      first_turn_hash: "first-turn-hash",
+      round_hashes: ["clarification-hash"],
+      revision_id: "r2",
+      revision_sha256: "r2-hash",
+      native_cycle_id: null,
+      sequence: 0,
+      history_root_sha256: "history-r2",
+    } as const;
+    const posts: unknown[] = [];
+    let legacyPosts = 0;
+    const messages = new Set<string>();
+    let saved = false;
+    let completed = false;
+    const currentFrame = () =>
+      !saved
+        ? frame
+        : {
+            ...frame,
+            revision_id: "r3",
+            revision_sha256: "r3-hash",
+            native_cycle_id: completed ? "cycle-2" : "cycle-1",
+            sequence: completed ? 2 : 1,
+            history_root_sha256: completed ? "history-finished" : "history-r3",
+          };
+    server.use(
+      http.get(`${prefix}/first-turn`, () =>
+        HttpResponse.json({
+          schema_version: "2.0.0",
+          commit_status: "committed",
+          delivery_status: "delivered",
+          evidence: {
+            request: {
+              turn_id: "first",
+              expected_revision_id: "r1",
+              original_text: first,
+            },
+          },
+          input_hash: frame.first_turn_hash,
+          delivered_reply: { origin: "model", text: first },
+          current_revision: { revision_id: saved ? "r3" : "r2" },
+          current_brief: first,
+          is_current_revision: !saved,
+        }),
+      ),
+      http.get(`${prefix}/first-turn/options`, () =>
+        HttpResponse.json({
+          schema_version: "2.0.0",
+          locale: "en",
+          model_configured: true,
+          options: [],
+        }),
+      ),
+      http.get(`${prefix}/conversation`, () => {
+        const revision = { revision_id: saved ? "r3" : "r2", design: {} };
+        return HttpResponse.json({
+          schema_version: "1.0.0",
+          session_id: "session",
+          revision,
+          events: [],
+          state: {
+            schema_version: "4.0.0",
+            contract_profile: frame.source_contract,
+            current_frame: currentFrame(),
+            description: saved ? corrected : first,
+            capabilities: { correct: true, complete: true },
+          },
+        });
+      }),
+      http.post(`${root}/sessions/session/messages`, () => {
+        legacyPosts++;
+        return HttpResponse.json(
+          { error: "unexpected generic message" },
+          { status: 500 },
+        );
+      }),
+      http.get(`${prefix}/completions/current`, () =>
+        HttpResponse.json({
+          schema_version: "4.0.0",
+          current_frame: currentFrame(),
+          status: completed ? "FINAL" : "EDITING",
+          final_output: completed
+            ? {
+                readiness: "READY",
+                prompt_text: corrected,
+                source_frame: currentFrame(),
+              }
+            : null,
+        }),
+      ),
+      http.post(`${prefix}/completions`, async ({ request }) => {
+        const body = (await request.json()) as { message_id?: string };
+        expect(typeof body.message_id).toBe("string");
+        expect(body).toMatchObject({
+          schema_version: "4.0.0",
+          source_mode: "inline-content/1.0.0",
+          content: "NO",
+          anything_else: "NO",
+          expected_head: currentFrame(),
+        });
+        completed = true;
+        return HttpResponse.json({ schema_version: "4.0.0", outcome: "FINAL" });
+      }),
+      http.post(`${prefix}/corrections`, async ({ request }) => {
+        const body = (await request.json()) as { message_id: string };
+        posts.push(body);
+        messages.add(body.message_id);
+        saved = true;
+        if (posts.length === 1) return HttpResponse.error();
+        return HttpResponse.json({
+          schema_version: "4.0.0",
+          outcome: "APPLIED",
+        });
+      }),
+    );
+    const page = f.mount();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "View saved design" }),
+    );
+    const field = await screen.findByRole("textbox", { name: "Your message" });
+    const submit = () => screen.getByRole("button", { name: "Update design" });
+    fireEvent.change(field, { target: { value: input } });
+    fireEvent.click(submit());
+    await screen.findByRole("alert");
+    expect(field).toHaveValue(input);
+    fireEvent.click(submit());
+    let design = await screen.findByRole("region", {
+      name: "Current design text",
+    });
+    expect(await within(design).findByText(corrected)).toBeInTheDocument();
+    expect(messages.size).toBe(1);
+    expect(legacyPosts).toBe(0);
+    expect(posts).toHaveLength(2);
+    expect(posts[0]).toEqual(posts[1]);
+    const sent = posts[0] as { request_id?: string; message_id?: string };
+    expect(typeof sent.request_id).toBe("string");
+    expect(typeof sent.message_id).toBe("string");
+    expect(sent).toMatchObject({
+      schema_version: "4.0.0",
+      source_mode: "inline-content/1.0.0",
+      content: input,
+      expected_head: frame,
+    });
+    page.unmount();
+    f.mount();
+    design = await screen.findByRole("region", { name: "Current design text" });
+    expect(within(design).getByText(corrected)).toBeInTheDocument();
+    expect(within(design).queryByText(first)).not.toBeInTheDocument();
+    expect(messages.size).toBe(1);
+    expect(legacyPosts).toBe(0);
+    expect(
+      screen.queryByLabelText("Internal Final Prompt"),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "No, I'm finished" }));
+    expect(await screen.findByLabelText("Internal Final Prompt")).toHaveValue(
+      corrected,
+    );
+    expect(legacyPosts).toBe(0);
+  });
 
   it("waits for schema2 options instead of silently submitting schema1", async () => {
     const f = setup("en");

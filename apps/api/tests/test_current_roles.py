@@ -140,7 +140,7 @@ def test_role_http_journey_restart_and_cas(
         UUID(session["session_id"]), UUID(org)
     )
     assert str(restored.current_revision_id) == revision["revision_id"]
-    from test_prompt_enrichment_http import _client
+    from kb2_postgres_support import _client
 
     with _client(engine)[0] as restarted:
         restored_http = restarted.get(url, headers=headers)
@@ -211,7 +211,7 @@ def test_malformed_role_fails_closed_without_state_change(client, engine):
 def test_runtime_never_reads_role_seed_or_legacy_json(engine, monkeypatch):
     from pathlib import Path
 
-    from test_prompt_enrichment_http import _client
+    from kb2_postgres_support import _client
 
     original = Path.read_text
 

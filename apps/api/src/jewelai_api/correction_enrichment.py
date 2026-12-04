@@ -15,14 +15,14 @@ from uuid import UUID
 
 from jewelai_domain.clarification_state import EvidenceScope, StrictEvidenceModel
 from jewelai_domain.dictionary import DictionaryRegistry
-from jewelai_domain.knowledge_activation import Sha256
-from jewelai_domain.knowledge_base import ParametricKnowledgeBundle
-from jewelai_domain.knowledge_runtime import (
+from jewelai_domain.knowledge_record_activation import Sha256
+from jewelai_domain.knowledge_record_binding import (
     AnyActiveKnowledge,
     AnyKnowledgeStore,
     AnyValidationReport,
 )
-from jewelai_domain.knowledge_storage import (
+from jewelai_domain.knowledge_record_parametric import ParametricKnowledgeBundle
+from jewelai_domain.knowledge_record_storage import (
     KnowledgeArtifactStorageError,
 )
 from jewelai_domain.models import ImmutableModel, MessageSource, Text

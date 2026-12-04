@@ -1,0 +1,12 @@
+{
+  "contract_id": "jewelai.jewelry_design_schema",
+  "schema_version": "1.2.0",
+  "status": "OWNER_APPROVED_ADDITIVE_CANDIDATE",
+  "base_version": "1.1.0",
+  "schema_file": "schema-v1.2.0.json",
+  "target_registry_file": "target-registry-v1.2.0.json",
+  "change": "Neutral source-associated stone_groups only; no prior field changes",
+  "quantity": "State[StoneQuantity] | null; no count/scope inference",
+  "migration": "Exact lossless append only on an accepted new write; no historical rewrite",
+  "professional_approval": false
+}

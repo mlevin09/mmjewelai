@@ -7,9 +7,14 @@ import { VoiceRecorder } from "./VoiceRecorder";
 import {
   decisions,
   EnrichmentClient,
+  PendingKb2RetryRequired,
+  PendingKb2StorageUnavailable,
   type CompletionView,
-  type Conversation,
+  type EnrichmentState,
+  type StudioConversation,
   type FinalOutput,
+  type Kb2Completion,
+  type Kb2Question,
   type FirstTurnRead,
   type NaturalTurnRead,
   type NaturalTurnOptions,
@@ -19,20 +24,22 @@ import type { Session } from "./types";
 
 export function EnrichmentWorkspace({
   api,
+  principalScope,
   organizationId,
   sessionId,
 }: {
   api: ApiClient;
+  principalScope?: string;
   organizationId: string;
   sessionId: string;
 }) {
   const navigate = useNavigate();
   const client = useMemo(
-    () => new EnrichmentClient(api, organizationId, sessionId),
-    [api, organizationId, sessionId],
+    () => new EnrichmentClient(api, organizationId, sessionId, principalScope),
+    [api, organizationId, sessionId, principalScope],
   );
   const [session, setSession] = useState<Session | null>(null);
-  const [snapshot, setSnapshot] = useState<Conversation | null>(null);
+  const [snapshot, setSnapshot] = useState<StudioConversation | null>(null);
   const [pilot, setPilot] = useState(false);
   const [firstTurn, setFirstTurn] = useState<FirstTurnRead | null>(null);
   const [naturalTurn, setNaturalTurn] = useState<NaturalTurnRead | null>(null);
@@ -44,8 +51,16 @@ export function EnrichmentWorkspace({
   const [final, setFinal] = useState<FinalOutput | null>(null);
   const [completionEnabled, setCompletionEnabled] = useState(false);
   const [completion, setCompletion] = useState<CompletionView | null>(null);
+  const [kb2Completion, setKb2Completion] = useState<Kb2Completion | null>(
+    null,
+  );
   const [finalReason, setFinalReason] = useState("");
   const [error, setError] = useState("");
+  const [correctionNotice, setCorrectionNotice] = useState("");
+  const [nativeAnswerNotice, setNativeAnswerNotice] = useState<{
+    target: string;
+    text: string;
+  } | null>(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -76,10 +91,16 @@ export function EnrichmentWorkspace({
     if (currentEpoch !== epoch.current) return;
     const data = await client.read();
     if (currentEpoch !== epoch.current) return;
+    const kb2 = data.state?.schema_version === "4.0.0" ? data.state : null;
+    const openFirstTurn =
+      openSavedPilot &&
+      !kb2?.current_frame.native_cycle_id &&
+      !client.hasPendingKb2Command();
     setSnapshot(data);
     setLoading(false);
     setFinal(null);
     setCompletion(null);
+    setKb2Completion(null);
     setNaturalOptionsResolved(false);
     setLegacyFirstTurnSupported(false);
     if (
@@ -96,13 +117,13 @@ export function EnrichmentWorkspace({
           setNaturalOptions(options);
           setNaturalOptionsResolved(true);
           setNaturalTurn(saved);
-          if (openSavedPilot) {
+          if (openFirstTurn) {
             setPilot(true);
             return;
           }
         } else {
           setFirstTurn(saved);
-          if (openSavedPilot) {
+          if (openFirstTurn) {
             setPilot(true);
             return;
           }
@@ -131,7 +152,31 @@ export function EnrichmentWorkspace({
         if (currentEpoch === epoch.current) setNaturalOptionsResolved(true);
       }
     }
-    if (data.state) {
+    if (kb2) {
+      setCompletionEnabled(false);
+      setFinalReason("");
+      if (kb2.capabilities.complete) {
+        try {
+          const result = await client.currentKb2Completion();
+          if (currentEpoch !== epoch.current) return;
+          if (
+            result.schema_version !== "4.0.0" ||
+            result.current_frame.history_root_sha256 !==
+              kb2.current_frame.history_root_sha256
+          ) {
+            setFinalReason("completion_invalidated");
+            return;
+          }
+          setKb2Completion(result);
+        } catch (e) {
+          if (currentEpoch !== epoch.current) return;
+          if (!(e instanceof ApiError && e.status === 409)) throw e;
+          setFinalReason("completion_invalidated");
+        }
+      }
+      return;
+    }
+    if (data.state?.schema_version === "3.0.0") {
       try {
         const current = await client.currentCompletion();
         if (currentEpoch !== epoch.current) return;
@@ -157,9 +202,10 @@ export function EnrichmentWorkspace({
         }
       }
     }
+    const state = data.state?.schema_version === "3.0.0" ? data.state : null;
     const outputReady =
-      data.state?.status === "final_output_ready" ||
-      data.state?.status === "final_output_ready_with_unresolved";
+      state?.status === "final_output_ready" ||
+      state?.status === "final_output_ready_with_unresolved";
     setFinalReason(
       data.state
         ? outputReady
@@ -167,9 +213,9 @@ export function EnrichmentWorkspace({
           : "final_output_blocked"
         : "",
     );
-    if (data.state && outputReady) {
+    if (state && outputReady) {
       try {
-        const output = await client.final(data.state);
+        const output = await client.final(state);
         if (currentEpoch === epoch.current) {
           setFinal(output);
           setFinalReason("");
@@ -223,34 +269,51 @@ export function EnrichmentWorkspace({
     setCopyStatus("");
     setFinal(null);
     setCompletion(null);
+    setKb2Completion(null);
     setFinalReason("Updating server output…");
     try {
       await action();
       if (clearText) setText("");
       await refresh();
+      client.confirmKb2CommandPresented();
       onSaved?.();
     } catch (e) {
       setFinal(null);
       setError(
-        e instanceof ApiError && e.status === 409
+        e instanceof PendingKb2RetryRequired
           ? t(
-              "The design changed or a decision still needs confirmation. Your input is kept here. Review the updated description before retrying.",
-              "Дизайн изменился или решение ещё требует подтверждения. Ваш ввод сохранён на экране. Проверьте актуальное описание и повторите попытку.",
+              "Retry the previous action before sending a new one.",
+              "Сначала повторите предыдущее действие.",
             )
-          : e instanceof ApiError
-            ? e.status === 401 || e.status === 403
+          : e instanceof PendingKb2StorageUnavailable
+            ? t(
+                "Studio could not safely keep this action for retry. Nothing was sent.",
+                "Не удалось сохранить действие для безопасного повтора. Ничего не отправлено.",
+              )
+            : e instanceof ApiError && e.status === 409
               ? t(
-                  "Your session needs attention. Sign in again or check your access.",
-                  "Требуется повторный вход или проверка доступа.",
+                  "The design changed or a decision still needs confirmation. Your input is kept here. Review the updated description before retrying.",
+                  "Дизайн изменился или решение ещё требует подтверждения. Ваш ввод сохранён на экране. Проверьте актуальное описание и повторите попытку.",
                 )
-              : t(
-                  "The answer could not be saved. Your input remains available; retry after checking the connection.",
-                  "Не удалось сохранить ответ. Введённый текст остаётся доступен; проверьте соединение и повторите попытку.",
-                )
-            : t(
-                "Connection interrupted. Your latest input remains available; retry when the connection recovers.",
-                "Соединение прервано. Введённый текст сохранён на экране; повторите попытку после восстановления связи.",
-              ),
+              : e instanceof ApiError
+                ? e.status === 401 || e.status === 403
+                  ? t(
+                      "Your session needs attention. Sign in again or check your access.",
+                      "Требуется повторный вход или проверка доступа.",
+                    )
+                  : e.status >= 500 || e.status === 408
+                    ? t(
+                        "Studio could not confirm whether your last action was saved. Your input is kept; check the current design or retry.",
+                        "Не удалось подтвердить, сохранилось ли последнее действие. Ввод сохранён на экране; проверьте актуальный дизайн или повторите попытку.",
+                      )
+                    : t(
+                        "The answer could not be saved. Your input remains available; retry after checking the connection.",
+                        "Не удалось сохранить ответ. Введённый текст остаётся доступен; проверьте соединение и повторите попытку.",
+                      )
+                : t(
+                    "Connection interrupted. Your latest input remains available; retry when the connection recovers.",
+                    "Соединение прервано. Введённый текст сохранён на экране; повторите попытку после восстановления связи.",
+                  ),
       );
       try {
         await refresh();
@@ -268,8 +331,24 @@ export function EnrichmentWorkspace({
       setBusy(false);
     }
   }
+  function presentNativeAnswer(result: unknown, target?: string) {
+    if (
+      !result ||
+      typeof result !== "object" ||
+      !("outcome" in result) ||
+      result.outcome !== "CLARIFY"
+    )
+      return;
+    const notice = t(
+      "No answer was saved. Which answer did you mean? Choose one option or type one answer, then send it again.",
+      "Ответ не сохранён. Какой ответ вы имели в виду? Выберите один вариант или введите один ответ и отправьте его снова.",
+    );
+    if (target) setNativeAnswerNotice({ target, text: notice });
+    else setCorrectionNotice(notice);
+  }
+
   async function submitClarification(
-    state: NonNullable<Conversation["state"]>,
+    state: EnrichmentState,
     question: Question,
     decision: "SELECT_OPTION" | "ACCEPT" | "REJECT" | "SKIP" | "UNKNOWN" | "",
     option: { value: string; label: string; option_id?: string } | undefined,
@@ -345,12 +424,7 @@ export function EnrichmentWorkspace({
     }
   }
 
-  async function copyPrompt() {
-    const prompt = completionEnabled
-      ? completion?.status === "FINAL" && completion.is_current
-        ? completion.final_prompt?.prompt_text
-        : null
-      : final?.internal_final_prompt.prompt_text;
+  async function copyPrompt(prompt: string) {
     if (!prompt || flight.current) return;
     try {
       await navigator.clipboard.writeText(prompt);
@@ -403,6 +477,10 @@ export function EnrichmentWorkspace({
         snapshot={snapshot}
         saved={naturalTurn}
         options={naturalOptions}
+        clarificationAvailable={
+          snapshot.state?.schema_version !== "4.0.0" ||
+          !snapshot.state.current_frame.native_cycle_id
+        }
         onClose={() => setPilot(false)}
         onViewCurrent={async () => {
           const current = epoch.current;
@@ -455,7 +533,15 @@ export function EnrichmentWorkspace({
         }}
       />
     );
-  const s = snapshot.state;
+  const s = snapshot.state?.schema_version === "3.0.0" ? snapshot.state : null;
+  const kb2 =
+    snapshot.state?.schema_version === "4.0.0" ? snapshot.state : null;
+  // A saved first turn is not an initial command. Without a current frame,
+  // do not save a generic Message that the server cannot apply as a correction.
+  const savedTurnWithoutCorrection = kb2
+    ? kb2.contract_profile !== "jewelai.kb2.native/1.0.0" ||
+      !kb2.capabilities.correct
+    : naturalTurn !== null && !s;
   const activeQuestion = s?.questions[0];
   const readyForFinal =
     s?.status === "final_output_ready" ||
@@ -471,28 +557,43 @@ export function EnrichmentWorkspace({
     completionEnabled && completion?.status === "FINAL" && completion.is_current
       ? completion.final_prompt
       : null;
+  const kb2Final =
+    kb2 &&
+    kb2Completion?.status === "FINAL" &&
+    kb2Completion.final_output?.source_frame.history_root_sha256 ===
+      kb2.current_frame.history_root_sha256
+      ? kb2Completion.final_output
+      : null;
   const canComplete = Boolean(
-    (completionEnabled || readyForFinal) && !unsavedDesignInput,
+    (kb2?.capabilities.complete || completionEnabled || readyForFinal) &&
+    !unsavedDesignInput,
   );
-  const finalConfirmed = completionEnabled
-    ? Boolean(activeCompletion)
-    : Boolean(
-        completedFrame === s?.current_frame.history_root_sha256 &&
-        canComplete &&
-        final,
-      );
-  const promptText = completionEnabled
-    ? activeCompletion?.prompt_text
-    : final?.internal_final_prompt.prompt_text;
-  const promptReadiness = completionEnabled
-    ? activeCompletion?.readiness
-    : final?.internal_final_prompt.readiness;
+  const finalConfirmed = kb2
+    ? Boolean(kb2Final && kb2Final.readiness !== "BLOCKED")
+    : completionEnabled
+      ? Boolean(activeCompletion)
+      : Boolean(
+          completedFrame === s?.current_frame.history_root_sha256 &&
+          canComplete &&
+          final,
+        );
+  const promptText = kb2
+    ? kb2Final?.prompt_text
+    : completionEnabled
+      ? activeCompletion?.prompt_text
+      : final?.internal_final_prompt.prompt_text;
+  const promptReadiness = kb2
+    ? kb2Final?.readiness
+    : completionEnabled
+      ? activeCompletion?.readiness
+      : final?.internal_final_prompt.readiness;
   // Schema2 receipts may commit a current brief before the older conversational
   // projection exists. Both panels must use the same saved current revision.
   const savedCurrentBrief = naturalTurn?.is_current_revision
     ? naturalTurn.current_brief
     : null;
-  const currentDesignText = s?.description.text || savedCurrentBrief;
+  const currentDesignText =
+    kb2?.description || s?.description.text || savedCurrentBrief;
   const fields = designFields(snapshot.revision.design);
   const known = fields.filter((f) => f.availability === "value");
   const unresolved = fields.filter((f) => f.availability !== "value");
@@ -528,7 +629,7 @@ export function EnrichmentWorkspace({
         </div>
         <div className="piece-actions">
           <span className="studio-state">
-            {s || naturalTurn
+            {s || kb2 || naturalTurn
               ? t("Piece in progress", "Изделие в работе")
               : t("New piece", "Новое изделие")}
           </span>
@@ -582,6 +683,34 @@ export function EnrichmentWorkspace({
             {t("Current revision", "Текущая ревизия")}:{" "}
             {naturalTurn.current_revision.revision_id}
           </p>
+        </section>
+      )}
+      {correctionNotice && <p role="status">{correctionNotice}</p>}
+      {kb2 && client.hasPendingKb2Command() && (
+        <section
+          className="alert"
+          aria-label={t("Pending action", "Неподтверждённое действие")}
+        >
+          <p>
+            {t(
+              "Studio has not confirmed your last action. Retry it before sending another.",
+              "Последнее действие не подтверждено. Повторите его, прежде чем отправлять новое.",
+            )}
+          </p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              void perform(async () => {
+                const recovered = await client.retryPendingKb2();
+                if (recovered.nativeAnswer) {
+                  presentNativeAnswer(recovered.result, kb2.question?.target);
+                }
+              })
+            }
+          >
+            {t("Retry last action", "Повторить последнее действие")}
+          </button>
         </section>
       )}
       {error && (
@@ -641,6 +770,7 @@ export function EnrichmentWorkspace({
             className="guided-piece-form"
             onSubmit={(e) => {
               e.preventDefault();
+              if (savedTurnWithoutCorrection) return;
               const payload = [
                 guidedType.trim() ? `Jewelry type: ${guidedType.trim()}` : "",
                 guidedMetal.trim() ? `Metal: ${guidedMetal.trim()}` : "",
@@ -653,10 +783,37 @@ export function EnrichmentWorkspace({
                 .filter(Boolean)
                 .join("\n");
               if (!payload) return;
+              setCorrectionNotice("");
+              let kb2Outcome: string | null = null;
               void perform(
-                () => client.send(session, snapshot, payload),
+                async () => {
+                  const result = await client.send(session, snapshot, payload);
+                  if (
+                    kb2 &&
+                    result &&
+                    typeof result === "object" &&
+                    "outcome" in result &&
+                    typeof result.outcome === "string"
+                  ) {
+                    kb2Outcome = result.outcome;
+                  }
+                },
                 false,
                 () => {
+                  if (kb2 && kb2Outcome !== "APPLIED") {
+                    setCorrectionNotice(
+                      kb2Outcome === "DEFERRED"
+                        ? t(
+                            "The requested change needs confirmation. Saved details have not changed.",
+                            "Изменение требует подтверждения. Сохранённые параметры не изменились.",
+                          )
+                        : t(
+                            "No design details changed. Review the current design.",
+                            "Параметры изделия не изменились. Проверьте актуальный дизайн.",
+                          ),
+                    );
+                    return;
+                  }
                   setGuidedType("");
                   setGuidedMetal("");
                   setGuidedStone("");
@@ -800,8 +957,14 @@ export function EnrichmentWorkspace({
               }
             />
             <button
+              aria-describedby={
+                savedTurnWithoutCorrection
+                  ? "design-correction-unavailable"
+                  : undefined
+              }
               disabled={
                 busy ||
+                savedTurnWithoutCorrection ||
                 ![guidedType, guidedMetal, guidedStone, guidedStyle, text].some(
                   (v) => v.trim(),
                 )
@@ -812,6 +975,14 @@ export function EnrichmentWorkspace({
                 ? t("Updating your design…", "Обновляем дизайн…")
                 : t("Update design", "Обновить дизайн")}
             </button>
+            {savedTurnWithoutCorrection && (
+              <p id="design-correction-unavailable" role="status">
+                {t(
+                  "The saved design is available to view, but Studio cannot save changes in this session right now. Your draft has not been sent.",
+                  "Сохранённый дизайн можно посмотреть, но сейчас Studio не может сохранить изменения в этой сессии. Черновик не отправлен.",
+                )}
+              </p>
+            )}
             <small>
               {t(
                 "JewelAI interprets these details using the existing API. Saved values appear in the current design, not in a second copy.",
@@ -894,6 +1065,91 @@ export function EnrichmentWorkspace({
               </ol>
             </details>
           )}
+          {kb2?.capabilities.clarify &&
+            kb2.question &&
+            !kb2.pending?.length && (
+              <Kb2QuestionCard
+                key={kb2.question.target}
+                question={kb2.question}
+                ru={ru}
+                busy={busy}
+                notice={
+                  nativeAnswerNotice?.target === kb2.question.target
+                    ? nativeAnswerNotice.text
+                    : ""
+                }
+                answer={(decision, content, option) => {
+                  const question = kb2.question!;
+                  setNativeAnswerNotice(null);
+                  void perform(async () => {
+                    const result = await client.answerKb2(kb2, content, {
+                      decision,
+                      question_id: question.id,
+                      ...(option ? { selected_option_id: option } : {}),
+                    });
+                    presentNativeAnswer(result, question.target);
+                  });
+                }}
+              />
+            )}
+          {kb2?.capabilities.clarify &&
+            kb2.pending?.map((change) => (
+              <section
+                key={change.offer_id}
+                className="clarification-area"
+                aria-label={t(
+                  "Confirm protected change",
+                  "Подтвердите защищённое изменение",
+                )}
+              >
+                <p>
+                  {label(change.target)}: {display(change.value)}
+                </p>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void perform(
+                      () =>
+                        client.answerKb2(
+                          kb2,
+                          t("Accept this change", "Принять изменение"),
+                          {
+                            decision: "ACCEPT",
+                            offer_id: change.offer_id,
+                          },
+                        ),
+                      true,
+                    )
+                  }
+                >
+                  {t("Accept this change", "Принять изменение")}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void perform(
+                      () =>
+                        client.answerKb2(
+                          kb2,
+                          t(
+                            "Keep the saved detail",
+                            "Оставить сохранённый параметр",
+                          ),
+                          {
+                            decision: "REJECT",
+                            offer_id: change.offer_id,
+                          },
+                        ),
+                      true,
+                    )
+                  }
+                >
+                  {t("Keep the saved detail", "Оставить сохранённый параметр")}
+                </button>
+              </section>
+            ))}
           {s && activeQuestion && (
             <section
               className="clarification-area"
@@ -954,6 +1210,29 @@ export function EnrichmentWorkspace({
               )}
             </section>
           )}
+          {kb2?.capabilities.resume &&
+            kb2.resumable?.map((cause) => {
+              const action =
+                cause.resume_kind === "KEEP_RELEASE"
+                  ? t(
+                      "Reopen protected change",
+                      "Вернуться к защищённому изменению",
+                    )
+                  : t("Reopen clarification", "Вернуться к уточнению");
+              return (
+                <button
+                  type="button"
+                  className="quiet"
+                  key={`${cause.resume_kind}:${cause.cause_id}`}
+                  disabled={busy}
+                  onClick={() =>
+                    void perform(() => client.resumeKb2(kb2, cause, action))
+                  }
+                >
+                  {action}: {label(cause.target)}
+                </button>
+              );
+            })}
           {dormant.map((c) => (
             <button
               className="quiet"
@@ -1011,14 +1290,14 @@ export function EnrichmentWorkspace({
           <p role="status">
             {s
               ? label(s.status)
-              : savedCurrentBrief
+              : kb2 || savedCurrentBrief
                 ? t("First message saved", "Первое сообщение сохранено")
                 : t(
                     "Waiting for your first message",
                     "Ожидается первое сообщение",
                   )}
           </p>
-          {!known.length && !savedCurrentBrief && (
+          {!known.length && !currentDesignText && (
             <p>
               {t(
                 "No accepted characteristics yet.",
@@ -1081,7 +1360,10 @@ export function EnrichmentWorkspace({
                 </p>
               ))}
           </details>
-          {s && (s.questions.length === 0 || readyForFinal) && (
+          {((kb2?.capabilities.complete &&
+            !kb2.question &&
+            !kb2.pending?.length) ||
+            (s && (s.questions.length === 0 || readyForFinal))) && (
             <section
               className="finish-design"
               aria-label={t("Finish your prompt", "Завершение промпта")}
@@ -1100,7 +1382,9 @@ export function EnrichmentWorkspace({
                   type="button"
                   className="quiet"
                   onClick={() => {
-                    if (completionEnabled) {
+                    if (kb2) {
+                      void perform(() => client.completeKb2(kb2, "YES"));
+                    } else if (completionEnabled && s) {
                       void perform(() => client.complete(s, "YES"));
                     } else {
                       setCompletedFrame(null);
@@ -1116,9 +1400,11 @@ export function EnrichmentWorkspace({
                   type="button"
                   disabled={busy || unsavedDesignInput || finalConfirmed}
                   onClick={() => {
-                    if (completionEnabled) {
+                    if (kb2) {
+                      void perform(() => client.completeKb2(kb2, "NO"));
+                    } else if (completionEnabled && s) {
                       void perform(() => client.complete(s, "NO"));
-                    } else {
+                    } else if (s) {
                       setCompletedFrame(s.current_frame.history_root_sha256);
                     }
                   }}
@@ -1134,7 +1420,9 @@ export function EnrichmentWorkspace({
                   )}
                 </p>
               )}
-              {!completionEnabled &&
+              {!kb2 &&
+                !completionEnabled &&
+                s &&
                 completedFrame === s.current_frame.history_root_sha256 &&
                 !readyForFinal && (
                   <p role="status" className="finish-blocked">
@@ -1173,7 +1461,7 @@ export function EnrichmentWorkspace({
               <button
                 className="quiet"
                 type="button"
-                onClick={() => void copyPrompt()}
+                onClick={() => void copyPrompt(promptText)}
               >
                 {t("Copy full prompt", "Копировать весь промпт")}
               </button>
@@ -1682,6 +1970,92 @@ function designFields(value: unknown, path = ""): Field[] {
     designFields(v, path ? `${path}.${key}` : key),
   );
 }
+function Kb2QuestionCard({
+  question,
+  ru,
+  busy,
+  notice,
+  answer,
+}: {
+  question: Kb2Question;
+  ru: boolean;
+  busy: boolean;
+  notice: string;
+  answer: (
+    decision: "SELECT_OPTION" | "SKIP" | "UNKNOWN",
+    content: string,
+    option?: string,
+  ) => void;
+}) {
+  const [option, setOption] = useState("");
+  const [typed, setTyped] = useState("");
+  const choice = question.options.find((o) => o.id === option);
+  const t = (en: string, russian: string) => (ru ? russian : en);
+  return (
+    <section
+      className="clarification-area"
+      aria-label={t("Design question", "Вопрос о дизайне")}
+    >
+      <p>{question.text}</p>
+      {notice && <p role="alert">{notice}</p>}
+      <label>
+        {t("Parameter / decision", "Параметр / решение")}
+        <select
+          value={option}
+          onChange={(event) => setOption(event.target.value)}
+          disabled={busy}
+        >
+          <option value="">{t("Choose an option", "Выберите вариант")}</option>
+          {question.options.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        {t("Your parameter value", "Ваше значение параметра")}
+        <input
+          value={typed}
+          onChange={(event) => setTyped(event.target.value)}
+          disabled={busy}
+        />
+      </label>
+      <button
+        type="button"
+        disabled={busy || (!typed.trim() && !choice)}
+        onClick={() =>
+          answer(
+            "SELECT_OPTION",
+            typed.trim() || choice?.label || "",
+            choice?.id,
+          )
+        }
+      >
+        {t("Save answer", "Сохранить ответ")}
+      </button>
+      {question.can_skip && (
+        <>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => answer("SKIP", t("Skip", "Пропустить"))}
+          >
+            {t("Skip", "Пропустить")}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => answer("UNKNOWN", t("I don't know", "Не знаю"))}
+          >
+            {t("I don't know", "Не знаю")}
+          </button>
+        </>
+      )}
+    </section>
+  );
+}
+
 function label(path: string) {
   return path.replaceAll("_", " ").replaceAll(".", " / ");
 }

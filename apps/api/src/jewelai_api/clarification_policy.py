@@ -12,7 +12,7 @@ from jewelai_domain.dictionary import (
 )
 from jewelai_domain.lock_protection import locked_ancestor, state_fields
 from jewelai_domain.models import Unknown
-from jewelai_domain.models_v1_1 import DesignV1_1
+from jewelai_domain.models_v1_1 import DesignV1_2
 from jewelai_domain.revisions import RevisionConflict
 
 
@@ -137,7 +137,7 @@ class Candidate:
         """
         if meaning.based_on_revision != revision.revision_id:
             raise RevisionConflict("Meaning is based on a different revision")
-        fields = state_fields(DesignV1_1.model_validate(revision.design.model_dump()))
+        fields = state_fields(DesignV1_2.model_validate(revision.design.model_dump()))
         eligible = []
         for field in self.fields:
             path = tuple(field["target"].split("."))

@@ -18,6 +18,10 @@ export class ApiClient {
     private readonly onUnauthorized: UnauthorizedHandler,
   ) {}
 
+  get requestOrigin() {
+    return new URL(this.baseUrl).origin;
+  }
+
   async request<T>(
     path: string,
     options: RequestInit & { organizationId?: string } = {},

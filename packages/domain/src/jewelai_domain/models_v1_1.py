@@ -298,10 +298,36 @@ class DesignRevisionV1_1(ImmutableModel):
         return self
 
 
-type AnyDesignRevision = DesignRevision | DesignRevisionV1_1
+class StoneGroupV1_2(ImmutableModel):
+    """A source-associated group with no inferred center/side placement or count."""
+
+    group_id: DomainId
+    stones: StoneV1_1
+    quantity: State[StoneQuantity] | None = None
+
+
+class DesignV1_2(DesignV1_1):
+    stone_groups: tuple[StoneGroupV1_2, ...] = ()
+
+    @model_validator(mode="after")
+    def validate_neutral_group_ids(self):
+        ids = [group.group_id for group in self.stone_groups]
+        if len(ids) != len(set(ids)):
+            raise ValueError("Neutral stone group IDs must be unique")
+        return self
+
+
+class DesignRevisionV1_2(DesignRevisionV1_1):
+    schema_version: Literal["1.2.0"] = "1.2.0"
+    design: DesignV1_2
+
+
+type AnyDesignRevision = DesignRevision | DesignRevisionV1_1 | DesignRevisionV1_2
 
 
 def validate_design_revision(value: object) -> AnyDesignRevision:
+    if isinstance(value, DesignRevisionV1_2):
+        return DesignRevisionV1_2.model_validate(value)
     if isinstance(value, DesignRevisionV1_1):
         return DesignRevisionV1_1.model_validate(value)
     if isinstance(value, DesignRevision):
@@ -311,6 +337,8 @@ def validate_design_revision(value: object) -> AnyDesignRevision:
         if isinstance(value, dict)
         else getattr(value, "schema_version", None)
     )
+    if schema_version == "1.2.0":
+        return DesignRevisionV1_2.model_validate(value)
     if schema_version == "1.1.0":
         return DesignRevisionV1_1.model_validate(value)
     if schema_version == "1.0.0":
@@ -355,4 +383,29 @@ def migrate_design_revision_v1_to_v1_1(
             reason=reason,
         ),
         design=DesignV1_1.model_validate(payload),
+    )
+
+
+def migrate_design_revision_to_v1_2(
+    revision: AnyDesignRevision | object,
+    *,
+    revision_id: UUID,
+    created_at: AwareDatetime,
+    source,
+    reason: str,
+) -> DesignRevisionV1_2:
+    """Append an exact additive upgrade; the caller owns transactional persistence."""
+    revision = validate_design_revision(revision)
+    if revision.schema_version == "1.2.0":
+        raise ValueError("State is already 1.2.0")
+    if created_at < revision.created_at:
+        raise ValueError("Upgrade timestamp cannot move backwards")
+    return DesignRevisionV1_2(
+        design_id=revision.design_id,
+        revision_id=revision_id,
+        revision=revision.revision + 1,
+        parent_revision_id=revision.revision_id,
+        created_at=created_at,
+        event=RevisionEvent(action="edit", source=source, reason=reason),
+        design=DesignV1_2.model_validate(revision.design.model_dump(mode="json")),
     )

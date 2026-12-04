@@ -37,21 +37,12 @@ locals {
     } : {}, var.first_turn_knowledge_release_id != "" ? {
     FIRST_TURN_KNOWLEDGE_RELEASE_ID = var.first_turn_knowledge_release_id
     FIRST_TURN_KNOWLEDGE_CHECKSUM   = var.first_turn_knowledge_checksum
-    } : {}, var.prompt_enrichment_release_json != "" ? {
-    PROMPT_ENRICHMENT_ENABLED                        = "true"
-    PROMPT_ENRICHMENT_KNOWLEDGE_ARTIFACT_ROOT        = "/app/knowledge-release/knowledge"
-    PROMPT_ENRICHMENT_KNOWLEDGE_PACKAGE_ID           = local.enrichment_release.package_id
-    PROMPT_ENRICHMENT_KNOWLEDGE_ARTIFACT_VERSION     = local.enrichment_release.artifact_version
-    PROMPT_ENRICHMENT_KNOWLEDGE_CONTRACT_VERSION     = "1.1.0"
-    PROMPT_ENRICHMENT_ACTIVE_RELEASE_PATH            = "/app/knowledge-release/active.json"
-    PROMPT_ENRICHMENT_VALIDATION_REPORT_PATH         = "/app/knowledge-release/validation-report.json"
-    PROMPT_ENRICHMENT_QUALIFICATION_CONTRACT_VERSION = "1.0.0"
-    PROMPT_ENRICHMENT_CANDIDATE_KIND                 = "PRODUCTION_INTENDED"
-    QUESTION_ARTIFACT_VERSION                        = "2.0.0"
-    RULES_ARTIFACT_VERSION                           = "2.0.0"
-    PROMPT_COMPLETION_ENABLED                        = "true"
-    PROMPT_COMPLETION_POLICY_PATH                    = "/app/data/completion/preprod-no-defaults-1.0.0.json"
-    PROMPT_COMPLETION_POLICY_SHA256                  = "223a8e9a3d6ca07ee0b516d36fce590f61b184699232234a1c241a00c695cf55"
+    PROMPT_ENRICHMENT_ENABLED       = "true"
+    QUESTION_ARTIFACT_VERSION       = "2.0.0"
+    RULES_ARTIFACT_VERSION          = "2.0.0"
+    PROMPT_COMPLETION_ENABLED       = "true"
+    PROMPT_COMPLETION_POLICY_PATH   = "/app/data/completion/preprod-no-defaults-1.0.0.json"
+    PROMPT_COMPLETION_POLICY_SHA256 = "223a8e9a3d6ca07ee0b516d36fce590f61b184699232234a1c241a00c695cf55"
   } : {})
 
   worker_environment = merge(local.database_env, {
@@ -195,10 +186,9 @@ resource "google_cloud_run_v2_service" "api" {
         !local.qwen_enabled && var.llm_control_enabled &&
         local.conversation.active_profile == "disabled" &&
         var.first_turn_knowledge_release_id != "" &&
-        can(regex("^[0-9a-f]{64}$", var.first_turn_knowledge_checksum)) &&
-        var.prompt_enrichment_release_json != ""
+        can(regex("^[0-9a-f]{64}$", var.first_turn_knowledge_checksum))
       )
-      error_message = "OpenAI conversation requires shared disabled bootstrap, exact KB2 id/checksum and retained enrichment release; direct Qwen is forbidden. Verify live model/KB2 before Admin activation."
+      error_message = "OpenAI conversation requires shared disabled bootstrap, exact published KB2 id/checksum; direct Qwen is forbidden. Verify live model/KB2 before Admin activation."
     }
     precondition {
       condition = alltrue([for p in local.conversation.profiles : p.engine != "openai" || (

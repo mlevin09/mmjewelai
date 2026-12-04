@@ -4,10 +4,11 @@ from copy import deepcopy
 from uuid import UUID
 
 from jewelai_domain.clarification_state import evidence_hash
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from .models import (
+    DesignSessionRow,
     EnrichmentCycleRow,
     FirstConversationTurnRow,
     InitialConversationTurnRow,
@@ -55,7 +56,18 @@ def read(repository, sid, oid):
         return _verified(row, sid, oid)
 
 
-def commit(repository, *, sid, oid, expected_revision_id, revision, message, payload, verify):
+def commit(
+    repository,
+    *,
+    sid,
+    oid,
+    expected_revision_id,
+    revision,
+    message,
+    payload,
+    verify,
+    preceding_revisions=(),
+):
     try:
         with repository._session_factory.begin() as db:
             session = db.scalar(repository._scoped_session_query(sid, oid).with_for_update())
@@ -94,12 +106,45 @@ def commit(repository, *, sid, oid, expected_revision_id, revision, message, pay
                 raise EnrichmentIntegrityError("Initial Message must equal the actual raw input")
             db.add(message)
             db.flush()
-            if revision.revision_id != expected_revision_id:
-                repository._validate_next_revision(parent, revision)
-                db.add(repository._revision_row(sid, revision))
+            chain = (
+                (*preceding_revisions, revision)
+                if revision.revision_id != expected_revision_id
+                else ()
+            )
+            if preceding_revisions and (len(preceding_revisions) != 1 or not chain):
+                raise EnrichmentIntegrityError("Only one exact State1.2 admission is permitted")
+            for next_revision in chain:
+                if parent.schema_version != next_revision.schema_version:
+                    from jewelai_domain.models_v1_1 import migrate_design_revision_to_v1_2
+
+                    exact = migrate_design_revision_to_v1_2(
+                        repository._domain_revision(parent),
+                        revision_id=next_revision.revision_id,
+                        created_at=next_revision.created_at,
+                        source=next_revision.event.source,
+                        reason=next_revision.event.reason,
+                    )
+                    if next_revision != exact or next_revision not in preceding_revisions:
+                        raise EnrichmentIntegrityError("Non-lossless schema transition")
+                else:
+                    repository._validate_next_revision(parent, next_revision)
+                parent = repository._revision_row(sid, next_revision)
+                db.add(parent)
                 db.flush()
-                session.current_revision_id = revision.revision_id
-            session.updated_at = message.created_at
+            updated = db.execute(
+                update(DesignSessionRow)
+                .where(
+                    DesignSessionRow.session_id == sid,
+                    DesignSessionRow.current_revision_id == expected_revision_id,
+                )
+                .values(
+                    current_revision_id=revision.revision_id,
+                    design_schema_version=revision.schema_version,
+                    updated_at=message.created_at,
+                )
+            )
+            if updated.rowcount != 1:
+                raise StaleRevisionError("Concurrent first-turn CAS failed")
             row = InitialConversationTurnRow(
                 session_id=sid,
                 organization_id=oid,

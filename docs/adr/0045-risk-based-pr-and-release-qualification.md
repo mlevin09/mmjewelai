@@ -85,3 +85,82 @@ positive and adversarial tests; future broader changes may still exceed the cap.
 PostgreSQL gate, exact collection/execution accounting, required checks, independent
 review and separate release qualification remain unchanged. Local routing success
 does not certify hosted CI, PostgreSQL or ST-01 product delivery.
+
+
+## Exact KB2 shipping-surface selection — 4 December 2026
+
+Context: the ST01/ST02 KB2-only source and output boundary removes runtime1.x
+loaders. Historical component unions consequently collect obsolete L/F fixture
+modules, while the live source/State, correction and completion invariants remain
+required. An import graph is triage, not evidence that every reachable test fails.
+
+Decision: keep historical mappings/components unchanged. An additive active-surface
+inventory names each historical target, its invariant/retirement disposition and
+current executable checks. Before using it, verify the complete reviewed
+baseline/current runtime and shipping pin pairs and the exact changed-path scope.
+Missing, altered, ambiguous or additional source/resource authority blocks all
+substitution. Unknown helper/test changes still pass through ordinary pair and
+declaration checks; direct changed tests are never filtered. The selection artifact
+retains the verification proof and every substitution, rather than reporting
+historical-only tests as passed. A fixture's reviewed additional source pair can
+name its own additional components; its original pair keeps its original owners.
+
+Current checks include real persisted KB2 source/Matrix and typed/group ownership,
+EN/RU clarification/reuse/conflict, KEEP/LOCK/CAS and raw-row rollback with a new
+interpreter, original RU J7 correction/output, provider identity/pending recovery,
+cutoff, published permission/pin and explicit retired-source rejection. Applicable
+pure guards and the disposable PG engine/checkpoint/migration retention fixture
+are extracted with unchanged assertion bodies; 1.x imports are not restored.
+
+Alternatives rejected: removing global safety, allowing broad path wildcards,
+keeping broken legacy imports on current trees, relabeling old receipts, or treating
+retirement as a successful historical test. Historical trees retain their existing
+regression owners. On a later base with the identical verified KB2 source/shipping
+basis, unrelated paths continue through ordinary ownership rather than the old
+transition SHA check. Unknown paths still block through that ownership; a changed
+KB2 core pin blocks all substitutions until its coverage is reviewed. Backend
+test-only changes use current safety on the same verified basis; CI-only stays CI-only.
+The existing 800-case guard, native collection/execution equality, Runtime API/Web
+identities, disposable PG gate and separate release qualification remain unchanged.
+No Full dispatch, permission/workflow change or product behavior change is included.
+
+
+### Story-focused inherited targets
+
+The native800-case limit is a safety ceiling, not a review scope. The initial
+679-case collection was not accepted as release-ready. For the pinned cutover,
+use named canonical group/lock, Parser lexical/ownership, role authority/locale,
+and selector failure/historical/future-base controls in place of whole unchanged
+Domain/Parser/CI matrices. Keep current role HTTP/PG cases and every direct changed
+test obligation; do not disguise omissions as retirement or direct-test exemptions.
+If direct additions themselves exceed the authorized Story evidence, test-only
+packaging/duplication must be resolved in their owning paths before calling the
+selection ready. A passing budget alone is never that approval.
+
+### Unpublished duplicate test packaging — 4 December 2026
+
+The CI-only size boundary is superseded by explicit permission to review the new,
+unpublished test additions. Historical test files, runtime and role imports stay
+unchanged. Remove the copied provider endpoint/profile/configuration matrices:
+their configuration classes and profile implementation are unchanged at the
+reviewed cutover, now checked by an exact source-unit regression. Their original
+historical checks remain in place. Retain one KB2 output-validation boundary for
+each provider (identity, truncation, tool output, invalid DTO, permission error,
+no retry/write or private logging), plus actual EN/RU pending-reply recovery.
+
+Replace the copied reply-phrase/outcome Cartesian matrix with one bounded guard
+per locale and affected behavior: positive value-bound commit acknowledgement,
+and no question after closed outcomes. Every critical negated/uncertain/
+conditional/question-shaped acknowledgement remains rejected. Keep generic
+priority/protection, actual old-session and boundary/new-session cutoff checks,
+and explicit UTC configuration validation. These remain naturally collected
+executable tests; no direct-test exclusion or dormant helper is introduced.
+
+The extra unpublished single-metal correction journey duplicates the stronger
+EN/RU multistone correction/reload and retained-question applicability journey.
+Only that duplicate is removed. Keep original mixed-stone/typed18K evidence,
+neutral groups, exact send retry, all-row rollback, source/tenant/protection,
+current completion/output and guarded PostgreSQL checks. Scope is justified by
+changed branches, not by the800 ceiling. Report primary Story journeys separately
+from named safety and required-check controls; do not call the native case count
+a count of all adversarial inputs asserted inside a guard.

@@ -11,155 +11,14 @@ import re
 from dataclasses import dataclass
 
 import httpx
-from jewelai_parser.knowledge_matcher import KnowledgeLibraryMatcher
+
+# Superseded provider-specific Knowledge1 source inference is retired.
+from jewelai_domain.retired_knowledge import retired_knowledge
 
 from .conversation_model import UntrustedConversationDraft
 from .conversation_qwen import ConversationProviderError, QwenConversationAdapter
-from .semantic_proposal import SourceSpan
 
-
-def refine_metal_sources(proposal, *, text, parsed, runtime, locale):
-    """Narrow an OpenAI compound quote using independent exact source evidence.
-
-    Runs after both interpreters, never feeds Parser answers to the model. Only
-    a unique DIRECT material subspan in an adjacent body color/material phrase
-    qualifies. SO still proves intent, ownership, conflicts and State authority.
-    Retained proposals carry the exact narrowed span; historical readers do not
-    rerun this authoring correction or change any previous decision/hash.
-    """
-    if parsed is None or parsed.original_text != text:
-        return proposal
-    matcher = KnowledgeLibraryMatcher(runtime)
-
-    def direct(candidate, kind):
-        match = matcher.match(candidate.evidence.text, locale=locale)
-        return (
-            match.outcome == "resolved"
-            and match.candidate.mapping_mode == "DIRECT"
-            and candidate.normalized_values == (match.candidate.concept_id,)
-            and any(
-                c.concept_id == match.candidate.concept_id and c.kind == kind
-                for c in runtime.domain_knowledge
-            )
-        )
-
-    changes = []
-    for change in proposal.changes:
-        phrase = change.source_phrase
-        if (
-            change.target not in {"metal.material", "metal.color"}
-            or change.component != "product_body"
-            or change.operation != "set"
-            or change.unit is not None
-            or change.quantity_scope is not None
-            or phrase is None
-        ):
-            changes.append(change)
-            continue
-        hits = tuple(re.finditer(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)", text))
-        if len(hits) != 1:
-            # A color term may also describe the rendering background. Locate
-            # the product-body color only when a UNIQUE source-quoted metal
-            # material contains the independently matched adjacent color+metal
-            # pair. Never choose the first repeated word by position.
-            matched = set()
-            if change.target == "metal.color":
-                for sibling in proposal.changes:
-                    if (
-                        sibling.target != "metal.material"
-                        or sibling.component != "product_body"
-                        or sibling.source_phrase is None
-                    ):
-                        continue
-                    quote_hits = tuple(re.finditer(re.escape(sibling.source_phrase), text))
-                    if len(quote_hits) != 1:
-                        continue
-                    quote = quote_hits[0]
-                    colors = [
-                        c
-                        for c in parsed.candidates
-                        if c.target == "metal.color"
-                        and c.subject == "product_body"
-                        and c.normalized_values == (change.value,)
-                        and quote.start() <= c.evidence.start < c.evidence.end <= quote.end()
-                        and direct(c, "metal_color")
-                    ]
-                    materials = [
-                        c
-                        for c in parsed.candidates
-                        if c.target == "metal.material"
-                        and c.subject == "product_body"
-                        and c.normalized_values == (sibling.value,)
-                        and quote.start() <= c.evidence.start < c.evidence.end <= quote.end()
-                        and direct(c, "metal_material")
-                    ]
-                    for color in colors:
-                        for material in materials:
-                            if (
-                                color.evidence.end < material.evidence.start
-                                and text[color.evidence.end : material.evidence.start].isspace()
-                                and material.evidence.end == quote.end()
-                                and color.evidence.text.casefold() == phrase.casefold()
-                            ):
-                                matched.add(
-                                    (color.evidence.start, color.evidence.end, color.evidence.text)
-                                )
-            if len(matched) == 1:
-                start, end, raw = next(iter(matched))
-                change = change.model_copy(
-                    update={
-                        "source": SourceSpan(start=start, end=end, text=raw),
-                        "source_phrase": None,
-                    }
-                )
-            changes.append(change)
-            continue
-        quote = hits[0]
-        candidates = [
-            c
-            for c in parsed.candidates
-            if c.subject == "product_body"
-            and c.certainty == "explicit"
-            and quote.start() <= c.evidence.start < c.evidence.end <= quote.end()
-            and text[c.evidence.start : c.evidence.end] == c.evidence.text
-        ]
-        # Both sides must independently match exactly, in the same product
-        # body. This is evidence narrowing, not Parser-led value invention.
-        paired = set()
-        for color in candidates:
-            if color.target != "metal.color" or not direct(color, "metal_color"):
-                continue
-            for material in candidates:
-                if material.target != "metal.material" or not direct(material, "metal_material"):
-                    continue
-                if (
-                    (
-                        color.evidence.start == quote.start()
-                        or bool(
-                            re.fullmatch(
-                                r"\s*\d{1,2}\s*(?:k|kt|karat)\s+",
-                                text[quote.start() : color.evidence.start],
-                                re.I,
-                            )
-                        )
-                    )
-                    and material.evidence.end == quote.end()
-                    and color.evidence.end < material.evidence.start
-                    and text[color.evidence.end : material.evidence.start].isspace()
-                ):
-                    owner = material if change.target == "metal.material" else color
-                    if owner.normalized_values == (change.value,):
-                        paired.add((owner.evidence.start, owner.evidence.end, owner.evidence.text))
-        if len(paired) == 1:
-            start, end, term = next(iter(paired))
-            change = change.model_copy(
-                update={
-                    "source_phrase": None,
-                    "source": SourceSpan(start=start, end=end, text=term),
-                }
-            )
-        changes.append(change)
-    return proposal.model_copy(update={"changes": tuple(changes)})
+refine_metal_sources = retired_knowledge
 
 
 @dataclass(frozen=True)
@@ -221,6 +80,10 @@ class OpenAIConversationConfig:
         return self.model
 
 
+def data_contract(context):
+    return json.loads(context.turn_binding_json).get("contract_version")
+
+
 class OpenAIConversationAdapter(QwenConversationAdapter):
     """Reuse source phrases, SemanticProposal validation and exact returned-model check."""
 
@@ -261,103 +124,12 @@ class OpenAIConversationAdapter(QwenConversationAdapter):
     def _payload(self, system, data, *, phase, schema):
         if "clarification_round" in data:
             pass  # Shared ST-02 contract supplies its own bounded prompt; no ST-01 additions.
-        elif phase == "meaning":
+        elif data.get("input_contract") == "jewelai.us01.first-turn/3.0.0":
             system += (
-                " Canonical jewelry_type is earrings (plural), never earring. "
-                "White gold is metal.material gold and metal.color white; quote each separately. "
-                "Sapphire is stone.material sapphire. These are translations, not defaults. "
-                "Only include them when explicitly stated. No inferred component or allocation."
+                " Preserve typed values and neutral source group identity. Candidate outcomes"
+                " distinguish saved, unresolved and coverage; never claim unresolved values "
+                "were saved."
             )
-        elif "state" in data:
-            system += (
-                " Never mix source-only gemstones, cuts, purity, rendering "
-                "or style with committed design facts. "
-                "For unaccepted facts use 'You mentioned' / 'Вы упомянули'; "
-                "never saved or selected. "
-                "Use concrete jewelry terms, not 'all/everything saved', and never claim "
-                "confirmation or locking unless state marks the facts confirmed or locked. "
-                "Introduce unaccepted facts as 'mentioned' / 'упомянули'; never saved or selected. "
-                "Do not attach source-only stones to the saved-facts sentence. "
-                "Mention only source-backed counts, never divide them or assert an allocation. "
-                "Keep this turn to acknowledgment and that question; no extra properties/advice. "
-                "Never state that a source-only stone type or quantity is part "
-                "of a selected or saved design. Do not copy sample quantities "
-                "or specific gemstone details from instructions. "
-                "Do not reuse illustrative jewelry facts or quantities from instructions. "
-                "The acknowledgement and source-only sentence MUST be separate."
-            )
-            if data.get("state"):
-                system += (
-                    " The committed State contains saved design facts. Start with "
-                    "ONE short sentence acknowledging ONLY the saved jewelry type "
-                    "and body-metal material/color. Any unsaved gemstones must appear "
-                    "in a SECOND sentence introduced as merely mentioned. "
-                    "NEVER say that no design facts were saved."
-                )
-            else:
-                system += (
-                    " The committed State is EMPTY; this turn is only a question "
-                    "or an uncommitted source description, not a selected design. "
-                    "Start with a neutral acknowledgment of the user's question "
-                    "or idea WITHOUT naming any uncommitted jewelry type, material, "
-                    "or metal color; they do NOT exist in State and cannot be "
-                    "presented as selected. "
-                    "In a SECOND separate sentence, use 'You mentioned' "
-                    "(English) or 'Вы упомянули' (Russian) to refer ONLY to "
-                    "source-backed gemstone materials and an explicit source count. "
-                    "Do not attach source-only stones to a product or body metal. "
-                    "If you ask about stone quantity scope, refer only to "
-                    "generic parts or a pair, never to an uncommitted jewelry noun. "
-                    "Do not claim any design fact is saved or selected."
-                )
-            if data.get("locale") == "en":
-                system += (
-                    " Reply entirely in English with English vocabulary and "
-                    "sentences. Never produce Cyrillic or Russian words."
-                )
-            elif data.get("locale") == "ru":
-                system += (
-                    " Reply entirely in Russian with Russian sentences, "
-                    "retaining source jewelry terms only when necessary."
-                )
-            # Count instructions must be driven by this turn's retained,
-            # source-backed observations, not an example number or LLM guess.
-            source_details = data.get("arbitration", {}).get("source_only_details", [])
-            has_source_count = any(
-                type(detail.get("count")) is int
-                for detail in source_details
-                if isinstance(detail, dict)
-            )
-            if has_source_count:
-                system += (
-                    " This actual user input contains an explicit stone count. "
-                    "The required clarification is about quantity SCOPE, NOT placement. "
-                    "CRITICAL: the text field is INVALID unless the LAST SENTENCE "
-                    "is a direct quantity-scope QUESTION ending with '?'. "
-                    "That question MUST explicitly contrast the whole PAIR "
-                    "versus EACH component, without asserting an allocation. "
-                    "Never stop after acknowledging the user or mentioning stones; "
-                    "always write the question as the final sentence. "
-                )
-                if data.get("state"):
-                    system += (
-                        " For saved earrings you may use 'earring' in that question "
-                        "because the product type belongs to committed State."
-                    )
-                else:
-                    system += (
-                        " No product type is accepted in State. Do NOT name earrings, "
-                        "rings or any jewelry type in the quantity question. "
-                        "Use only generic 'each part' / 'каждая часть' versus "
-                        "'the pair' / 'пара', without inventing extra counts."
-                    )
-            else:
-                system += (
-                    " No stone count is source-backed in this user input. "
-                    "Never invent or mention a quantity or ask about PAIR-versus-EACH "
-                    "allocation of a non-existent count. "
-                    "Ask about stone arrangement without numbers when applicable."
-                )
         return {
             "model": self.config.request_model,
             "messages": [
@@ -406,7 +178,11 @@ class OpenAIConversationAdapter(QwenConversationAdapter):
                 text=raw["text"],
                 provider=self.config.provider,
                 model=self.config.model,
-                prompt_version="jewelai.us01.reply/1.0.0",
+                prompt_version=(
+                    "jewelai.us01.reply/2.0.0"
+                    if data_contract(context) == "jewelai.us01.first-turn/3.0.0"
+                    else "jewelai.us01.reply/1.0.0"
+                ),
             )
 
         return self._observed("reply_rewrite", context, rewrite)

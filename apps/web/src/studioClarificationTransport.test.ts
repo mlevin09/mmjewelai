@@ -60,4 +60,41 @@ describe("ST-02 versioned API transport", () => {
       request_id: "first-turn-id",
     });
   });
+  it.each([
+    ["en", "18 karat"],
+    ["ru", "18 карат"],
+  ])(
+    "formats a canonical typed purity after read and reload (%s)",
+    async (locale, label) => {
+      const response = {
+        schema_version: "1.0.0",
+        revision_id: "saved",
+        locale,
+        saved_details: [
+          {
+            target: "metal.purity",
+            label: "Purity",
+            value: { value: 18, unit: "karat" },
+          },
+        ],
+      };
+      const client = {
+        path: "/v1/sessions/pilot/prompt-enrichment",
+        organizationId: "org",
+        api: { request: vi.fn().mockResolvedValue(response) },
+      } as unknown as EnrichmentClient;
+      for (let load = 0; load < 2; load++) {
+        const view = await studioClarificationTransport(client).read(
+          new AbortController().signal,
+        );
+        expect(view.saved).toEqual([
+          { field: "metal.purity", label: "Purity", value: label },
+        ]);
+      }
+      expect(response.saved_details[0]?.value).toEqual({
+        value: 18,
+        unit: "karat",
+      });
+    },
+  );
 });

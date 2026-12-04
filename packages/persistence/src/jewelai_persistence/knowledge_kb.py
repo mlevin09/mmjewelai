@@ -1497,6 +1497,39 @@ class KnowledgeApi:
 
         return self._read(run)
 
+    def read_terminology(self, release_id: str) -> list[dict]:
+        """Internal lexical projection of exact published term revisions; grants no action."""
+
+        def run(session):
+            self._authorize(session, "resolve")
+            self._release(session, release_id)
+            rows = session.execute(
+                select(KbTermRevisionRow, KbEntityRow.entity_type)
+                .join(
+                    KbReleaseArtifactRow,
+                    (KbReleaseArtifactRow.object_revision_id == KbTermRevisionRow.term_revision_id)
+                    & (KbReleaseArtifactRow.object_kind == "term"),
+                )
+                .join(KbEntityRow, KbEntityRow.entity_id == KbTermRevisionRow.entity_id)
+                .where(KbReleaseArtifactRow.release_id == release_id)
+                .order_by(KbTermRevisionRow.term_revision_id)
+            ).all()
+            return [
+                dict(
+                    entity_id=t.entity_id,
+                    entity_type=kind,
+                    term_id=t.term_id,
+                    term_revision_id=t.term_revision_id,
+                    text=t.text,
+                    lang=t.lang,
+                    is_preferred=t.is_preferred,
+                    review_status=t.review_status,
+                )
+                for t, kind in rows
+            ]
+
+        return self._read(run)
+
     def resolve_terms(
         self, text_value: str, release_id: str, lang: str | None = None, purpose: str = "resolve"
     ) -> ResolveResult:

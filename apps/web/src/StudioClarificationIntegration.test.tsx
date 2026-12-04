@@ -1,4 +1,11 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NaturalTurnPilot } from "./NaturalTurnPilot";
@@ -40,6 +47,25 @@ describe("ST-02 in the existing Studio conversation", () => {
       revision_id: "r1",
       saved_details: [
         { target: "metal.material", label: "Metal", value: "Gold" },
+        {
+          target: "metal.purity",
+          label: "Purity",
+          value: { value: 18, unit: "karat" },
+        },
+        ...[
+          ["source_sapphire", "sapphire", "oval"],
+          ["source_round", "diamond", "round"],
+          ["source_pear", "diamond", "pear"],
+        ].flatMap(([id, material, shape]) =>
+          ["material", "shape"].map((field) => {
+            const target = `stone_groups.${id}.stones.${field}`;
+            return {
+              target,
+              label: target,
+              value: field === "shape" ? shape : material,
+            };
+          }),
+        ),
       ],
       question: {
         id: "q1",
@@ -64,16 +90,21 @@ describe("ST-02 in the existing Studio conversation", () => {
       question: null,
       reply: { origin: "model", text: "Your attachment is saved." },
     };
+    let finishSend!: (view: typeof after) => void;
+    const inFlight = new Promise<typeof after>((resolve) => {
+      finishSend = resolve;
+    });
     const request = vi
       .fn<(path: string, options: RequestInit) => Promise<unknown>>()
       .mockResolvedValueOnce(before)
-      .mockResolvedValueOnce(after);
+      .mockReturnValueOnce(inFlight);
     const client = {
       path: "/v1/sessions/session/prompt-enrichment",
       organizationId: "org",
       sessionId: "session",
       api: { request },
     } as unknown as EnrichmentClient;
+    const onViewCurrent = vi.fn().mockResolvedValue(undefined);
     render(
       <MemoryRouter>
         <NaturalTurnPilot
@@ -88,19 +119,43 @@ describe("ST-02 in the existing Studio conversation", () => {
             options: [],
           }}
           onClose={vi.fn()}
-          onViewCurrent={vi.fn().mockResolvedValue(undefined)}
+          onViewCurrent={onViewCurrent}
         />
       </MemoryRouter>,
     );
     expect(
       await screen.findByText("A piece in white gold, please."),
     ).toBeInTheDocument();
+    expect(await screen.findByText("18 karat")).toBeInTheDocument();
+    const groups = screen.getAllByRole("region", { name: /^Stone group / });
+    expect(groups).toHaveLength(3);
+    expect(within(groups[0]!).getByText("oval")).toBeInTheDocument();
+    expect(within(groups[1]!).getByText("round")).toBeInTheDocument();
+    expect(within(groups[2]!).getByText("pear")).toBeInTheDocument();
+    expect(screen.queryByText(/source_sapphire/)).not.toBeInTheDocument();
     const list = await screen.findByRole("combobox");
     const composer = screen.getByRole("textbox");
+    const viewDesign = screen.getByRole("button", {
+      name: "View saved design",
+    });
+    const send = screen.getByRole("button", { name: /^Send$/ });
+    expect(viewDesign).toBeEnabled();
+    fireEvent.change(composer, { target: { value: "An unsent draft" } });
+    expect(viewDesign).toBeDisabled();
+    fireEvent.click(viewDesign);
+    expect(composer).toHaveValue("An unsent draft");
+    fireEvent.change(composer, { target: { value: "" } });
+    expect(viewDesign).toBeEnabled();
     expect(list).toHaveValue("");
     fireEvent.change(list, { target: { value: "option-a" } });
     expect(request).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: /^Send$/ }));
+    expect(viewDesign).toBeDisabled();
+    fireEvent.click(viewDesign);
+    expect(onViewCurrent).not.toHaveBeenCalled();
+    fireEvent.click(send);
+    expect(viewDesign).toBeDisabled();
+    expect(composer).toBeDisabled();
+    finishSend(after);
     expect(
       await screen.findByText("Your attachment is saved."),
     ).toBeInTheDocument();
@@ -126,5 +181,17 @@ describe("ST-02 in the existing Studio conversation", () => {
     });
     expect(screen.getByRole("textbox")).toBe(composer);
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(screen.getByText("18 karat")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Continue with my design" }),
+    ).not.toBeInTheDocument();
+    await waitFor(() => expect(viewDesign).toBeEnabled());
+    expect(viewDesign.closest("form")).toBeNull();
+    expect(
+      screen.getByRole("region", { name: "Verified first turn" }),
+    ).toContainElement(viewDesign);
+    fireEvent.click(viewDesign);
+    await waitFor(() => expect(onViewCurrent).toHaveBeenCalledOnce());
+    expect(request).toHaveBeenCalledTimes(2);
   });
 });

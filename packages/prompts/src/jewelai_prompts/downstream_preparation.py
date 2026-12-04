@@ -14,14 +14,14 @@ from enum import StrEnum
 from typing import Annotated, Literal
 from uuid import UUID
 
-from jewelai_domain.knowledge_policy import (
+from jewelai_domain.models import ImmutableModel
+from jewelai_domain.models_v1_1 import AnyDesignRevision
+from jewelai_domain.rules import ReadyDecision, RuleDecision
+from jewelai_domain.state_policy import (
     PreservationIntent,
     RuntimeProvenance,
     RuntimeSemanticState,
 )
-from jewelai_domain.models import ImmutableModel
-from jewelai_domain.models_v1_1 import AnyDesignRevision
-from jewelai_domain.rules import ReadyDecision, RuleDecision
 from pydantic import (
     AwareDatetime,
     Field,

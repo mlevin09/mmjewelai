@@ -86,3 +86,13 @@ Regenerate schema.json using the documented exporter, review the diff, and run p
 The tests compare the committed schema with generated output, validate shared fixtures independently,
 and exercise transition/semantic rules. Pydantic upgrades that change generated schema require review.
 See [ADR 0005](../../docs/adr/0005-domain-contract-revisions.md) for the design decision.
+
+## Owner-approved additive State1.2 candidate
+
+[Contract1.2](contract-v1.2.0.json) and [schema1.2](schema-v1.2.0.json) add neutral
+`stone_groups` without changing existing1.0/1.1 field definitions. Each stable `group_id`
+has `stones:StoneV1_1` and optional `quantity:State[StoneQuantity]`. No count or center/side
+location is inferred. Only a new accepted transaction can append a lossless upgrade;
+old snapshots/receipts are never rewritten. See [ADR0054](../../docs/adr/0054-kb2-only-input-and-neutral-stones.md)
+and the [HTTP/projection interface](../first-turn/kb2-state12.md). These are local candidate
+contracts, not professional catalog qualification or release acceptance.

@@ -1,4 +1,4 @@
-import { ApiClient } from "./api";
+import { ApiClient, ApiError } from "./api";
 import type { DesignRevision, Session } from "./types";
 
 export type Decision =
@@ -66,13 +66,73 @@ export interface EnrichmentState {
     };
   };
 }
-export interface Conversation {
+export interface Kb2Frame {
+  source_contract: "jewelai.kb2.native/1.0.0";
+  first_turn_hash: string;
+  round_hashes: string[];
+  revision_id: string;
+  revision_sha256: string;
+  native_cycle_id: string | null;
+  sequence: number;
+  history_root_sha256: string;
+}
+
+export interface Kb2Question {
+  id: string;
+  target: string;
+  text: string;
+  options: { id: string; label: string }[];
+  can_skip: boolean;
+}
+
+export interface Kb2PendingChange {
+  intent_id: string;
+  offer_id: string;
+  target: string;
+  value: unknown;
+}
+
+export interface Kb2ResumeCause {
+  cause_id: string;
+  resume_kind: "KEEP_RELEASE" | "NATIVE";
+  target: string;
+}
+
+export interface Kb2Completion {
+  schema_version: "4.0.0";
+  current_frame: Kb2Frame;
+  status: "EDITING" | "FINAL";
+  final_output: {
+    source_frame: Kb2Frame;
+    prompt_text: string;
+    readiness: string;
+  } | null;
+}
+
+export interface Kb2EnrichmentState {
+  schema_version: "4.0.0";
+  contract_profile: "jewelai.kb2.native/1.0.0";
+  current_frame: Kb2Frame;
+  description: string;
+  question?: Kb2Question | null;
+  pending?: Kb2PendingChange[];
+  resumable?: Kb2ResumeCause[];
+  capabilities: {
+    correct: boolean;
+    clarify: boolean;
+    resume: boolean;
+    final_output: boolean;
+    complete: boolean;
+  };
+}
+
+export interface Conversation<State = EnrichmentState> {
   schema_version: "1.0.0";
   session_id: string;
   revision: Omit<DesignRevision, "schema_version"> & {
-    schema_version: "1.0.0" | "1.1.0";
+    schema_version: "1.0.0" | "1.1.0" | "1.2.0";
   };
-  state: EnrichmentState | null;
+  state: State | null;
   events: {
     event_id: string;
     kind: "user" | "question" | "decision";
@@ -82,6 +142,10 @@ export interface Conversation {
     message_id: string | null;
   }[];
 }
+export type StudioConversation = Conversation<
+  EnrichmentState | Kb2EnrichmentState
+>;
+
 /** Immutable ST-01 receipt; never substitute its historical facts for current State. */
 export interface FirstTurnRead {
   schema_version: "1.0.0";
@@ -200,6 +264,23 @@ export interface CompletionResult {
 }
 export type CompletionView = CompletionContext | CompletionResult;
 
+type PendingKb2Command = {
+  fingerprint: string;
+  route: string;
+  body: {
+    schema_version: "4.0.0";
+    source_mode: "inline-content/1.0.0";
+    request_id: string;
+    message_id: string;
+    content: string;
+    expected_head: Kb2EnrichmentState["current_frame"];
+  };
+  responseReceived: boolean;
+};
+
+export class PendingKb2RetryRequired extends Error {}
+export class PendingKb2StorageUnavailable extends Error {}
+
 /** Wire existing server commands; never interpret text or compute authority/hash evidence. */
 export class EnrichmentClient {
   readonly path: string;
@@ -207,11 +288,21 @@ export class EnrichmentClient {
     readonly api: ApiClient,
     readonly organizationId: string,
     readonly sessionId: string,
+    principalScope?: string,
   ) {
     this.path = `/v1/sessions/${sessionId}/prompt-enrichment`;
+    this.pendingStorageKey = principalScope
+      ? "jewelai.kb2.pending:" +
+        JSON.stringify([
+          api.requestOrigin,
+          principalScope,
+          organizationId,
+          sessionId,
+        ])
+      : null;
   }
   read() {
-    return this.api.request<Conversation>(`${this.path}/conversation`, {
+    return this.api.request<StudioConversation>(`${this.path}/conversation`, {
       organizationId: this.organizationId,
     });
   }
@@ -232,9 +323,181 @@ export class EnrichmentClient {
       body: JSON.stringify(body),
     });
   }
-  async send(session: Session, snapshot: Conversation, content: string) {
-    const message = await this.message(content);
+  private pendingKb2Command: PendingKb2Command | null = null;
+  private readonly pendingStorageKey: string | null;
+
+  private readPendingKb2(): PendingKb2Command | null {
+    if (!this.pendingKb2Command && this.pendingStorageKey) {
+      try {
+        const raw = sessionStorage.getItem(this.pendingStorageKey);
+        if (raw) {
+          const p = JSON.parse(raw) as PendingKb2Command;
+          const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+          if (
+            typeof p?.route === "string" &&
+            /^(corrections|clarification-answers|completions|clarifications\/[A-Za-z0-9%_-]+\/resume)$/.test(
+              p.route,
+            ) &&
+            typeof p.fingerprint === "string" &&
+            p.body?.schema_version === "4.0.0" &&
+            p.body.source_mode === "inline-content/1.0.0" &&
+            p.body.expected_head?.source_contract ===
+              "jewelai.kb2.native/1.0.0" &&
+            uuid.test(p.body.request_id) &&
+            uuid.test(p.body.message_id) &&
+            typeof p.body.content === "string"
+          ) {
+            // The server still authenticates the principal and verifies the exact frame.
+            this.pendingKb2Command = { ...p, responseReceived: false };
+          }
+        }
+      } catch {
+        // Do not write a new command without durable tab storage below.
+      }
+    }
+    return this.pendingKb2Command;
+  }
+
+  hasPendingKb2Command() {
+    return this.readPendingKb2() !== null;
+  }
+
+  private clearPendingKb2Command() {
+    if (this.pendingStorageKey)
+      sessionStorage.removeItem(this.pendingStorageKey);
+    this.pendingKb2Command = null;
+  }
+
+  confirmKb2CommandPresented() {
+    if (this.pendingKb2Command?.responseReceived) this.clearPendingKb2Command();
+  }
+
+  private async postPendingKb2(pending: PendingKb2Command) {
+    try {
+      const result = await this.post(pending.route, pending.body);
+      pending.responseReceived = true;
+      return result;
+    } catch (error) {
+      if (
+        error instanceof ApiError &&
+        [400, 409, 422].includes(error.status) &&
+        this.pendingKb2Command === pending
+      ) {
+        this.clearPendingKb2Command();
+      }
+      throw error;
+    }
+  }
+
+  async retryPendingKb2() {
+    const pending = this.readPendingKb2();
+    if (!pending) throw new Error("No pending KB2 command");
+    const result = await this.postPendingKb2(pending);
+    return {
+      result,
+      nativeAnswer:
+        pending.route === "clarification-answers" &&
+        "question_id" in pending.body,
+    };
+  }
+
+  private async kb2Command(
+    state: Kb2EnrichmentState,
+    capability: "correct" | "clarify" | "resume" | "complete",
+    route: string,
+    content: string,
+    extra: object = {},
+  ) {
+    const fingerprint = JSON.stringify([route, content, extra]);
+    const existing = this.readPendingKb2();
+    if (existing) {
+      if (existing.fingerprint !== fingerprint)
+        throw new PendingKb2RetryRequired();
+      // Replay is checked before CAS; keep the original frame across refresh or reload.
+      return this.postPendingKb2(existing);
+    }
+    if (
+      state.contract_profile !== "jewelai.kb2.native/1.0.0" ||
+      !state.capabilities[capability]
+    ) {
+      throw new Error("The required KB2 command capability is unavailable");
+    }
+    const pending: PendingKb2Command = {
+      route,
+      fingerprint,
+      responseReceived: false,
+      body: {
+        schema_version: "4.0.0",
+        request_id: crypto.randomUUID(),
+        message_id: crypto.randomUUID(),
+        expected_head: state.current_frame,
+        source_mode: "inline-content/1.0.0",
+        content,
+        ...extra,
+      },
+    };
+    if (this.pendingStorageKey) {
+      try {
+        sessionStorage.setItem(this.pendingStorageKey, JSON.stringify(pending));
+      } catch {
+        throw new PendingKb2StorageUnavailable();
+      }
+    }
+    this.pendingKb2Command = pending;
+    return this.postPendingKb2(pending);
+  }
+
+  answerKb2(
+    state: Kb2EnrichmentState,
+    content: string,
+    answer: {
+      decision: "SELECT_OPTION" | "SKIP" | "UNKNOWN" | "ACCEPT" | "REJECT";
+      question_id?: string;
+      selected_option_id?: string;
+      offer_id?: string;
+    },
+  ) {
+    return this.kb2Command(
+      state,
+      "clarify",
+      "clarification-answers",
+      content,
+      answer,
+    );
+  }
+
+  resumeKb2(state: Kb2EnrichmentState, cause: Kb2ResumeCause, content: string) {
+    return this.kb2Command(
+      state,
+      "resume",
+      `clarifications/${encodeURIComponent(cause.cause_id)}/resume`,
+      content,
+      {
+        resume_kind: cause.resume_kind,
+        cause_id: cause.cause_id,
+      },
+    );
+  }
+
+  completeKb2(state: Kb2EnrichmentState, choice: "YES" | "NO") {
+    return this.kb2Command(state, "complete", "completions", choice, {
+      anything_else: choice,
+    });
+  }
+
+  currentKb2Completion() {
+    return this.api.request<Kb2Completion>(`${this.path}/completions/current`, {
+      organizationId: this.organizationId,
+      cache: "no-store",
+    });
+  }
+
+  async send(session: Session, snapshot: StudioConversation, content: string) {
     const s = snapshot.state;
+    if (s?.schema_version === "4.0.0") {
+      return this.kb2Command(s, "correct", "corrections", content);
+    }
+    const message = await this.message(content);
     if (!s)
       return this.post("initial", {
         ...(session.artifacts.questions === "2.0.0"
@@ -267,7 +530,7 @@ export class EnrichmentClient {
     );
   }
   startNaturalTurn(
-    snapshot: Conversation,
+    snapshot: Pick<StudioConversation, "revision">,
     originalText: string,
     turnId: string,
     selection?: string,
@@ -294,7 +557,10 @@ export class EnrichmentClient {
       cache: "no-store",
     });
   }
-  async startFirstTurn(snapshot: Conversation, content: string) {
+  async startFirstTurn(
+    snapshot: Pick<StudioConversation, "revision">,
+    content: string,
+  ) {
     const message = await this.api.request<{ message_id: string }>(
       `${this.path}/first-turn/messages`,
       {

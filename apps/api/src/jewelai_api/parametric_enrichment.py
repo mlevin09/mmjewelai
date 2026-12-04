@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 
-from jewelai_domain.knowledge_base import (
+from jewelai_domain.knowledge_record_parametric import (
     EstimateKind,
     ParametricKnowledgeBundle,
     ReviewStatus,

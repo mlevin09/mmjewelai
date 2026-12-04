@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "./api";
 import {
   StudioClarificationRound,
+  type ClarificationExitBlock,
   type ClarificationInput,
   type ClarificationView,
 } from "./StudioClarificationRound";
@@ -19,9 +20,11 @@ export interface StudioClarificationTransport {
 export function StudioClarificationController({
   transport,
   locale,
+  onExitBlockChange,
 }: {
   transport: StudioClarificationTransport;
   locale: "en" | "ru";
+  onExitBlockChange?: (block: ClarificationExitBlock) => void;
 }) {
   const [view, setView] = useState<ClarificationView | null>(null);
   const [status, setStatus] = useState<
@@ -111,6 +114,7 @@ export function StudioClarificationController({
           view={view}
           locale={locale}
           onSubmit={submit}
+          onExitBlockChange={onExitBlockChange}
           onRetryDelivery={
             transport.retryDelivery
               ? async (id) => {

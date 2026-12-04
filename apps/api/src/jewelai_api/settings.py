@@ -12,11 +12,6 @@ from uuid import UUID
 from jewelai_assets_gcs import GcsAssetStorageConfig
 from jewelai_auth_identity_platform import IdentityPlatformConfig
 from jewelai_auth_oidc import OidcJwtConfig
-from jewelai_domain import (
-    KNOWLEDGE_RELEASE_QUALIFICATION_VERSION,
-    KnowledgeReleaseCandidateKind,
-    KnowledgeReleaseCandidateSelection,
-)
 from jewelai_generation_queue_gcp import CloudTasksGenerationConfig
 from jewelai_text_understanding_google import GoogleTextUnderstandingConfig
 
@@ -44,31 +39,13 @@ class ArtifactVersions:
 
 @dataclass(frozen=True)
 class PromptEnrichmentRuntimeConfig:
-    """Exact, explicitly enabled release selection for controlled composition."""
+    """KB2-only runtime. Release/checksum are the existing explicit FIRST_TURN pins."""
 
-    artifact_root: Path
-    candidate: KnowledgeReleaseCandidateSelection
-    active_release_path: Path
-    validation_report_path: Path
-    qualification_contract_version: str
-    knowledge_contract_version: str
+    knowledge_contract_version: str = "2.0.0"
 
-    def __post_init__(self) -> None:
-        if self.knowledge_contract_version not in {"1.0.0", "1.1.0"}:
-            raise ValueError("Unsupported Knowledge contract version")
-        if not isinstance(self.candidate, KnowledgeReleaseCandidateSelection):
-            raise ValueError("Prompt Enrichment candidate selection must be typed and complete")
-        if not all(
-            isinstance(path, Path)
-            for path in (
-                self.artifact_root,
-                self.active_release_path,
-                self.validation_report_path,
-            )
-        ):
-            raise ValueError("Prompt Enrichment artifact and evidence locations must be paths")
-        if self.qualification_contract_version != KNOWLEDGE_RELEASE_QUALIFICATION_VERSION:
-            raise ValueError("PROMPT_ENRICHMENT_QUALIFICATION_CONTRACT_VERSION is unsupported")
+    def __post_init__(self):
+        if self.knowledge_contract_version != "2.0.0":
+            raise ValueError("Only published PostgreSQL Knowledge 2.0 is supported")
 
 
 @dataclass(frozen=True)
@@ -186,12 +163,9 @@ class RuntimeSettings:
         if (
             self.environment == "production"
             and self.prompt_enrichment is not None
-            and self.prompt_enrichment.candidate.kind
-            != KnowledgeReleaseCandidateKind.PRODUCTION_INTENDED
+            and not self.first_turn_knowledge_checksum
         ):
-            raise ValueError(
-                "Production Prompt Enrichment composition requires a PRODUCTION_INTENDED candidate"
-            )
+            raise ValueError("Production KB2 requires an explicit published manifest checksum")
 
     @classmethod
     def from_environment(
@@ -393,40 +367,9 @@ def _parse_prompt_enrichment_config() -> PromptEnrichmentRuntimeConfig | None:
     if enabled != "true":
         raise ValueError("PROMPT_ENRICHMENT_ENABLED must be exactly true or false")
 
-    names = (
-        "PROMPT_ENRICHMENT_KNOWLEDGE_ARTIFACT_ROOT",
-        "PROMPT_ENRICHMENT_KNOWLEDGE_PACKAGE_ID",
-        "PROMPT_ENRICHMENT_KNOWLEDGE_ARTIFACT_VERSION",
-        "PROMPT_ENRICHMENT_KNOWLEDGE_CONTRACT_VERSION",
-        "PROMPT_ENRICHMENT_ACTIVE_RELEASE_PATH",
-        "PROMPT_ENRICHMENT_VALIDATION_REPORT_PATH",
-        "PROMPT_ENRICHMENT_QUALIFICATION_CONTRACT_VERSION",
-        "PROMPT_ENRICHMENT_CANDIDATE_KIND",
-    )
-    values = {name: os.getenv(name) for name in names}
-    if any(value is None or value == "" for value in values.values()):
-        raise ValueError("Enabled Prompt Enrichment requires complete exact release configuration")
-    if any(value != value.strip() for value in values.values()):
-        raise ValueError(
-            "Prompt Enrichment release configuration must not contain outer whitespace"
-        )
-
-    try:
-        candidate = KnowledgeReleaseCandidateSelection(
-            package_id=values["PROMPT_ENRICHMENT_KNOWLEDGE_PACKAGE_ID"],
-            artifact_version=values["PROMPT_ENRICHMENT_KNOWLEDGE_ARTIFACT_VERSION"],
-            kind=values["PROMPT_ENRICHMENT_CANDIDATE_KIND"],
-        )
-    except (TypeError, ValueError) as exc:
-        raise ValueError("Prompt Enrichment release selection is invalid") from exc
-    return PromptEnrichmentRuntimeConfig(
-        artifact_root=Path(values["PROMPT_ENRICHMENT_KNOWLEDGE_ARTIFACT_ROOT"]),
-        candidate=candidate,
-        active_release_path=Path(values["PROMPT_ENRICHMENT_ACTIVE_RELEASE_PATH"]),
-        validation_report_path=Path(values["PROMPT_ENRICHMENT_VALIDATION_REPORT_PATH"]),
-        qualification_contract_version=values["PROMPT_ENRICHMENT_QUALIFICATION_CONTRACT_VERSION"],
-        knowledge_contract_version=values["PROMPT_ENRICHMENT_KNOWLEDGE_CONTRACT_VERSION"],
-    )
+    if not os.getenv("FIRST_TURN_KNOWLEDGE_RELEASE_ID"):
+        raise ValueError("Enabled Prompt Enrichment requires an explicit published KB2 release")
+    return PromptEnrichmentRuntimeConfig()
 
 
 def _parse_generation_profiles(value: str | None) -> tuple[GenerationProfile, ...]:

@@ -30,7 +30,7 @@ from jewelai_domain.clarification_state import (
     evidence_hash,
     validate_availability_overlay,
 )
-from jewelai_domain.knowledge_runtime import (
+from jewelai_domain.knowledge_record_binding import (
     AnyActiveKnowledge,
     AnyKnowledgeStore,
     AnyValidationReport,

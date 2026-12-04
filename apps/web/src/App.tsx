@@ -667,11 +667,18 @@ function ProjectSessions() {
 
 function Workspace() {
   const api = useApi();
+  const auth = useAuth();
   const { organizationId = "", sessionId = "" } = useParams();
+  const user = auth.user;
+  const subject = user && ("uid" in user ? user.uid : user.profile?.sub);
+  const principalScope = subject
+    ? JSON.stringify([auth.provider, subject])
+    : undefined;
   return (
     <EnrichmentWorkspace
-      key={`${organizationId}:${sessionId}`}
+      key={JSON.stringify([principalScope, organizationId, sessionId])}
       api={api}
+      principalScope={principalScope}
       organizationId={organizationId}
       sessionId={sessionId}
     />

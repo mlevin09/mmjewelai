@@ -25,6 +25,27 @@ const view: ClarificationView = {
 afterEach(cleanup);
 
 describe("one Studio clarification round", () => {
+  it("groups the only submit action with the message composer", async () => {
+    const submit = vi.fn(async () => {});
+    render(
+      <StudioClarificationRound
+        view={{ ...view, question: undefined }}
+        locale="en"
+        onSubmit={submit}
+      />,
+    );
+    const composer = screen.getByRole("group", { name: "Message composer" });
+    const input = screen.getByRole("textbox", { name: "Message" });
+    const send = screen.getByRole("button", { name: "Send" });
+    expect(composer).toContainElement(input);
+    expect(composer).toContainElement(send);
+    expect(send).toBeDisabled();
+    fireEvent.change(input, { target: { value: "Add another detail" } });
+    fireEvent.click(send);
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    expect(input).toHaveValue("");
+  });
+
   it("does not send or display a drafted choice as saved; sends both inputs once", async () => {
     const submit = vi.fn(async () => {});
     render(
@@ -88,6 +109,38 @@ describe("one Studio clarification round", () => {
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
     await waitFor(() => expect(composer).toBeEnabled());
     expect(screen.getByRole("textbox")).toBe(composer);
+  });
+
+  it("shows one actionable question on a retained conflict, with the original choices", async () => {
+    const submit = vi.fn(async () => {});
+    render(
+      <StudioClarificationRound
+        view={{
+          ...view,
+          outcome: "CLARIFY",
+          reply: "Which value do you mean?",
+        }}
+        locale="en"
+        onSubmit={submit}
+      />,
+    );
+    expect(
+      screen.getByRole("group", { name: "Which value do you mean?" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Which detail?")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Which value do you mean?")).toHaveLength(1);
+    expect(screen.getAllByRole("definition")).toHaveLength(1);
+
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "v1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(screen.getByRole("combobox")).toHaveValue(""));
+    expect(submit).toHaveBeenCalledExactlyOnceWith({
+      revision: "r1",
+      questionId: "q1",
+      action: "send",
+      text: "",
+      optionId: "v1",
+    });
   });
 
   it("retains a failed local draft and does not claim a value was saved", async () => {
