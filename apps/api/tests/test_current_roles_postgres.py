@@ -11,9 +11,9 @@ from conftest import ROOT
 from disposable_postgres import verified_ci_postgres
 from jewelai_persistence import create_database_engine, create_session_factory
 from jewelai_persistence.roles import database_role_registry, import_roles
+from kb2_postgres_support import engine as engine
 from sqlalchemy import inspect, text
 from test_current_roles import test_role_http_journey_restart_and_cas as _role_journey
-from test_generation_preparations_postgres import engine as engine
 
 
 @pytest.mark.postgres
@@ -177,10 +177,10 @@ def test_packaged_roles_upgrade_retention_and_atomic_retry(tmp_path, monkeypatch
     from importlib import resources
 
     from conftest import NOW, create_hierarchy
+    from kb2_postgres_support import _client
     from sqlalchemy import MetaData, Table, event
     from sqlalchemy.engine import Engine
     from sqlalchemy.exc import IntegrityError
-    from test_prompt_enrichment_http import _client
 
     from jewelai_api.role_selection import STUDIO_ROLE_IDS
 

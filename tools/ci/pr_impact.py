@@ -111,7 +111,11 @@ def test_changes(root, base, head, path, contracts, contract_components=()):
             for k in delta
             if k.split(".")[-1].startswith("test_") and k in units(after)
         ]
-        declared = contract.get("components", contract_components)
+        declared = (
+            contract.get("additional_components", contract.get("components", contract_components))
+            if pair != contract["source_pair"]
+            else contract.get("components", contract_components)
+        )
         if not declared:
             raise ValueError("test_support_contract_coverage_missing")
         return own, list(declared), []
@@ -128,6 +132,113 @@ def test_changes(root, base, head, path, contracts, contract_components=()):
     return [path + "::" + k for k in delta], [], []
 
 
+def active_surface(root, changed, config, *, source_sha, merge_base):
+    """Reviewed shipped-surface substitutions, never a fallback for unknown code.
+
+    Historical trees without the marker retain their original component coverage.
+    Every current runtime/resource pin is checked before replacing any component.
+    Direct changed tests and normal declaration/helper ownership remain independent.
+    """
+    from pr_selection import is_documentation
+
+    owners = config["ownership"]
+    relevant, backend_tests = [], []
+    for path in changed:
+        if path.startswith(
+            (
+                "apps/api/tests/",
+                "packages/domain/tests/",
+                "packages/parser/tests/",
+                "packages/prompts/tests/",
+            )
+        ):
+            backend_tests.append(path)
+        if (
+            path.startswith(("tools/ci/", ".github/"))
+            or "/tests/" in path
+            or path.startswith("tests/")
+        ):
+            continue
+        if any(path.startswith(prefix) for prefix in config["delegated_prefixes"]):
+            continue
+        resource = any(fnmatch.fnmatchcase(path, item["path"]) for item in owners["resources"])
+        if not is_documentation(path) or resource:
+            relevant.append(path)
+    if not relevant and not backend_tests:
+        return {}, None, []
+    if any(not item.get("marker_declarations") for item in owners.get("active_surfaces", [])):
+        raise ValueError("active_surface_marker_missing")
+    candidates = [
+        item
+        for item in owners.get("active_surfaces", [])
+        if set(item["marker_declarations"]) <= set(units(blob(root, source_sha, item["marker"])))
+    ]
+    if not candidates:
+        return {}, None, []
+    if len(candidates) != 1:
+        return {}, None, ["ambiguous_active_surface"]
+    surface = candidates[0]
+    errors, proof = [], {}
+    pins = surface["pins"]
+    for path, pin in pins.items():
+        if Path(path).is_absolute() or ".." in Path(path).parts:
+            raise ValueError("invalid_active_surface_path")
+        if pin["kind"] not in {"python", "bytes"}:
+            raise ValueError("invalid_active_surface_pin_kind")
+        pair = []
+        for revision in (merge_base, source_sha):
+            source = blob(root, revision, path)
+            pair.append(
+                ast_hash(source)
+                if pin["kind"] == "python"
+                else hashlib.sha256(source.encode()).hexdigest()
+            )
+        proof[path] = pair
+        if pair[1] != pin["source_pair"][1]:
+            errors.append("unreviewed_active_surface_pin:" + path)
+    post_cutover = all(proof[path][0] == pin["source_pair"][1] for path, pin in pins.items())
+    transition = merge_base == surface["merge_base"] and all(
+        proof[path][0] == pin["source_pair"][0] for path, pin in pins.items()
+    )
+    if not (transition or post_cutover):
+        errors.append("unreviewed_active_surface_base:" + merge_base)
+    if transition:
+        for path in relevant:
+            if path not in pins:
+                errors.append("unreviewed_active_surface_delta:" + path)
+    # On a post-cutover base, unrelated paths continue through ordinary exact
+    # declaration/resource/helper ownership below. Core pin drift still blocks
+    # every substitution. No permission is granted to an unknown new source.
+    variants = surface["components"]
+    for name, variant in variants.items():
+        original = owners["components"].get(name)
+        if not original or original["tests"] != variant["historical_tests"]:
+            errors.append("unreviewed_active_component:" + name)
+            continue
+        groups = variant["coverage"]
+        historical = [target for group in groups for target in group["historical_targets"]]
+        if len(historical) != len(set(historical)) or set(historical) != set(original["tests"]):
+            raise ValueError("incomplete_active_surface_coverage")
+        for group in groups:
+            if (
+                group["disposition"] not in {"current_equivalent", "retired_contract"}
+                or not group["invariant"]
+                or not group["evidence"]
+                or not group["tests"]
+            ):
+                raise ValueError("invalid_active_surface_coverage")
+        if not variant.get("evidence"):
+            raise ValueError("active_surface_evidence_missing")
+    receipt = dict(
+        id=surface["id"],
+        status="BLOCKED" if errors else "VERIFIED_SOURCE",
+        phase="POST_CUTOVER" if post_cutover else "TRANSITION",
+        source_pairs=proof,
+        component_substitutions=variants if not errors else {},
+    )
+    return ({} if errors else variants), receipt, errors
+
+
 def select(root, changed, config, *, source_sha, merge_base):
     from pr_selection import digest, is_documentation, normalize, suite_for
 
@@ -135,6 +246,10 @@ def select(root, changed, config, *, source_sha, merge_base):
     components = owners["components"]
     targets, reasons, used, blocked, evidence = set(), {}, set(), [], {}
     release, needs_pg = set(), False
+    variants, surface, surface_errors = active_surface(
+        root, changed, config, source_sha=source_sha, merge_base=merge_base
+    )
+    blocked.extend(surface_errors)
     docs, relevant = True, False
 
     def add(target, reason):
@@ -158,10 +273,19 @@ def select(root, changed, config, *, source_sha, merge_base):
         spec = components[name]
         if not spec.get("evidence") or not spec.get("tests"):
             raise ValueError("component_evidence_missing")
-        for target in spec["tests"]:
+        variant = variants.get(name)
+        selected = (
+            sorted({target for group in variant["coverage"] for target in group["tests"]})
+            if variant
+            else spec["tests"]
+        )
+        for target in selected:
             # Optional entries allow the same reviewed selector on pre-Roles trees.
             if (root / target.split("::", 1)[0]).exists():
-                add(target, name + ":" + reason)
+                add(
+                    target,
+                    name + (":active_surface:" + surface["id"] if variant else "") + ":" + reason,
+                )
             elif not (
                 target in spec.get("optional", [])
                 and spec.get("optional_until_source")
@@ -319,6 +443,7 @@ def select(root, changed, config, *, source_sha, merge_base):
         },
         fixture_dependencies={},
         impact_evidence=evidence,
+        **({"active_surface": surface} if surface is not None else {}),
         config_sha256=digest(config),
         expected_full_api_root="apps/api/tests",
     )

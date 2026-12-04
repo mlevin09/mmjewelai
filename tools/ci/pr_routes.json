@@ -4187,6 +4187,16 @@
           "roles",
           "state_safety",
           "migration"
+        ],
+        "additional_source_pairs": [
+          [
+            "6015774be97272d44b036beddc2b342a4397a4256d98d5196c07c29a76156fe4",
+            "5526dc7afa01963c75e8b105205cd40b21e74845622976b12751803ad16a951e"
+          ]
+        ],
+        "additional_components": [
+          "roles",
+          "state_safety"
         ]
       },
       "apps/api/tests/test_durable_enrichment_decisions.py": {
@@ -4508,6 +4518,17 @@
           "kb2_published_lexical_source"
         ],
         "evidence": "Native-only test support extracted from old test modules; real auth/HTTP/State/KB2 with untrusted protocol doubles, not provider acceptance. Reviewed imported consumer closure retained in private selector evidence; old helper pairs/components remain unchanged."
+      },
+      "apps/api/tests/kb2_postgres_support.py": {
+        "source_pair": [
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "32fe661e43f81c4d0d876befb2248bc61743c0975b958c71de2e5824403d39c1"
+        ],
+        "components": [
+          "roles",
+          "state_safety"
+        ],
+        "evidence": "Unchanged generic client, verified disposable PG engine, old-schema checkpoint serialization and retained byte/schema checks extracted without legacy imports. Every Roles test stays selected; no runtime/migration behavior changed."
       }
     },
     "support_contract": {
@@ -4516,6 +4537,1354 @@
         "state_safety"
       ],
       "evidence": "Reviewed ROLES-001 test support transition: canonical RR identities, explicit current registry/import, import-root fix or retained migration-guard expectation. Complete role contract + protected state and direct changed parametrized tests. Hash pair pins all other test/helper/module statements; any subsequent fixture edit blocks until independently reviewed."
-    }
+    },
+    "active_surfaces": [
+      {
+        "id": "st01-st02-published-kb2-1.0.0",
+        "marker": "apps/api/src/jewelai_api/kb2_continuation.py",
+        "merge_base": "23ebff2ca6bd732cd82d008ca095454d602d713f",
+        "pins": {
+          "apps/api/pyproject.toml": {
+            "kind": "bytes",
+            "source_pair": [
+              "21c6b7877a4b3eebedb1e607de14ae41f986258dea6f8875699d7e76c66e1026",
+              "341cf0edf91d03b5c27553e21799f9c88776a37ea6527509beec90f4467ec517"
+            ]
+          },
+          "apps/api/src/jewelai_api/app.py": {
+            "kind": "python",
+            "source_pair": [
+              "44d32dc8e76a167973e447ae521e48c2c239601bc6f8543bc57a79fde5a5f2af",
+              "363b70f0edc8219a4a3163715ef13ae33976f6bb164ae0c625c6833ca526f93c"
+            ]
+          },
+          "apps/api/src/jewelai_api/artifacts.py": {
+            "kind": "python",
+            "source_pair": [
+              "cbf5387c6a259984aae6eda0381763d0c4fa28039c27ae24dfa8f789a711f9be",
+              "ab06f42c57f2d350c0d3119b00773b9673972d0735f0f4f23695f9ceb5cf9b8f"
+            ]
+          },
+          "apps/api/src/jewelai_api/clarification.py": {
+            "kind": "python",
+            "source_pair": [
+              "bc44c21027f16e93ed9d2a8d53db457bb31811ee6182f5e2db3c8d2e9e44d20d",
+              "b9835f6c4ff13b5fdbf32a2714587272b05f3df3b80e92b0852672805f639f00"
+            ]
+          },
+          "apps/api/src/jewelai_api/clarification_answers.py": {
+            "kind": "python",
+            "source_pair": [
+              "8114638d91546380348d40ae9b79fd9bc8db162f4cc06c4e9c77b15abff5c0f8",
+              "0b4cae55af42fc3b118aba10d1ad539bb77cdf79e56bba791402cdcc4704134e"
+            ]
+          },
+          "apps/api/src/jewelai_api/clarification_policy.py": {
+            "kind": "python",
+            "source_pair": [
+              "b55760f106b603027ee95a6ed24bb38d92b5ffa9f66ebe21446bbaa69e57e0da",
+              "d99bd765114620eb8b12ac6859e811995bbdb8d6fda603989aa570a1b9f41629"
+            ]
+          },
+          "apps/api/src/jewelai_api/clarification_round.py": {
+            "kind": "python",
+            "source_pair": [
+              "84be85be05d11c2aa75ca18858896ae0dfa1051c789ea19dddc634a37bed4112",
+              "3a66bebb0ee3e3122eb8ca9926ec346936b16c095c1ecae417a579092ce1325c"
+            ]
+          },
+          "apps/api/src/jewelai_api/continuation_history.py": {
+            "kind": "python",
+            "source_pair": [
+              "86e8cc5cc7fecacd7142b1310996cf213178e5ca8d730d825567865bb1101bad",
+              "b6e71c9a0838d8ea7552cd0c88c68e776b5bd5dac9ccf045380754ceef6b8782"
+            ]
+          },
+          "apps/api/src/jewelai_api/conversation.py": {
+            "kind": "python",
+            "source_pair": [
+              "6859206dac31275321002ef847f2303e5d66a5d570e82daeb2d796315e7d7440",
+              "6ec774eaa3a3c8939d150000106a3c4c4840c66f77af2616bcab970524af2bef"
+            ]
+          },
+          "apps/api/src/jewelai_api/conversation_model.py": {
+            "kind": "python",
+            "source_pair": [
+              "672e2b734202b12145fa69b2470fcb3d97f5f3198f77c06a931b4a73ec53a575",
+              "5841fad6f4e44dbadd4e3bc122b1f178113af371d6df937e91550647d5ec6a0a"
+            ]
+          },
+          "apps/api/src/jewelai_api/conversation_openai.py": {
+            "kind": "python",
+            "source_pair": [
+              "e316cd6b1dcaa8b5e6c0285751c381fb627aa9da313333b1a702dd7fbabae8bb",
+              "518237709cbe6d62e00bb93ed210549f70efeb5861771794b5be4f78801495e2"
+            ]
+          },
+          "apps/api/src/jewelai_api/conversation_qwen.py": {
+            "kind": "python",
+            "source_pair": [
+              "9e8f80654abed27f41a6960a189d5b3994390a04030acdf8837f1af260a34ae7",
+              "d04a030e44277529d18c4cc0eae19740db66ef43f281a665657941315773b7cd"
+            ]
+          },
+          "apps/api/src/jewelai_api/correction_enrichment.py": {
+            "kind": "python",
+            "source_pair": [
+              "99913290b93a775769fd330efa4e2f9793c6f1d2655e4a62465e58438ea083ab",
+              "f47ff00613c198812db84e0a1d2c01eaa0196b8758bb808b81749901361fec91"
+            ]
+          },
+          "apps/api/src/jewelai_api/first_turn.py": {
+            "kind": "python",
+            "source_pair": [
+              "d18ba034e3522a6c71b9f4cb7141c799ac46cdf410fd09afda0b197928f74c3a",
+              "9474841cb75706278f5882d3be8f5142376d0e29438d7e4c48d54e2b73694e6c"
+            ]
+          },
+          "apps/api/src/jewelai_api/first_turn_knowledge.py": {
+            "kind": "python",
+            "source_pair": [
+              "714c1332aaab6c6137356a1c62ce15e6efaede0bce37888a8377c453c4393494",
+              "191fbb00b6483847b887a20ddd1ae970a90f15dfdb97df864c685d4038d30284"
+            ]
+          },
+          "apps/api/src/jewelai_api/generation_preparations.py": {
+            "kind": "python",
+            "source_pair": [
+              "9fe98ce21ac06932725562d9d80ec813b22502e280b7de78de17748d289376f4",
+              "1a07660a5b8f6da24c00bb6f82556e5aa39ae9364884132694b4645645c8dc4d"
+            ]
+          },
+          "apps/api/src/jewelai_api/kb2_completion.py": {
+            "kind": "python",
+            "source_pair": [
+              "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+              "8998d25441b1dbad68a69e6798551ee155c0cd3263a36e6667976259023e3138"
+            ]
+          },
+          "apps/api/src/jewelai_api/kb2_continuation.py": {
+            "kind": "python",
+            "source_pair": [
+              "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+              "e40b5885c096d303f6bbf483e421f999a5ce15f7e6478171fd7cdf693cccb758"
+            ]
+          },
+          "apps/api/src/jewelai_api/kb2_reply.py": {
+            "kind": "python",
+            "source_pair": [
+              "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+              "1b3317b43d15beb2e07a04e310bfe991a2b8f3f967503d5e7ef87411eb96e14f"
+            ]
+          },
+          "apps/api/src/jewelai_api/kb2_runtime.py": {
+            "kind": "python",
+            "source_pair": [
+              "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+              "8092d2eb2b2dcd26b17cc4f4b6a14db00c0c662aed7fbbf17bf6e4c7defbbeb9"
+            ]
+          },
+          "apps/api/src/jewelai_api/natural_turn.py": {
+            "kind": "python",
+            "source_pair": [
+              "bb4da702a4e6eeade1a0e0833ecdc7dd1af4dd931b171bf624f098aaaccbf4f0",
+              "5c101655a1b341ef449324f5e3e21306ab53f9c0c8cd26e4b2fbaf873bf3f741"
+            ]
+          },
+          "apps/api/src/jewelai_api/parametric_enrichment.py": {
+            "kind": "python",
+            "source_pair": [
+              "9ba3844ba4efb6842dc6c740313d664b4b57380e06d805f691ad8939c516083f",
+              "5609a2c9d394fb1ca0063fe8032f8b40fd91ff30abb6d685a188ac9249c7c00e"
+            ]
+          },
+          "apps/api/src/jewelai_api/parsed_enrichment.py": {
+            "kind": "python",
+            "source_pair": [
+              "c674706a034f4b0dfacb0e96fc3765df404e3d7937d7be1a26bbf4f6c339f473",
+              "f1ea8472255de6b351cf4b3b38be0d185fc8e160bd110cf7947b861cf95b1322"
+            ]
+          },
+          "apps/api/src/jewelai_api/prompt_enrichment_composition.py": {
+            "kind": "python",
+            "source_pair": [
+              "a1fdc8ffeb6a001b43d1cf66b2531162f1120f7c04b8ffff153dca437b5e6a41",
+              "c250c2bd917f921d9bc09949b546a045cf28956ada2357079bf039e9778cd728"
+            ]
+          },
+          "apps/api/src/jewelai_api/prompt_enrichment_runtime.py": {
+            "kind": "python",
+            "source_pair": [
+              "85e9c6032093a7f6c42d1e01967f15795e5a4e1935e0ef69da64e0d16525de35",
+              "a3c216f7fa5642881b6d22559ff6439da0d3b70363bc6fc18e894a31f06af3fd"
+            ]
+          },
+          "apps/api/src/jewelai_api/semantic_kb2.py": {
+            "kind": "python",
+            "source_pair": [
+              "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+              "ed056f2c5a9fd960607174ee6839e9ac7648045fb259df0f98c6d550072b6ade"
+            ]
+          },
+          "apps/api/src/jewelai_api/semantic_proposal.py": {
+            "kind": "python",
+            "source_pair": [
+              "fa86970533a73d39b9d7610c87e167aa8c1ed980002f32d65e32e13c7a7d687f",
+              "0e8f301a252e0aee4c8be7bbddaab27073f4e3c9f77849598a4a1fe52ea7a6be"
+            ]
+          },
+          "apps/api/src/jewelai_api/settings.py": {
+            "kind": "python",
+            "source_pair": [
+              "3c5690832919e5dfecc1ccb4b35615b0d0ada23a4965bf4f1193d2f1dc248626",
+              "c824f5ba3cd3e1255c8b8b78b29fc7ba01d81a1fac1c439b157792168446a7d5"
+            ]
+          },
+          "packages/domain/pyproject.toml": {
+            "kind": "bytes",
+            "source_pair": [
+              "427592dfdffd70424466da228ce6d63272ccf880bb17d8aca6e9a5e5d62a45d7",
+              "9d71ec338e9f4fb194e358fd2cb9fa0e0b60d24bc4b9fc4b001fd4ae771e398e"
+            ]
+          },
+          "packages/domain/src/jewelai_domain/__init__.py": {
+            "kind": "python",
+            "source_pair": [
+              "6c740e19a098b8d1908aad4607dd600add82014e946b8096782c4876ac0711c6",
+              "d1cb221501b660cc5f9933204675105d589338830ca8c47ad4ebd2f0ddcba7c3"
+            ]
+          },
+          "packages/domain/src/jewelai_domain/kb2_source.py": {
+            "kind": "python",
+            "source_pair": [
+              "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+              "7f458db32db1095d02172a995f30ffab98ba178c34f3f28a91f33eef5383c7b3"
+            ]
+          },
+          "packages/domain/src/jewelai_domain/knowledge_record_activation.py": {
+            "kind": "python",
+            "source_pair": [
+              "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+              "23e3c0f0a4d1962a8e023003b430cb2b7af6ed3786504859dfd50ebe9e92c12d"
+            ]
+          },
+          "packages/domain/src/jewelai_domain/knowledge_record_activation_v1_1.py": {
+            "kind": "python",
+            "source_pair": [
+              "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+              "af3e776fdac6392ebbbbe2cd88a2cc2812da7308b5e6eb0a6db6a10beeb10ef6"
+            ]
+          },
+          "packages/domain/src/jewelai_domain/knowledge_record_binding.py": {
+            "kind": "python",
+            "source_pair": [
+              "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+              "b56e80d2da946bbfee03898b4f1a66c0712b8ce4fc47f540a6bec88f6d8e5b04"
+            ]
+          },
+          "packages/domain/src/jewelai_domain/knowledge_record_contracts.py": {
+            "kind": "python",
+            "source_pair": [
+              "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+              "e8b3df5bc97f0fecf7a0ef54a528fb4ba346aad1eeffa37a6e2beeb97e83f963"
+            ]
+          },
+          "packages/domain/src/jewelai_domain/knowledge_record_contracts_v1_1.py": {
+            "kind": "python",
+            "source_pair": [
+              "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+              "7518e8a012ce39503d3e2ed9e07a2aafb86667de33b648b10173ee605e55bd31"
+            ]
+          },
+          "packages/domain/src/jewelai_domain/knowledge_record_parametric.py": {
+            "kind": "python",
+            "source_pair": [
+              "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+              "fddae07521a4f7ef31978454d3f245efb1b29b0d126ee4a8182c1b34a525badc"
+            ]
+          },
+          "packages/domain/src/jewelai_domain/knowledge_record_qualification.py": {
+            "kind": "python",
+            "source_pair": [
+              "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+              "fd89c88f1de5d4ee8dff55853c52b004abe81b5f54dd590ed1c5f1aa21eceb1b"
+            ]
+          },
+          "packages/domain/src/jewelai_domain/knowledge_record_storage.py": {
+            "kind": "python",
+            "source_pair": [
+              "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+              "a842f3c4d8c556445c0ff03d69e8179ea8482224c5eb0b3daf64d985db856413"
+            ]
+          },
+          "packages/domain/src/jewelai_domain/knowledge_record_storage_v1_1.py": {
+            "kind": "python",
+            "source_pair": [
+              "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+              "222c7b1bba16639474f4084e27b30bcfc70b857db85ee30d1427bff47e8ba9be"
+            ]
+          },
+          "packages/domain/src/jewelai_domain/models_v1_1.py": {
+            "kind": "python",
+            "source_pair": [
+              "7307e6f53c78667ab2e925b65fe8459bcb9bf36d1264971ea4b8bb7d31f29766",
+              "1055031ebf3c1314c070a0e4ed6699c652a729969fca82bc6623048ea62668ba"
+            ]
+          },
+          "packages/domain/src/jewelai_domain/retired_knowledge.py": {
+            "kind": "python",
+            "source_pair": [
+              "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+              "49720e334e5b69fcaf7f5e4a4ce51f4a0607797d3daee234172c6e218ba87e9b"
+            ]
+          },
+          "packages/domain/src/jewelai_domain/revisions.py": {
+            "kind": "python",
+            "source_pair": [
+              "d4c1b8107c3ec446cb88b91a8af62907b634588f2ae88ba897017fc93b222e0c",
+              "5268a74c7a0c414731b4fe7f8231e60bebc5d7caa11d8cb72c20d562b43188e0"
+            ]
+          },
+          "packages/domain/src/jewelai_domain/state_paths.py": {
+            "kind": "python",
+            "source_pair": [
+              "f65fa8c87fa5ee9c25b1373bc373fc495d664021be5683d49550244b6f598011",
+              "97729d9644ee60d99ccafa1545176aab6014a1b730da46d658d7a4018fcf1fad"
+            ]
+          },
+          "packages/domain/src/jewelai_domain/state_policy.py": {
+            "kind": "python",
+            "source_pair": [
+              "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+              "86f8c5a4deb071f599ed7ffa360a1694ee20538680a78a10febf18aeb8e21ced"
+            ]
+          },
+          "packages/parser/pyproject.toml": {
+            "kind": "bytes",
+            "source_pair": [
+              "3f2dcfcab6056b2439bc20d922ab64a955ff5711b997ab54ae48e60022f05702",
+              "0c497c9e0011c3e599613e35db65a4e5a077a95c6f9f221837c6ef69195a7ea1"
+            ]
+          },
+          "packages/parser/src/jewelai_parser/__init__.py": {
+            "kind": "python",
+            "source_pair": [
+              "0335d9b4b0693e765d192810efb9e2c99145c0c88f387d264e3c3420a6f5bc4a",
+              "290310a1909640df9ea251267e926a7a6496fa0aae21c78bbf3f43136e06c1af"
+            ]
+          },
+          "packages/parser/src/jewelai_parser/full_message.py": {
+            "kind": "python",
+            "source_pair": [
+              "4c878fdac3e0d08cfbf41e99556b9babb2874b04ef55a20f3ab50bd9603bc28e",
+              "2806d320a72a22a31a3d16b9ddeedcecd4a93602244e30fff09ff87900652f16"
+            ]
+          },
+          "packages/parser/src/jewelai_parser/lexical_record_contracts.py": {
+            "kind": "python",
+            "source_pair": [
+              "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+              "fc7aae8a8eee3cbd5a4e477eb571c7e8046f5a8e7188036150e88b6fb1b850a0"
+            ]
+          },
+          "packages/parser/src/jewelai_parser/p010_symmetry.py": {
+            "kind": "python",
+            "source_pair": [
+              "7c8281c6798d5ff0146616055fd9c6053c9d6b232138db8dd30ceb3c96db91c0",
+              "b53303033fedd593b75411382d5f328489a4e49cb86423dd8f9377e9a4453d1f"
+            ]
+          },
+          "packages/persistence/src/jewelai_persistence/initial_turns.py": {
+            "kind": "python",
+            "source_pair": [
+              "9acae76273c947555d66e28648161193fbefe979cea53de5b424ccceb085a65c",
+              "5d656715215146de9ee36db2e311bf3f258c297f2e43aedfbfb85b303f0fbada"
+            ]
+          },
+          "packages/persistence/src/jewelai_persistence/kb2_source.py": {
+            "kind": "python",
+            "source_pair": [
+              "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+              "a6c75d68924454aa7008181636bc85955d03f0038383e7f14a961dbca6421b66"
+            ]
+          },
+          "packages/persistence/src/jewelai_persistence/knowledge_kb.py": {
+            "kind": "python",
+            "source_pair": [
+              "0053ff6ec2844dbb8286f9e8cfcd3ad9c460841f731b0de192595df390aa670e",
+              "78e95d4b2a6a310c8c48d59c25093940691fb5277ea3898789d37878234d4cc3"
+            ]
+          },
+          "packages/persistence/src/jewelai_persistence/repository.py": {
+            "kind": "python",
+            "source_pair": [
+              "ac3d6bcfd3f032f9d3ab1cc17e36885a26435d6a69a5449100a82ac8c5b2b107",
+              "45045765a574742bf432d46e89b2b5b1834d2ea9b98157db99db36217ffc134d"
+            ]
+          },
+          "packages/prompts/src/jewelai_prompts/downstream_preparation.py": {
+            "kind": "python",
+            "source_pair": [
+              "a47e3e98e808c9fcb89f3372e6e2afdcaf032553ab94ec9cb602c8eecf468ab4",
+              "019885c9360670d67c0c503088cb7f013c86c866be5cb22b8084f5757794da21"
+            ]
+          },
+          "packages/prompts/src/jewelai_prompts/enrichment.py": {
+            "kind": "python",
+            "source_pair": [
+              "d3c911cba923509230138ce05e42eef92ba3dfa8d94bf3fa09ea9cae1207e065",
+              "5ea5b0bb4c4356635947bdb4816874d688cec5235c78ab26d79fc19870f809d7"
+            ]
+          },
+          "packages/prompts/src/jewelai_prompts/final_prompt.py": {
+            "kind": "python",
+            "source_pair": [
+              "b1a1f29e50bdc99b4297d34f0ee5c9e7d91b230e33ab5df81bd2c3d9579b1868",
+              "4a3f9b427432627573368383f929a3fed9a65bfb6358f3efa1fe541c9976b9da"
+            ]
+          },
+          "packages/prompts/src/jewelai_prompts/review_description.py": {
+            "kind": "python",
+            "source_pair": [
+              "46f2f27b73ac05645b5e514a4d5366f30f3b6219ff46e27d49c7ee589101f0e6",
+              "161f7e3ff8ac04611017b14eb7dc1bc1d2331126476d11c5ae7c06148ce18642"
+            ]
+          },
+          "specs/first-turn/kb2-native-continuation.md": {
+            "kind": "bytes",
+            "source_pair": [
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "d896c40f6ed8ebe5870e0fbfcd5415ddca06189af59bfc2665c12cf99197e7be"
+            ]
+          },
+          "specs/first-turn/kb2-state12.md": {
+            "kind": "bytes",
+            "source_pair": [
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "0c8daf60dd723fa7345571d7bacf7af9084b5858bbc8297e79a067dbd022d697"
+            ]
+          },
+          "specs/first-turn/kb2-state12.ru.md": {
+            "kind": "bytes",
+            "source_pair": [
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "2db93117e678ec1d899c94291f7d57913b41860ab8820ba395358b8739fd749b"
+            ]
+          },
+          "specs/jewelry-design-schema/contract-v1.2.0.json": {
+            "kind": "bytes",
+            "source_pair": [
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "f51a61a7d7fc24ea3b00f9a8106249eb992ada241c6483d7020c7b19ca2f644d"
+            ]
+          },
+          "specs/jewelry-design-schema/schema-v1.2.0.json": {
+            "kind": "bytes",
+            "source_pair": [
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "1d8736e9f19e0f85a8d67a11d587110aafe5c1db57b53682535379f9c93983e3"
+            ]
+          },
+          "specs/jewelry-design-schema/target-registry-v1.2.0.json": {
+            "kind": "bytes",
+            "source_pair": [
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "365ef20be86962ae777e496992c1f889966117059f6bf905da8a2bec38cdcdcf"
+            ]
+          },
+          "specs/prompts/st01-kb2-conversation-v2.0.0.md": {
+            "kind": "bytes",
+            "source_pair": [
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "dd7b1abf11eb3e10523ee89b279f2e24237549dc2e51a76fb17e54525f4213d1"
+            ]
+          },
+          "specs/prompts/st01-kb2-conversation-v2.0.0.ru.md": {
+            "kind": "bytes",
+            "source_pair": [
+              "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "b975485253836e97b21246a2fce8bfd12b10dbbd80da15269fa15bde838c4e00"
+            ]
+          },
+          "infra/docker/api.Dockerfile.dockerignore": {
+            "kind": "bytes",
+            "source_pair": [
+              "bbf24f35a5a9fa3cc756185c29a5c712785a08dcd1e5a5c0ed50d284b442a79d",
+              "8d7afb195598e84ee8b755db0ca999ebac221e7908dfeca6fb9c4dd71b998fef"
+            ]
+          },
+          "infra/docker/api.Dockerfile": {
+            "kind": "bytes",
+            "source_pair": [
+              "73b8082cb75b38b0b142570c2744d959e8cc8ce5eb9a97e9cd165a3a6829a9aa",
+              "73b8082cb75b38b0b142570c2744d959e8cc8ce5eb9a97e9cd165a3a6829a9aa"
+            ]
+          },
+          "data/candidates/st02/1.1.0/catalog.json": {
+            "kind": "bytes",
+            "source_pair": [
+              "b32c6b8f57d78f27caf38525caa5582aca240b87ffe92d47f7680f73b5ce23f7",
+              "b32c6b8f57d78f27caf38525caa5582aca240b87ffe92d47f7680f73b5ce23f7"
+            ]
+          },
+          "data/dictionary/v1.0.0.json": {
+            "kind": "bytes",
+            "source_pair": [
+              "0a7f9f230b6566bb7aca7df4ebe1ab94b66c5a9cd0df8f7635c2b055c92397e9",
+              "0a7f9f230b6566bb7aca7df4ebe1ab94b66c5a9cd0df8f7635c2b055c92397e9"
+            ]
+          },
+          "data/rules/v1.0.0.json": {
+            "kind": "bytes",
+            "source_pair": [
+              "e728059f199106cd5bd386911ac96b8bf019937bdff8e5ae48c6442e558bdaa2",
+              "e728059f199106cd5bd386911ac96b8bf019937bdff8e5ae48c6442e558bdaa2"
+            ]
+          },
+          "data/rules/v2.0.0.json": {
+            "kind": "bytes",
+            "source_pair": [
+              "c73a131e7dcfcf67cb921879ffeaa575a34f6c5d61877d31fa381d1d1c21be9c",
+              "c73a131e7dcfcf67cb921879ffeaa575a34f6c5d61877d31fa381d1d1c21be9c"
+            ]
+          },
+          "data/questions/v1.0.0.json": {
+            "kind": "bytes",
+            "source_pair": [
+              "672d51c18e3e183c0eecd2d86eb8e6da5b51828a9f8df67c79d8346ce40f3efb",
+              "672d51c18e3e183c0eecd2d86eb8e6da5b51828a9f8df67c79d8346ce40f3efb"
+            ]
+          },
+          "data/questions/v2.0.0.json": {
+            "kind": "bytes",
+            "source_pair": [
+              "2fde26801816bfa00982aeeb871a54666ebae17bec3ed761901c007b6e2e1474",
+              "2fde26801816bfa00982aeeb871a54666ebae17bec3ed761901c007b6e2e1474"
+            ]
+          },
+          "data/prompts/v1.0.0.json": {
+            "kind": "bytes",
+            "source_pair": [
+              "9ab6b72d52931a5efe43233202e07850c5543bd327876e00bab80879c32b2f7d",
+              "9ab6b72d52931a5efe43233202e07850c5543bd327876e00bab80879c32b2f7d"
+            ]
+          },
+          "specs/jewelry-design-schema/target-registry-v1.1.0.json": {
+            "kind": "bytes",
+            "source_pair": [
+              "a7e306432d922c6d31c6a7282634b6642909b2deb95bb9b409268fcd231602cb",
+              "a7e306432d922c6d31c6a7282634b6642909b2deb95bb9b409268fcd231602cb"
+            ]
+          },
+          "data/completion/preprod-no-defaults-1.0.0.json": {
+            "kind": "bytes",
+            "source_pair": [
+              "1eb545c4e7377f635ccaba60fc12e52d998cd3e05c885e0183e8409be4d52088",
+              "1eb545c4e7377f635ccaba60fc12e52d998cd3e05c885e0183e8409be4d52088"
+            ]
+          },
+          "data/completion/proposed-1.0.0.json": {
+            "kind": "bytes",
+            "source_pair": [
+              "bf05bd2c868353c95b1d80870e4afc6b73ca19ff265b3dbb32176ec69a395a91",
+              "bf05bd2c868353c95b1d80870e4afc6b73ca19ff265b3dbb32176ec69a395a91"
+            ]
+          }
+        },
+        "components": {
+          "canonical": {
+            "historical_tests": [
+              "packages/domain/tests",
+              "apps/api/tests/test_keep_atomicity.py",
+              "apps/api/tests/test_generation_preparations_postgres.py::test_same_revision_c3_to_c4_no_halo_race",
+              "packages/parser/tests/test_parser.py",
+              "packages/prompts/tests/test_canonical_schema.py",
+              "packages/prompts/tests/test_final_prompt.py"
+            ],
+            "coverage": [
+              {
+                "historical_targets": [
+                  "packages/domain/tests",
+                  "apps/api/tests/test_keep_atomicity.py",
+                  "apps/api/tests/test_generation_preparations_postgres.py::test_same_revision_c3_to_c4_no_halo_race",
+                  "packages/parser/tests/test_parser.py",
+                  "packages/prompts/tests/test_canonical_schema.py",
+                  "packages/prompts/tests/test_final_prompt.py"
+                ],
+                "disposition": "current_equivalent",
+                "invariant": "Typed canonical fields, immutable revisions, LOCK/confirmation and CAS; transaction failure preserves every staged row.",
+                "evidence": "Changed canonical code admits State1.2/neutral groups and new state_policy module. Original Knowledge1 lock/policy fixture families cannot execute on shipped packages; current Matrix and canonical revision primitives retain authority. Old parametric preparation path is explicitly retired, not treated as passed.",
+                "tests": [
+                  "apps/api/tests/test_kb2_cutover_invariants.py::test_kb2_staged_failure_rolls_back_all_session_rows_and_source",
+                  "apps/api/tests/test_kb2_native_compat.py::test_kb2_native_matrix_preserves_lock_confirmation_and_reports_conflict",
+                  "packages/domain/tests/test_contract.py::test_nested_unsafe_copy_cannot_bypass_lock_invariant",
+                  "packages/domain/tests/test_contract.py::test_no_dimension_inference_from_weight",
+                  "packages/domain/tests/test_revisions.py",
+                  "packages/domain/tests/test_state_v1_2_neutral_groups.py",
+                  "packages/parser/tests/test_core_intent_scope.py",
+                  "packages/parser/tests/test_parser.py"
+                ]
+              }
+            ],
+            "evidence": "Changed canonical code admits State1.2/neutral groups and new state_policy module. Original Knowledge1 lock/policy fixture families cannot execute on shipped packages; current Matrix and canonical revision primitives retain authority. Old parametric preparation path is explicitly retired, not treated as passed."
+          },
+          "knowledge": {
+            "historical_tests": [
+              "packages/domain/tests",
+              "tests/test_knowledge_library_behavioral_regression.py",
+              "tests/test_knowledge_library_three_stone_vertical_slice.py"
+            ],
+            "coverage": [
+              {
+                "historical_targets": [
+                  "packages/domain/tests",
+                  "tests/test_knowledge_library_behavioral_regression.py",
+                  "tests/test_knowledge_library_three_stone_vertical_slice.py"
+                ],
+                "disposition": "retired_contract",
+                "invariant": "Only pinned published KB2 supplies normalization/qualified evidence; missing/review-needed is unresolved; no1.x loader.",
+                "evidence": "Old Knowledge1 behavioral/vertical tests describe an intentionally retired source contract. Shipping excludes loaders; actual first-turn and guarded KB2 publication/permission checks own current behavior. No professional catalog migration or qualification is inferred.",
+                "tests": [
+                  "apps/api/tests/test_kb2_active_safety.py::test_published_kb2_permissions_pin_and_product_state_are_separate",
+                  "apps/api/tests/test_kb2_active_safety.py::test_retired_source_rejects_after_generic_message_without_orphan_command",
+                  "apps/api/tests/test_kb2_input_runtime.py",
+                  "apps/api/tests/test_kb2_retired_scope.py",
+                  "apps/api/tests/test_kb2_selection_locale.py",
+                  "apps/api/tests/test_kb2_shipping.py",
+                  "apps/api/tests/test_kb2_source_guards.py",
+                  "apps/api/tests/test_kb2_typed_ownership.py"
+                ]
+              }
+            ],
+            "evidence": "Old Knowledge1 behavioral/vertical tests describe an intentionally retired source contract. Shipping excludes loaders; actual first-turn and guarded KB2 publication/permission checks own current behavior. No professional catalog migration or qualification is inferred."
+          },
+          "parser": {
+            "historical_tests": [
+              "packages/parser/tests",
+              "apps/api/tests/test_parsed_enrichment.py",
+              "apps/api/tests/test_f01_ownership.py",
+              "apps/api/tests/test_parser12_contract.py",
+              "apps/api/tests/test_style_input.py::test_minimalist_wording_http"
+            ],
+            "coverage": [
+              {
+                "historical_targets": [
+                  "packages/parser/tests",
+                  "apps/api/tests/test_parsed_enrichment.py",
+                  "apps/api/tests/test_f01_ownership.py",
+                  "apps/api/tests/test_parser12_contract.py",
+                  "apps/api/tests/test_style_input.py::test_minimalist_wording_http"
+                ],
+                "disposition": "current_equivalent",
+                "invariant": "Single Parser source ownership, negation/uncertainty, typed values, no invented group/count/dimensions.",
+                "evidence": "Changed full_message lexical interface consumes published KB2; old knowledge_matcher/F01/F02 bound envelopes are retired. Current same Parser identity and real source-guard/typed paths cover applicable semantics.",
+                "tests": [
+                  "apps/api/tests/test_kb2_input_runtime.py",
+                  "apps/api/tests/test_kb2_selection_locale.py",
+                  "apps/api/tests/test_kb2_source_guards.py",
+                  "apps/api/tests/test_kb2_typed_ownership.py",
+                  "packages/parser/tests/test_core_intent_scope.py",
+                  "packages/parser/tests/test_parser.py"
+                ]
+              }
+            ],
+            "evidence": "Changed full_message lexical interface consumes published KB2; old knowledge_matcher/F01/F02 bound envelopes are retired. Current same Parser identity and real source-guard/typed paths cover applicable semantics."
+          },
+          "prompts": {
+            "historical_tests": [
+              "packages/prompts/tests",
+              "apps/api/tests/test_f04_output_integrity.py"
+            ],
+            "coverage": [
+              {
+                "historical_targets": [
+                  "packages/prompts/tests",
+                  "apps/api/tests/test_f04_output_integrity.py"
+                ],
+                "disposition": "retired_contract",
+                "invariant": "Final output bound to committed canonical revision and source/policy hashes; no defaults/assumptions or uncommitted dimensions.",
+                "evidence": "Old EnrichmentResult1.x/F04 output constructors are no longer a live output basis. Kb2Output7 strict hash/schema and reload are verified in native completion/RU J7; historical schema artifact remains validated.",
+                "tests": [
+                  "apps/api/tests/test_kb2_active_safety.py::test_retired_source_rejects_after_generic_message_without_orphan_command",
+                  "apps/api/tests/test_kb2_cutover_invariants.py::test_kb2_original_j7_ru_correction_dimensions_output_and_reload",
+                  "apps/api/tests/test_kb2_native_compat.py::test_kb2_native_completion_uses_existing_policy_and_no_canonical_defaults",
+                  "apps/api/tests/test_kb2_retired_scope.py",
+                  "apps/api/tests/test_kb2_shipping.py",
+                  "packages/prompts/tests/test_canonical_schema.py"
+                ]
+              }
+            ],
+            "evidence": "Old EnrichmentResult1.x/F04 output constructors are no longer a live output basis. Kb2Output7 strict hash/schema and reload are verified in native completion/RU J7; historical schema artifact remains validated."
+          },
+          "release_verifier": {
+            "historical_tests": [
+              "apps/api/tests/test_professional_release_transport.py::test_real_release_verifier_and_mismatched_consumers"
+            ],
+            "coverage": [
+              {
+                "historical_targets": [
+                  "apps/api/tests/test_professional_release_transport.py::test_real_release_verifier_and_mismatched_consumers"
+                ],
+                "disposition": "retired_contract",
+                "invariant": "Source identity is pinned to published release, manifest checksum, policy/profile and lexical bytes.",
+                "evidence": "Old professional_release_transport verifies a removed 1.x deployment bundle, not the active KB2 pin. Shipping tests prove its deployment dependency absent; KB2 identity/reload tests own the new path.",
+                "tests": [
+                  "apps/api/tests/test_kb2_active_safety.py::test_retired_source_rejects_after_generic_message_without_orphan_command",
+                  "apps/api/tests/test_kb2_input_runtime.py::test_published_kb2_binding_uses_reviewed_terms_without_legacy_bundle",
+                  "apps/api/tests/test_kb2_retired_scope.py",
+                  "apps/api/tests/test_kb2_shipping.py"
+                ]
+              }
+            ],
+            "evidence": "Old professional_release_transport verifies a removed 1.x deployment bundle, not the active KB2 pin. Shipping tests prove its deployment dependency absent; KB2 identity/reload tests own the new path."
+          },
+          "knowledge_kb": {
+            "historical_tests": [
+              "packages/domain/tests/test_knowledge_kb_contract.py",
+              "apps/api/tests/test_knowledge_kb_postgres.py",
+              "apps/api/tests/test_knowledge_kb_corpus_postgres.py",
+              "apps/api/tests/test_knowledge_kb_http_postgres.py",
+              "apps/api/tests/test_knowledge_kb_remediation.py"
+            ],
+            "coverage": [
+              {
+                "historical_targets": [
+                  "packages/domain/tests/test_knowledge_kb_contract.py",
+                  "apps/api/tests/test_knowledge_kb_postgres.py",
+                  "apps/api/tests/test_knowledge_kb_corpus_postgres.py",
+                  "apps/api/tests/test_knowledge_kb_http_postgres.py",
+                  "apps/api/tests/test_knowledge_kb_remediation.py"
+                ],
+                "disposition": "current_equivalent",
+                "invariant": "Published KB2 pin/checksum, caller permissions, provenance, actual migrated PostgreSQL story persistence.",
+                "evidence": "The change is read_terminology and consumers, not the KB2 corpus/admin algorithms. Full inventory, reversion, unrelated audit/export/admin HTTP matrices retain their source owners when those algorithms change. Existing policy contract, source permission and full pinned story PG checks are the affected sentinel set.",
+                "tests": [
+                  "apps/api/tests/test_kb2_active_safety.py::test_published_kb2_permissions_pin_and_product_state_are_separate",
+                  "apps/api/tests/test_kb2_input_runtime.py::test_published_kb2_binding_uses_reviewed_terms_without_legacy_bundle",
+                  "apps/api/tests/test_kb2_native_compat_postgres.py",
+                  "apps/api/tests/test_kb2_stories_postgres.py",
+                  "packages/domain/tests/test_knowledge_kb_contract.py::test_policy_revision_1_is_the_v162_matrix_and_prompt_is_never_automatic"
+                ]
+              }
+            ],
+            "evidence": "The change is read_terminology and consumers, not the KB2 corpus/admin algorithms. Full inventory, reversion, unrelated audit/export/admin HTTP matrices retain their source owners when those algorithms change. Existing policy contract, source permission and full pinned story PG checks are the affected sentinel set."
+          },
+          "st01_adapter_boundary": {
+            "historical_tests": [
+              "apps/api/tests/test_conversation_model.py"
+            ],
+            "coverage": [
+              {
+                "historical_targets": [
+                  "apps/api/tests/test_conversation_model.py"
+                ],
+                "disposition": "current_equivalent",
+                "invariant": "Untrusted source-only model proposal, no State write authority; exact provider output identity and sanitized failures.",
+                "evidence": "Legacy build_conversation_context(active_runtime/release_binding1.x) is retired; actual natural_turn._context carries KB2 binding and typed/groups wire. Existing identity/config/privacy assertions run against that context.",
+                "tests": [
+                  "apps/api/tests/test_kb2_input_runtime.py",
+                  "apps/api/tests/test_kb2_model_wire.py",
+                  "apps/api/tests/test_kb2_provider_guards.py",
+                  "apps/api/tests/test_kb2_selection_locale.py",
+                  "apps/api/tests/test_kb2_source_guards.py",
+                  "apps/api/tests/test_kb2_typed_ownership.py"
+                ]
+              }
+            ],
+            "evidence": "Legacy build_conversation_context(active_runtime/release_binding1.x) is retired; actual natural_turn._context carries KB2 binding and typed/groups wire. Existing identity/config/privacy assertions run against that context."
+          },
+          "st01_first_turn": {
+            "historical_tests": [
+              "apps/api/tests/test_first_turn.py",
+              "apps/api/tests/test_first_turn_postgres.py",
+              "apps/api/tests/test_conversation.py",
+              "apps/api/tests/test_conversation_model.py",
+              "apps/api/tests/test_keep_atomicity.py::test_rejected_final_snapshot_rolls_back_all_staged_rows_and_pin",
+              "apps/api/tests/test_first_turn_intent.py"
+            ],
+            "coverage": [
+              {
+                "historical_targets": [
+                  "apps/api/tests/test_first_turn.py",
+                  "apps/api/tests/test_first_turn_postgres.py",
+                  "apps/api/tests/test_conversation.py",
+                  "apps/api/tests/test_conversation_model.py",
+                  "apps/api/tests/test_keep_atomicity.py::test_rejected_final_snapshot_rolls_back_all_staged_rows_and_pin",
+                  "apps/api/tests/test_first_turn_intent.py"
+                ],
+                "disposition": "current_equivalent",
+                "invariant": "Real schema2 transport/contract3 receipt, typed source Matrix, truthful saved/reply separation, first-write rollback and reload.",
+                "evidence": "Old first_turn receipt1/L/F F04 fixtures cannot authorize new writes. Current first-turn/options plus source-bound round tests preserve relevant behavior; legacy contract no-write is separately proven.",
+                "tests": [
+                  "apps/api/tests/test_kb2_active_safety.py::test_retired_source_rejects_after_generic_message_without_orphan_command",
+                  "apps/api/tests/test_kb2_cutover_invariants.py::test_kb2_staged_failure_rolls_back_all_session_rows_and_source",
+                  "apps/api/tests/test_kb2_input_runtime.py",
+                  "apps/api/tests/test_kb2_model_wire.py",
+                  "apps/api/tests/test_kb2_provider_guards.py",
+                  "apps/api/tests/test_kb2_retired_scope.py",
+                  "apps/api/tests/test_kb2_round_guards.py",
+                  "apps/api/tests/test_kb2_selection_locale.py",
+                  "apps/api/tests/test_kb2_shipping.py",
+                  "apps/api/tests/test_kb2_source_guards.py",
+                  "apps/api/tests/test_kb2_stories_http.py",
+                  "apps/api/tests/test_kb2_typed_ownership.py"
+                ]
+              }
+            ],
+            "evidence": "Old first_turn receipt1/L/F F04 fixtures cannot authorize new writes. Current first-turn/options plus source-bound round tests preserve relevant behavior; legacy contract no-write is separately proven."
+          },
+          "st02_clarification_round": {
+            "historical_tests": [
+              "apps/api/tests/test_st02_round.py",
+              "apps/api/tests/test_st02_reuse.py",
+              "apps/api/tests/test_st02_round_postgres.py",
+              "apps/api/tests/test_natural_turn.py::test_all_inputs_share_so_matrix_commit_reply_and_disk_restart",
+              "apps/api/tests/test_natural_turn.py::test_existing_locked_value_cannot_be_replaced_by_meaning_or_reply",
+              "apps/api/tests/test_conversation_qwen.py::test_two_phases_raw_independence_and_committed_context",
+              "apps/api/tests/test_conversation_openai.py::test_openai_wire_through_so_matrix_commit_reply_and_reload",
+              "tools/ci/tests/test_st02_risk_ownership.py",
+              "apps/api/tests/test_st02_cutoff.py"
+            ],
+            "coverage": [
+              {
+                "historical_targets": [
+                  "apps/api/tests/test_st02_round.py",
+                  "apps/api/tests/test_st02_reuse.py",
+                  "apps/api/tests/test_st02_round_postgres.py",
+                  "apps/api/tests/test_natural_turn.py::test_all_inputs_share_so_matrix_commit_reply_and_disk_restart",
+                  "apps/api/tests/test_natural_turn.py::test_existing_locked_value_cannot_be_replaced_by_meaning_or_reply",
+                  "apps/api/tests/test_conversation_qwen.py::test_two_phases_raw_independence_and_committed_context",
+                  "apps/api/tests/test_conversation_openai.py::test_openai_wire_through_so_matrix_commit_reply_and_reload",
+                  "tools/ci/tests/test_st02_risk_ownership.py",
+                  "apps/api/tests/test_st02_cutoff.py"
+                ],
+                "disposition": "current_equivalent",
+                "invariant": "Relevant at-most-one question, source options, send/skip/unknown/reuse, no partial conflict, scoped CAS and durable delivery.",
+                "evidence": "Old module fixture admits first-turn contract2 using 1.x; current HTTP tests retain EN/RU closure/bail/no-followup/selection equivalence/reuse/retained reply. Original pure generic-priority, positive-ack and no-repeat guards and cutoff assertions are copied with unchanged bodies/parameters into native-only support.",
+                "tests": [
+                  "apps/api/tests/test_kb2_inline_transport.py",
+                  "apps/api/tests/test_kb2_model_wire.py",
+                  "apps/api/tests/test_kb2_native_compat.py",
+                  "apps/api/tests/test_kb2_native_compat_postgres.py",
+                  "apps/api/tests/test_kb2_provider_guards.py",
+                  "apps/api/tests/test_kb2_round_guards.py",
+                  "apps/api/tests/test_kb2_stories_http.py"
+                ]
+              }
+            ],
+            "evidence": "Old module fixture admits first-turn contract2 using 1.x; current HTTP tests retain EN/RU closure/bail/no-followup/selection equivalence/reuse/retained reply. Original pure generic-priority, positive-ack and no-repeat guards and cutoff assertions are copied with unchanged bodies/parameters into native-only support."
+          },
+          "st01_st02_kb2_cutover": {
+            "historical_tests": [
+              "apps/api/tests/test_kb2_input_runtime.py",
+              "apps/api/tests/test_kb2_source_guards.py",
+              "apps/api/tests/test_kb2_model_wire.py",
+              "apps/api/tests/test_kb2_stories_http.py",
+              "apps/api/tests/test_kb2_stories_postgres.py",
+              "apps/api/tests/test_kb2_shipping.py",
+              "packages/domain/tests/test_state_v1_2_neutral_groups.py",
+              "apps/api/tests/test_st02_round.py::test_generic_selector_existing_field_priority_and_protection",
+              "apps/api/tests/test_st02_round.py::test_positive_commit_acknowledgement_guard",
+              "apps/api/tests/test_st02_round.py::test_closed_round_question_guard"
+            ],
+            "coverage": [
+              {
+                "historical_targets": [
+                  "apps/api/tests/test_kb2_input_runtime.py",
+                  "apps/api/tests/test_kb2_source_guards.py",
+                  "apps/api/tests/test_kb2_model_wire.py",
+                  "apps/api/tests/test_kb2_stories_http.py",
+                  "apps/api/tests/test_kb2_stories_postgres.py",
+                  "apps/api/tests/test_kb2_shipping.py",
+                  "packages/domain/tests/test_state_v1_2_neutral_groups.py"
+                ],
+                "disposition": "current_equivalent",
+                "invariant": "Current KB2 source, wire, HTTP, PG, schema and shipping checks unchanged.",
+                "evidence": "Direct tests retained without filtering.",
+                "tests": [
+                  "apps/api/tests/test_kb2_input_runtime.py",
+                  "apps/api/tests/test_kb2_model_wire.py",
+                  "apps/api/tests/test_kb2_shipping.py",
+                  "apps/api/tests/test_kb2_source_guards.py",
+                  "apps/api/tests/test_kb2_stories_http.py",
+                  "apps/api/tests/test_kb2_stories_postgres.py",
+                  "packages/domain/tests/test_state_v1_2_neutral_groups.py"
+                ]
+              },
+              {
+                "historical_targets": [
+                  "apps/api/tests/test_st02_round.py::test_generic_selector_existing_field_priority_and_protection",
+                  "apps/api/tests/test_st02_round.py::test_positive_commit_acknowledgement_guard",
+                  "apps/api/tests/test_st02_round.py::test_closed_round_question_guard"
+                ],
+                "disposition": "current_equivalent",
+                "invariant": "Generic priority/protection, EN/RU positive commit acknowledgement and closed-round no-question.",
+                "evidence": "Original AST assertion bodies and parameter sets retained; only import/fixture context is native-only.",
+                "tests": [
+                  "apps/api/tests/test_kb2_round_guards.py"
+                ]
+              }
+            ],
+            "evidence": "Current source cutover tests retained; guarded old imports extracted without changing assertion semantics."
+          },
+          "state_safety": {
+            "historical_tests": [
+              "apps/api/tests/test_api.py::test_revision_transition_history_locking_and_stale_conflict",
+              "apps/api/tests/test_api.py::test_text_intake_cannot_replace_a_locked_field",
+              "apps/api/tests/test_keep_atomicity.py::test_rejected_final_snapshot_rolls_back_all_staged_rows_and_pin",
+              "apps/api/tests/test_f05_positive_completion.py::test_positive_completion_minimal_http[J7]"
+            ],
+            "coverage": [
+              {
+                "historical_targets": [
+                  "apps/api/tests/test_api.py::test_revision_transition_history_locking_and_stale_conflict",
+                  "apps/api/tests/test_api.py::test_text_intake_cannot_replace_a_locked_field"
+                ],
+                "disposition": "current_equivalent",
+                "invariant": "Existing generic revision transition/LOCK/stale and text LOCK invariants.",
+                "evidence": "Original checks remain selected.",
+                "tests": [
+                  "apps/api/tests/test_api.py::test_revision_transition_history_locking_and_stale_conflict",
+                  "apps/api/tests/test_api.py::test_text_intake_cannot_replace_a_locked_field"
+                ]
+              },
+              {
+                "historical_targets": [
+                  "apps/api/tests/test_keep_atomicity.py::test_rejected_final_snapshot_rolls_back_all_staged_rows_and_pin"
+                ],
+                "disposition": "current_equivalent",
+                "invariant": "All staged rows rollback; plan/pin/source raw bytes and State head stable after rejected snapshot; child interpreter reload; CAS no-write.",
+                "evidence": "Historical L/F final-snapshot test cannot load retired fixtures. New actual first-turn and native command injection occurs after staged source/revision rows; complete session-table raw JSON/pin/receipt snapshots and separate interpreter reread preserve the transaction invariant.",
+                "tests": [
+                  "apps/api/tests/test_kb2_cutover_invariants.py::test_kb2_staged_failure_rolls_back_all_session_rows_and_source"
+                ]
+              },
+              {
+                "historical_targets": [
+                  "apps/api/tests/test_f05_positive_completion.py::test_positive_completion_minimal_http[J7]"
+                ],
+                "disposition": "current_equivalent",
+                "invariant": "Original RU J7 center diamond/oval/prong/8x6x4mm, platinum correction and final output/reload.",
+                "evidence": "Exact original RU source and correction retained in a versioned test-published lexical fixture. Canonical-only control proves unsupported inflections stay unresolved. Whole center and receipt bytes remain unchanged; single Parser and final canonical basis verified.",
+                "tests": [
+                  "apps/api/tests/test_kb2_cutover_invariants.py::test_kb2_original_j7_ru_correction_dimensions_output_and_reload"
+                ]
+              }
+            ],
+            "evidence": "Active KB2 equivalents supplement, not relabel, historical plan/proof semantics. Unknown source identity does not activate these variants."
+          },
+          "f04_f05_enrichment": {
+            "historical_tests": [
+              "apps/api/tests/completion/test_studio_recovery.py",
+              "apps/api/tests/test_correction_enrichment.py",
+              "apps/api/tests/test_enrichment_versioned_history.py",
+              "apps/api/tests/test_f01_ownership.py",
+              "apps/api/tests/test_f02_binding.py",
+              "apps/api/tests/test_f04_conflict_evidence.py",
+              "apps/api/tests/test_f04_equivalent_proposals.py",
+              "apps/api/tests/test_f04_planning_runtime.py",
+              "apps/api/tests/test_f05_answer_preparation.py",
+              "apps/api/tests/test_f05_compatibility.py",
+              "apps/api/tests/test_f05_correction_preparation.py",
+              "apps/api/tests/test_f05_evaluation.py",
+              "apps/api/tests/test_f05_mutation_safety.py",
+              "apps/api/tests/test_f05_positive_completion.py",
+              "apps/api/tests/test_keep_atomicity.py",
+              "apps/api/tests/test_p010_symmetry_runtime.py",
+              "apps/api/tests/test_parsed_enrichment.py",
+              "apps/api/tests/test_style_input.py"
+            ],
+            "coverage": [
+              {
+                "historical_targets": [
+                  "apps/api/tests/test_f01_ownership.py",
+                  "apps/api/tests/test_f04_conflict_evidence.py",
+                  "apps/api/tests/test_f04_equivalent_proposals.py",
+                  "apps/api/tests/test_p010_symmetry_runtime.py",
+                  "apps/api/tests/test_parsed_enrichment.py",
+                  "apps/api/tests/test_style_input.py"
+                ],
+                "disposition": "current_equivalent",
+                "invariant": "Source ownership, ambiguity, no invented symmetry/style/group semantics, independent facts and Matrix preservation.",
+                "evidence": "Current source guards and immutable canonical/source snapshots cover explicit user facts. Legacy Knowledge1 professional derivations/estimates are retired; unsupported terms stay unresolved, not inferred.",
+                "tests": [
+                  "apps/api/tests/test_kb2_input_runtime.py",
+                  "apps/api/tests/test_kb2_round_guards.py",
+                  "apps/api/tests/test_kb2_selection_locale.py",
+                  "apps/api/tests/test_kb2_source_guards.py",
+                  "apps/api/tests/test_kb2_stories_http.py",
+                  "apps/api/tests/test_kb2_typed_ownership.py",
+                  "packages/domain/tests/test_contract.py::test_nested_unsafe_copy_cannot_bypass_lock_invariant",
+                  "packages/domain/tests/test_contract.py::test_no_dimension_inference_from_weight",
+                  "packages/domain/tests/test_revisions.py",
+                  "packages/domain/tests/test_state_v1_2_neutral_groups.py",
+                  "packages/parser/tests/test_core_intent_scope.py",
+                  "packages/parser/tests/test_parser.py"
+                ]
+              },
+              {
+                "historical_targets": [
+                  "apps/api/tests/completion/test_studio_recovery.py",
+                  "apps/api/tests/test_correction_enrichment.py",
+                  "apps/api/tests/test_enrichment_versioned_history.py",
+                  "apps/api/tests/test_f02_binding.py",
+                  "apps/api/tests/test_f04_planning_runtime.py",
+                  "apps/api/tests/test_f05_answer_preparation.py",
+                  "apps/api/tests/test_f05_compatibility.py",
+                  "apps/api/tests/test_f05_correction_preparation.py",
+                  "apps/api/tests/test_f05_evaluation.py",
+                  "apps/api/tests/test_f05_mutation_safety.py",
+                  "apps/api/tests/test_f05_positive_completion.py",
+                  "apps/api/tests/test_keep_atomicity.py"
+                ],
+                "disposition": "retired_contract",
+                "invariant": "Current correction/clarification/KEEP/restart/complete/final-output lineage and no partial disputed writes.",
+                "evidence": "Native v4/v7 explicitly verifies KB2 root/round ancestry and preserves existing command meanings. Old Plan2/capacity/professional package envelopes are retired; retired preparation/source calls reject before a new cycle/revision, while current completion has policy/no-default checks.",
+                "tests": [
+                  "apps/api/tests/test_kb2_active_safety.py::test_retired_source_rejects_after_generic_message_without_orphan_command",
+                  "apps/api/tests/test_kb2_cutover_invariants.py::test_kb2_original_j7_ru_correction_dimensions_output_and_reload",
+                  "apps/api/tests/test_kb2_cutover_invariants.py::test_kb2_staged_failure_rolls_back_all_session_rows_and_source",
+                  "apps/api/tests/test_kb2_inline_transport.py",
+                  "apps/api/tests/test_kb2_native_compat.py",
+                  "apps/api/tests/test_kb2_native_compat_postgres.py",
+                  "apps/api/tests/test_kb2_retired_scope.py",
+                  "apps/api/tests/test_kb2_shipping.py"
+                ]
+              }
+            ],
+            "evidence": "Approved source/output boundary replaces 1.x runtime, not current correction/completion behavior. Both supported paths and explicit retired source rejection remain tested."
+          },
+          "prompt_enrichment_runtime": {
+            "historical_tests": [
+              "apps/api/tests/completion/test_studio_recovery.py",
+              "apps/api/tests/test_effective_readiness.py",
+              "apps/api/tests/test_enrichment_versioned_history.py",
+              "apps/api/tests/test_f05_positive_completion.py",
+              "apps/api/tests/test_ifp_capacity_runtime.py",
+              "apps/api/tests/test_keep_atomicity.py",
+              "apps/api/tests/test_knowledge_session_binding.py",
+              "apps/api/tests/test_knowledge_session_binding_postgres.py",
+              "apps/api/tests/test_p010_symmetry_runtime.py",
+              "apps/api/tests/test_parsed_enrichment.py",
+              "apps/api/tests/test_parser12_contract.py",
+              "apps/api/tests/test_professional_knowledge_http.py",
+              "apps/api/tests/test_prompt_enrichment_composition.py",
+              "apps/api/tests/test_prompt_enrichment_http.py",
+              "apps/api/tests/test_prompt_enrichment_integration.py",
+              "apps/api/tests/test_prompt_enrichment_module_boundaries.py",
+              "apps/api/tests/test_prompt_enrichment_runtime.py",
+              "apps/api/tests/test_style_input.py"
+            ],
+            "coverage": [
+              {
+                "historical_targets": [
+                  "apps/api/tests/test_p010_symmetry_runtime.py",
+                  "apps/api/tests/test_parsed_enrichment.py",
+                  "apps/api/tests/test_parser12_contract.py",
+                  "apps/api/tests/test_style_input.py"
+                ],
+                "disposition": "current_equivalent",
+                "invariant": "Source ownership, ambiguity, no invented symmetry/style/group semantics, independent facts and Matrix preservation.",
+                "evidence": "Current source guards and immutable canonical/source snapshots cover explicit user facts. Legacy Knowledge1 professional derivations/estimates are retired; unsupported terms stay unresolved, not inferred.",
+                "tests": [
+                  "apps/api/tests/test_kb2_input_runtime.py",
+                  "apps/api/tests/test_kb2_round_guards.py",
+                  "apps/api/tests/test_kb2_selection_locale.py",
+                  "apps/api/tests/test_kb2_source_guards.py",
+                  "apps/api/tests/test_kb2_stories_http.py",
+                  "apps/api/tests/test_kb2_typed_ownership.py",
+                  "packages/domain/tests/test_contract.py::test_nested_unsafe_copy_cannot_bypass_lock_invariant",
+                  "packages/domain/tests/test_contract.py::test_no_dimension_inference_from_weight",
+                  "packages/domain/tests/test_revisions.py",
+                  "packages/domain/tests/test_state_v1_2_neutral_groups.py",
+                  "packages/parser/tests/test_core_intent_scope.py",
+                  "packages/parser/tests/test_parser.py"
+                ]
+              },
+              {
+                "historical_targets": [
+                  "apps/api/tests/completion/test_studio_recovery.py",
+                  "apps/api/tests/test_effective_readiness.py",
+                  "apps/api/tests/test_enrichment_versioned_history.py",
+                  "apps/api/tests/test_f05_positive_completion.py",
+                  "apps/api/tests/test_ifp_capacity_runtime.py",
+                  "apps/api/tests/test_keep_atomicity.py",
+                  "apps/api/tests/test_knowledge_session_binding.py",
+                  "apps/api/tests/test_knowledge_session_binding_postgres.py",
+                  "apps/api/tests/test_professional_knowledge_http.py",
+                  "apps/api/tests/test_prompt_enrichment_composition.py",
+                  "apps/api/tests/test_prompt_enrichment_http.py",
+                  "apps/api/tests/test_prompt_enrichment_integration.py",
+                  "apps/api/tests/test_prompt_enrichment_module_boundaries.py",
+                  "apps/api/tests/test_prompt_enrichment_runtime.py"
+                ],
+                "disposition": "retired_contract",
+                "invariant": "Current correction/clarification/KEEP/restart/complete/final-output lineage and no partial disputed writes.",
+                "evidence": "Native v4/v7 explicitly verifies KB2 root/round ancestry and preserves existing command meanings. Old Plan2/capacity/professional package envelopes are retired; retired preparation/source calls reject before a new cycle/revision, while current completion has policy/no-default checks.",
+                "tests": [
+                  "apps/api/tests/test_kb2_active_safety.py::test_retired_source_rejects_after_generic_message_without_orphan_command",
+                  "apps/api/tests/test_kb2_cutover_invariants.py::test_kb2_original_j7_ru_correction_dimensions_output_and_reload",
+                  "apps/api/tests/test_kb2_cutover_invariants.py::test_kb2_staged_failure_rolls_back_all_session_rows_and_source",
+                  "apps/api/tests/test_kb2_inline_transport.py",
+                  "apps/api/tests/test_kb2_native_compat.py",
+                  "apps/api/tests/test_kb2_native_compat_postgres.py",
+                  "apps/api/tests/test_kb2_retired_scope.py",
+                  "apps/api/tests/test_kb2_shipping.py"
+                ]
+              }
+            ],
+            "evidence": "Approved source/output boundary replaces 1.x runtime, not current correction/completion behavior. Both supported paths and explicit retired source rejection remain tested."
+          },
+          "us01_semantic_turn": {
+            "historical_tests": [
+              "apps/api/tests/test_conversation_model.py::test_adapter_context_separates_actual_state_from_recognized_input",
+              "apps/api/tests/test_conversation_model.py::test_context_refuses_tampered_knowledge_binding",
+              "apps/api/tests/test_conversation_model.py::test_fake_adapter_returns_only_an_untrusted_draft_and_cannot_save_state",
+              "apps/api/tests/test_conversation_openai.py::test_gpt4o_mini_logs_exact_identity_without_credentials_or_content",
+              "apps/api/tests/test_conversation_openai.py::test_gpt4o_mini_rejects_unpinned_or_substituted_identity",
+              "apps/api/tests/test_conversation_openai.py::test_openai_wire_through_so_matrix_commit_reply_and_reload",
+              "apps/api/tests/test_conversation_openai.py::test_status_never_promotes_configuration_when_credentials_or_probe_disappear",
+              "apps/api/tests/test_conversation_profiles.py::test_active_profiles_a_b_a_route_and_read_actual_receipts_unchanged",
+              "apps/api/tests/test_conversation_profiles.py::test_authenticated_profile_private_transport_and_safe_telemetry",
+              "apps/api/tests/test_conversation_profiles.py::test_disabled_and_ambiguous_configuration",
+              "apps/api/tests/test_conversation_profiles.py::test_missing_runtime_credential_never_sends_inference",
+              "apps/api/tests/test_conversation_profiles.py::test_pending_reply_cannot_cross_runtime_identity_then_recovers",
+              "apps/api/tests/test_conversation_profiles.py::test_profile_configuration_fails_closed",
+              "apps/api/tests/test_conversation_profiles.py::test_read_only_registry_separates_config_from_health_and_never_acquires_secrets",
+              "apps/api/tests/test_conversation_qwen.py::test_cloud_run_cannot_use_operator_loopback",
+              "apps/api/tests/test_conversation_qwen.py::test_default_transport_ignores_ambient_proxies",
+              "apps/api/tests/test_conversation_qwen.py::test_explicit_configuration_default_disabled_no_google_key",
+              "apps/api/tests/test_conversation_qwen.py::test_incomplete_invalid_or_injected_output_fails_closed",
+              "apps/api/tests/test_conversation_qwen.py::test_invalid_runtime_budget_fails_startup",
+              "apps/api/tests/test_conversation_qwen.py::test_network_failure_never_exposes_exception",
+              "apps/api/tests/test_conversation_qwen.py::test_no_external_provider_metadata_or_credential_urls",
+              "apps/api/tests/test_conversation_qwen.py::test_reserved_addresses_are_not_private_runtime_endpoints",
+              "apps/api/tests/test_conversation_qwen.py::test_runtime_limits_are_explicit_and_fit_preprod",
+              "apps/api/tests/test_conversation_qwen.py::test_safe_status_single_attempt_no_body_or_redirect",
+              "apps/api/tests/test_conversation_qwen.py::test_schema_is_not_a_substitute_for_typed_validation",
+              "apps/api/tests/test_conversation_qwen.py::test_semantic_grammar_preserves_untrusted_boundary",
+              "apps/api/tests/test_conversation_qwen.py::test_st01_never_selects_legacy_provider",
+              "apps/api/tests/test_conversation_qwen.py::test_two_phases_raw_independence_and_committed_context",
+              "apps/api/tests/test_natural_turn.py::test_all_inputs_share_so_matrix_commit_reply_and_disk_restart",
+              "apps/api/tests/test_natural_turn.py::test_bad_semantic_source_cannot_write_and_current_cas_tenant_guards",
+              "apps/api/tests/test_natural_turn.py::test_compact_qwen_wire_uses_real_so_commit_and_retained_reply",
+              "apps/api/tests/test_natural_turn.py::test_existing_locked_value_cannot_be_replaced_by_meaning_or_reply",
+              "apps/api/tests/test_natural_turn.py::test_information_question_never_commits_discussed_cut",
+              "apps/api/tests/test_natural_turn.py::test_mixed_conflict_and_recommendations_are_not_consent",
+              "apps/api/tests/test_natural_turn.py::test_model_failure_after_state_commit_returns_truthful_retained_reply",
+              "apps/api/tests/test_natural_turn.py::test_old_fallback_receipt_is_not_reinterpreted_or_regenerated",
+              "apps/api/tests/test_natural_turn.py::test_p1a_save_assertion_order_negation_and_immutable_reload",
+              "apps/api/tests/test_natural_turn.py::test_quantity_question_scope_http_history",
+              "apps/api/tests/test_natural_turn.py::test_rehashed_current_source_or_delivery_tampering_is_rejected",
+              "apps/api/tests/test_natural_turn.py::test_rejected_precommit_read_is_atomic_and_delivery_failure_is_honest",
+              "apps/api/tests/test_natural_turn.py::test_st01_failed_primary_interpretation_never_gets_model_success_label",
+              "apps/api/tests/test_natural_turn.py::test_st01_full_idea_and_optional_type_have_identical_committed_facts",
+              "apps/api/tests/test_natural_turn.py::test_st01_old_mixed_decisions_and_reply_bytes_survive_new_reader",
+              "apps/api/tests/test_natural_turn.py::test_st01_uncommitted_stone_properties_are_not_displayed",
+              "apps/api/tests/test_natural_turn.py::test_uncertainty_qualifies_only_its_property",
+              "apps/api/tests/test_natural_turn_knowledge.py::test_knowledge_permission_failure_cannot_fall_back_to_kb1",
+              "apps/api/tests/test_natural_turn_knowledge.py::test_missing_or_unpublished_kb2_fails_before_model_or_writes",
+              "apps/api/tests/test_natural_turn_knowledge.py::test_published_kb2_is_read_by_actual_first_turn",
+              "apps/api/tests/test_natural_turn_knowledge.py::test_published_release_without_qualification_is_not_usable",
+              "apps/api/tests/test_natural_turn_knowledge.py::test_release_retired_during_interpretation_cannot_commit",
+              "apps/api/tests/test_natural_turn_postgres.py::test_us01_actual_migration_network_outside_locks_and_write_once",
+              "apps/api/tests/test_natural_turn_postgres.py::test_us01_precommit_failure_rolls_back_and_lost_delivery_retains_commit_postgres",
+              "apps/api/tests/test_semantic_proposal.py::test_compact_quotes_are_anchored_by_so_and_original_proposal_is_unchanged",
+              "apps/api/tests/test_semantic_proposal.py::test_cross_span_alternative_cannot_be_omitted_by_model",
+              "apps/api/tests/test_semantic_proposal.py::test_cross_span_prohibition_respects_value_qualifiers_and_owner",
+              "apps/api/tests/test_semantic_proposal.py::test_explicit_product_accepts_but_stone_allocation_is_not_invented",
+              "apps/api/tests/test_semantic_proposal.py::test_interpreter_agreement_never_overrides_source_intent_or_owner",
+              "apps/api/tests/test_semantic_proposal.py::test_malformed_or_nonselection_proposals_never_write",
+              "apps/api/tests/test_semantic_proposal.py::test_missing_or_repeated_quote_cannot_select_arbitrary_occurrence",
+              "apps/api/tests/test_semantic_proposal.py::test_missing_parser_candidate_is_not_an_automatic_veto",
+              "apps/api/tests/test_semantic_proposal.py::test_same_metal_at_different_sources_cannot_borrow_product_ownership",
+              "apps/api/tests/test_semantic_proposal.py::test_stone_source_contradiction_is_not_reported_as_allocation"
+            ],
+            "coverage": [
+              {
+                "historical_targets": [
+                  "apps/api/tests/test_conversation_model.py::test_adapter_context_separates_actual_state_from_recognized_input",
+                  "apps/api/tests/test_conversation_model.py::test_context_refuses_tampered_knowledge_binding",
+                  "apps/api/tests/test_conversation_model.py::test_fake_adapter_returns_only_an_untrusted_draft_and_cannot_save_state",
+                  "apps/api/tests/test_conversation_openai.py::test_gpt4o_mini_logs_exact_identity_without_credentials_or_content",
+                  "apps/api/tests/test_conversation_openai.py::test_gpt4o_mini_rejects_unpinned_or_substituted_identity",
+                  "apps/api/tests/test_conversation_openai.py::test_openai_wire_through_so_matrix_commit_reply_and_reload",
+                  "apps/api/tests/test_conversation_openai.py::test_status_never_promotes_configuration_when_credentials_or_probe_disappear",
+                  "apps/api/tests/test_conversation_profiles.py::test_active_profiles_a_b_a_route_and_read_actual_receipts_unchanged",
+                  "apps/api/tests/test_conversation_profiles.py::test_authenticated_profile_private_transport_and_safe_telemetry",
+                  "apps/api/tests/test_conversation_profiles.py::test_disabled_and_ambiguous_configuration",
+                  "apps/api/tests/test_conversation_profiles.py::test_missing_runtime_credential_never_sends_inference",
+                  "apps/api/tests/test_conversation_profiles.py::test_pending_reply_cannot_cross_runtime_identity_then_recovers",
+                  "apps/api/tests/test_conversation_profiles.py::test_profile_configuration_fails_closed",
+                  "apps/api/tests/test_conversation_profiles.py::test_read_only_registry_separates_config_from_health_and_never_acquires_secrets",
+                  "apps/api/tests/test_conversation_qwen.py::test_cloud_run_cannot_use_operator_loopback",
+                  "apps/api/tests/test_conversation_qwen.py::test_default_transport_ignores_ambient_proxies",
+                  "apps/api/tests/test_conversation_qwen.py::test_explicit_configuration_default_disabled_no_google_key",
+                  "apps/api/tests/test_conversation_qwen.py::test_incomplete_invalid_or_injected_output_fails_closed",
+                  "apps/api/tests/test_conversation_qwen.py::test_invalid_runtime_budget_fails_startup",
+                  "apps/api/tests/test_conversation_qwen.py::test_network_failure_never_exposes_exception",
+                  "apps/api/tests/test_conversation_qwen.py::test_no_external_provider_metadata_or_credential_urls",
+                  "apps/api/tests/test_conversation_qwen.py::test_reserved_addresses_are_not_private_runtime_endpoints",
+                  "apps/api/tests/test_conversation_qwen.py::test_runtime_limits_are_explicit_and_fit_preprod",
+                  "apps/api/tests/test_conversation_qwen.py::test_safe_status_single_attempt_no_body_or_redirect",
+                  "apps/api/tests/test_conversation_qwen.py::test_schema_is_not_a_substitute_for_typed_validation",
+                  "apps/api/tests/test_conversation_qwen.py::test_semantic_grammar_preserves_untrusted_boundary",
+                  "apps/api/tests/test_conversation_qwen.py::test_st01_never_selects_legacy_provider",
+                  "apps/api/tests/test_conversation_qwen.py::test_two_phases_raw_independence_and_committed_context"
+                ],
+                "disposition": "current_equivalent",
+                "invariant": "Current typed model context, exact runtime identity, output validation, credential/privacy and configuration guards.",
+                "evidence": "Old L/F adapter context/first-turn replay envelope is retired. Current actual KB2 wire checks plus unchanged copied identity/config/sanitized-output assertions retain the provider boundary; no actual provider acceptance is claimed.",
+                "tests": [
+                  "apps/api/tests/test_kb2_model_wire.py",
+                  "apps/api/tests/test_kb2_provider_guards.py"
+                ]
+              },
+              {
+                "historical_targets": [
+                  "apps/api/tests/test_natural_turn.py::test_all_inputs_share_so_matrix_commit_reply_and_disk_restart",
+                  "apps/api/tests/test_natural_turn.py::test_bad_semantic_source_cannot_write_and_current_cas_tenant_guards",
+                  "apps/api/tests/test_natural_turn.py::test_compact_qwen_wire_uses_real_so_commit_and_retained_reply",
+                  "apps/api/tests/test_natural_turn.py::test_existing_locked_value_cannot_be_replaced_by_meaning_or_reply",
+                  "apps/api/tests/test_natural_turn.py::test_information_question_never_commits_discussed_cut",
+                  "apps/api/tests/test_natural_turn.py::test_mixed_conflict_and_recommendations_are_not_consent",
+                  "apps/api/tests/test_natural_turn.py::test_model_failure_after_state_commit_returns_truthful_retained_reply",
+                  "apps/api/tests/test_natural_turn.py::test_old_fallback_receipt_is_not_reinterpreted_or_regenerated",
+                  "apps/api/tests/test_natural_turn.py::test_p1a_save_assertion_order_negation_and_immutable_reload",
+                  "apps/api/tests/test_natural_turn.py::test_quantity_question_scope_http_history",
+                  "apps/api/tests/test_natural_turn.py::test_rehashed_current_source_or_delivery_tampering_is_rejected",
+                  "apps/api/tests/test_natural_turn.py::test_rejected_precommit_read_is_atomic_and_delivery_failure_is_honest",
+                  "apps/api/tests/test_natural_turn.py::test_st01_failed_primary_interpretation_never_gets_model_success_label",
+                  "apps/api/tests/test_natural_turn.py::test_st01_full_idea_and_optional_type_have_identical_committed_facts",
+                  "apps/api/tests/test_natural_turn.py::test_st01_old_mixed_decisions_and_reply_bytes_survive_new_reader",
+                  "apps/api/tests/test_natural_turn.py::test_st01_uncommitted_stone_properties_are_not_displayed",
+                  "apps/api/tests/test_natural_turn.py::test_uncertainty_qualifies_only_its_property",
+                  "apps/api/tests/test_semantic_proposal.py::test_compact_quotes_are_anchored_by_so_and_original_proposal_is_unchanged",
+                  "apps/api/tests/test_semantic_proposal.py::test_cross_span_alternative_cannot_be_omitted_by_model",
+                  "apps/api/tests/test_semantic_proposal.py::test_cross_span_prohibition_respects_value_qualifiers_and_owner",
+                  "apps/api/tests/test_semantic_proposal.py::test_explicit_product_accepts_but_stone_allocation_is_not_invented",
+                  "apps/api/tests/test_semantic_proposal.py::test_interpreter_agreement_never_overrides_source_intent_or_owner",
+                  "apps/api/tests/test_semantic_proposal.py::test_malformed_or_nonselection_proposals_never_write",
+                  "apps/api/tests/test_semantic_proposal.py::test_missing_or_repeated_quote_cannot_select_arbitrary_occurrence",
+                  "apps/api/tests/test_semantic_proposal.py::test_missing_parser_candidate_is_not_an_automatic_veto",
+                  "apps/api/tests/test_semantic_proposal.py::test_same_metal_at_different_sources_cannot_borrow_product_ownership",
+                  "apps/api/tests/test_semantic_proposal.py::test_stone_source_contradiction_is_not_reported_as_allocation"
+                ],
+                "disposition": "current_equivalent",
+                "invariant": "All explicit facts to source/Matrix, conflicts/uncertainty/ownership, no model direct write, truthful pending/fallback and immutable reload.",
+                "evidence": "Old semantic/receipt DTO and whole-file fixture paths use retired binding; current typed/groups HTTP and source cases retain active behaviors without the old cap.",
+                "tests": [
+                  "apps/api/tests/test_kb2_cutover_invariants.py::test_kb2_staged_failure_rolls_back_all_session_rows_and_source",
+                  "apps/api/tests/test_kb2_input_runtime.py",
+                  "apps/api/tests/test_kb2_round_guards.py",
+                  "apps/api/tests/test_kb2_selection_locale.py",
+                  "apps/api/tests/test_kb2_source_guards.py",
+                  "apps/api/tests/test_kb2_stories_http.py",
+                  "apps/api/tests/test_kb2_typed_ownership.py"
+                ]
+              },
+              {
+                "historical_targets": [
+                  "apps/api/tests/test_natural_turn_knowledge.py::test_knowledge_permission_failure_cannot_fall_back_to_kb1",
+                  "apps/api/tests/test_natural_turn_knowledge.py::test_missing_or_unpublished_kb2_fails_before_model_or_writes",
+                  "apps/api/tests/test_natural_turn_knowledge.py::test_published_kb2_is_read_by_actual_first_turn",
+                  "apps/api/tests/test_natural_turn_knowledge.py::test_published_release_without_qualification_is_not_usable",
+                  "apps/api/tests/test_natural_turn_knowledge.py::test_release_retired_during_interpretation_cannot_commit"
+                ],
+                "disposition": "current_equivalent",
+                "invariant": "Current published source pin, permission/review/coverage, no fallback and no invented qualification.",
+                "evidence": "Old validate_sources meaning1 receipt fields are not reinterpreted. Current qualify/evaluate_input source metadata and no-write tests own that boundary.",
+                "tests": [
+                  "apps/api/tests/test_kb2_active_safety.py::test_published_kb2_permissions_pin_and_product_state_are_separate",
+                  "apps/api/tests/test_kb2_input_runtime.py",
+                  "apps/api/tests/test_kb2_selection_locale.py",
+                  "apps/api/tests/test_kb2_source_guards.py",
+                  "apps/api/tests/test_kb2_typed_ownership.py"
+                ]
+              },
+              {
+                "historical_targets": [
+                  "apps/api/tests/test_natural_turn_postgres.py::test_us01_actual_migration_network_outside_locks_and_write_once",
+                  "apps/api/tests/test_natural_turn_postgres.py::test_us01_precommit_failure_rolls_back_and_lost_delivery_retains_commit_postgres"
+                ],
+                "disposition": "current_equivalent",
+                "invariant": "Real migration, pinned KB2 first turn, clarification/correction persistence and exact replay/reload on PostgreSQL.",
+                "evidence": "Unchanged independent disposable PG gate; existing new two story + three native PG journeys replace old receipt1/2 test setup, not database validation.",
+                "tests": [
+                  "apps/api/tests/test_kb2_native_compat_postgres.py",
+                  "apps/api/tests/test_kb2_stories_postgres.py"
+                ]
+              }
+            ],
+            "evidence": "Per-target current semantic/source/transport ownership. Retained legacy receipts are read only through explicit rejection proof, never silently replayed."
+          },
+          "us01_semantic_turn_full": {
+            "historical_tests": [
+              "apps/api/tests/test_natural_turn.py",
+              "apps/api/tests/test_natural_turn_postgres.py",
+              "apps/api/tests/test_semantic_proposal.py",
+              "apps/api/tests/test_conversation_qwen.py",
+              "apps/api/tests/test_conversation_model.py",
+              "apps/api/tests/test_first_turn_intent.py",
+              "apps/api/tests/test_conversation_profiles.py"
+            ],
+            "coverage": [
+              {
+                "historical_targets": [
+                  "apps/api/tests/test_natural_turn.py",
+                  "apps/api/tests/test_semantic_proposal.py",
+                  "apps/api/tests/test_first_turn_intent.py"
+                ],
+                "disposition": "current_equivalent",
+                "invariant": "All explicit facts to source/Matrix, conflicts/uncertainty/ownership, no model direct write, truthful pending/fallback and immutable reload.",
+                "evidence": "Old semantic/receipt DTO and whole-file fixture paths use retired binding; current typed/groups HTTP and source cases retain active behaviors without the old cap.",
+                "tests": [
+                  "apps/api/tests/test_kb2_cutover_invariants.py::test_kb2_staged_failure_rolls_back_all_session_rows_and_source",
+                  "apps/api/tests/test_kb2_input_runtime.py",
+                  "apps/api/tests/test_kb2_round_guards.py",
+                  "apps/api/tests/test_kb2_selection_locale.py",
+                  "apps/api/tests/test_kb2_source_guards.py",
+                  "apps/api/tests/test_kb2_stories_http.py",
+                  "apps/api/tests/test_kb2_typed_ownership.py"
+                ]
+              },
+              {
+                "historical_targets": [
+                  "apps/api/tests/test_natural_turn_postgres.py"
+                ],
+                "disposition": "current_equivalent",
+                "invariant": "Real migration, pinned KB2 first turn, clarification/correction persistence and exact replay/reload on PostgreSQL.",
+                "evidence": "Unchanged independent disposable PG gate; existing new two story + three native PG journeys replace old receipt1/2 test setup, not database validation.",
+                "tests": [
+                  "apps/api/tests/test_kb2_native_compat_postgres.py",
+                  "apps/api/tests/test_kb2_stories_postgres.py"
+                ]
+              },
+              {
+                "historical_targets": [
+                  "apps/api/tests/test_conversation_qwen.py",
+                  "apps/api/tests/test_conversation_model.py",
+                  "apps/api/tests/test_conversation_profiles.py"
+                ],
+                "disposition": "current_equivalent",
+                "invariant": "Current typed model context, exact runtime identity, output validation, credential/privacy and configuration guards.",
+                "evidence": "Old L/F adapter context/first-turn replay envelope is retired. Current actual KB2 wire checks plus unchanged copied identity/config/sanitized-output assertions retain the provider boundary; no actual provider acceptance is claimed.",
+                "tests": [
+                  "apps/api/tests/test_kb2_model_wire.py",
+                  "apps/api/tests/test_kb2_provider_guards.py"
+                ]
+              }
+            ],
+            "evidence": "Per-target current semantic/source/transport ownership. Retained legacy receipts are read only through explicit rejection proof, never silently replayed."
+          }
+        },
+        "evidence": "Exact reviewed backend source of08f plus unchanged backend in joined bc34 and1544. Cutover/source/shipping pins are independently checked before any substitution. Historical components remain authoritative on historical trees; unknown current deltas fail closed. No gate, budget, permission or release status override. Post-cutover bases are recognized by the identical verified AFTER runtime/shipping/governance basis. Unrelated paths then retain ordinary declaration/resource/helper ownership; core or governed-data drift still blocks substitutions. This is not a permanent transition-base freeze.",
+        "marker_declarations": [
+          "execute",
+          "load",
+          "project"
+        ]
+      }
+    ]
   }
 }

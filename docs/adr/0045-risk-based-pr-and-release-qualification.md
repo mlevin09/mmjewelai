@@ -85,3 +85,41 @@ positive and adversarial tests; future broader changes may still exceed the cap.
 PostgreSQL gate, exact collection/execution accounting, required checks, independent
 review and separate release qualification remain unchanged. Local routing success
 does not certify hosted CI, PostgreSQL or ST-01 product delivery.
+
+
+## Exact KB2 shipping-surface selection — 4 December 2026
+
+Context: the ST01/ST02 KB2-only source and output boundary removes runtime1.x
+loaders. Historical component unions consequently collect obsolete L/F fixture
+modules, while the live source/State, correction and completion invariants remain
+required. An import graph is triage, not evidence that every reachable test fails.
+
+Decision: keep historical mappings/components unchanged. An additive active-surface
+inventory names each historical target, its invariant/retirement disposition and
+current executable checks. Before using it, verify the complete reviewed
+baseline/current runtime and shipping pin pairs and the exact changed-path scope.
+Missing, altered, ambiguous or additional source/resource authority blocks all
+substitution. Unknown helper/test changes still pass through ordinary pair and
+declaration checks; direct changed tests are never filtered. The selection artifact
+retains the verification proof and every substitution, rather than reporting
+historical-only tests as passed. A fixture's reviewed additional source pair can
+name its own additional components; its original pair keeps its original owners.
+
+Current checks include real persisted KB2 source/Matrix and typed/group ownership,
+EN/RU clarification/reuse/conflict, KEEP/LOCK/CAS and raw-row rollback with a new
+interpreter, original RU J7 correction/output, provider identity/pending recovery,
+cutoff, published permission/pin and explicit retired-source rejection. Applicable
+pure guards and the disposable PG engine/checkpoint/migration retention fixture
+are extracted with unchanged assertion bodies; 1.x imports are not restored.
+
+Alternatives rejected: removing global safety, allowing broad path wildcards,
+keeping broken legacy imports on current trees, relabeling old receipts, or treating
+retirement as a successful historical test. Historical trees retain their existing
+regression owners. On a later base with the identical verified KB2 source/shipping
+basis, unrelated paths continue through ordinary ownership rather than the old
+transition SHA check. Unknown paths still block through that ownership; a changed
+KB2 core pin blocks all substitutions until its coverage is reviewed. Backend
+test-only changes use current safety on the same verified basis; CI-only stays CI-only.
+The existing 800-case guard, native collection/execution equality, Runtime API/Web
+identities, disposable PG gate and separate release qualification remain unchanged.
+No Full dispatch, permission/workflow change or product behavior change is included.

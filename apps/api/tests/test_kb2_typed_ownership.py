@@ -5,11 +5,10 @@ import json
 import pytest
 from jewelai_domain.models_v1_1 import DesignV1_2
 from jewelai_parser import parse_full_message
+from kb2_http_support import Model, client_for, post, prepare
 from kb2_story_fixtures import publish_story_fixture
 from test_kb2_source_guards import parent
 from test_kb2_source_guards import runtime as runtime
-from test_natural_turn import Model, post, prepare
-from test_st02_round import client_for
 
 from jewelai_api.conversation_model import UntrustedConversationDraft
 from jewelai_api.natural_turn import REPLY_VERSION, transition
