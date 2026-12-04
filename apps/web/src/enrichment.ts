@@ -1,4 +1,4 @@
-import { ApiClient } from "./api";
+import { ApiClient, ApiError } from "./api";
 import type { DesignRevision, Session } from "./types";
 
 export type Decision =
@@ -299,7 +299,12 @@ export class EnrichmentClient {
   private pendingKb2Command: {
     fingerprint: string;
     body: object;
+    responseReceived: boolean;
   } | null = null;
+
+  confirmKb2CommandPresented() {
+    if (this.pendingKb2Command?.responseReceived) this.pendingKb2Command = null;
+  }
 
   private async kb2Command(
     state: Kb2EnrichmentState,
@@ -314,28 +319,42 @@ export class EnrichmentClient {
     ) {
       throw new Error("The required KB2 command capability is unavailable");
     }
-    const fingerprint = JSON.stringify([
-      route,
-      state.current_frame,
-      content,
-      extra,
-    ]);
+    // Error recovery may refresh to a newer head after an already-committed
+    // command. An exact retry of the pending intent still uses its original head.
+    const fingerprint = JSON.stringify([route, content, extra]);
     if (this.pendingKb2Command?.fingerprint !== fingerprint) {
-      const message = await this.message(content);
       this.pendingKb2Command = {
         fingerprint,
+        responseReceived: false,
         body: {
           schema_version: "4.0.0",
           request_id: crypto.randomUUID(),
-          message_id: message.message_id,
+          message_id: crypto.randomUUID(),
           expected_head: state.current_frame,
+          source_mode: "inline-content/1.0.0",
+          content,
           ...extra,
         },
       };
     }
-    const result = await this.post(route, this.pendingKb2Command.body);
-    this.pendingKb2Command = null;
-    return result;
+    const pending = this.pendingKb2Command;
+    try {
+      const result = await this.post(route, pending.body);
+      pending.responseReceived = true;
+      return result;
+    } catch (error) {
+      if (
+        error instanceof ApiError &&
+        error.status >= 400 &&
+        error.status < 500 &&
+        error.status !== 408 &&
+        error.status !== 429 &&
+        this.pendingKb2Command === pending
+      ) {
+        this.pendingKb2Command = null;
+      }
+      throw error;
+    }
   }
 
   answerKb2(

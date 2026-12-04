@@ -270,7 +270,7 @@ describe("isolated first-turn pilot", () => {
     },
   );
 
-  it("sends one KB2 correction and shows the corrected server state after reload", async () => {
+  it("retries the same inline KB2 correction after a lost reply and reloads the corrected design", async () => {
     const f = setup();
     const first = "White gold earrings with a sapphire.";
     const corrected = "Platinum earrings with a sapphire.";
@@ -286,7 +286,8 @@ describe("isolated first-turn pilot", () => {
       history_root_sha256: "history-r2",
     } as const;
     const posts: unknown[] = [];
-    let messages = 0;
+    let legacyPosts = 0;
+    const messages = new Set<string>();
     let saved = false;
     let completed = false;
     const currentFrame = () =>
@@ -344,16 +345,11 @@ describe("isolated first-turn pilot", () => {
           },
         });
       }),
-      http.post(`${root}/sessions/session/messages`, async ({ request }) => {
-        const { content } = (await request.json()) as { content: string };
-        expect(content).toBe(messages ? "NO" : input);
-        messages++;
+      http.post(`${root}/sessions/session/messages`, () => {
+        legacyPosts++;
         return HttpResponse.json(
-          {
-            message_id:
-              content === "NO" ? "completion-message" : "correction-message",
-          },
-          { status: 201 },
+          { error: "unexpected generic message" },
+          { status: 500 },
         );
       }),
       http.get(`${prefix}/completions/current`, () =>
@@ -373,7 +369,9 @@ describe("isolated first-turn pilot", () => {
       http.post(`${prefix}/completions`, async ({ request }) => {
         expect(await request.json()).toMatchObject({
           schema_version: "4.0.0",
-          message_id: "completion-message",
+          message_id: expect.any(String),
+          source_mode: "inline-content/1.0.0",
+          content: "NO",
           anything_else: "NO",
           expected_head: currentFrame(),
         });
@@ -381,10 +379,11 @@ describe("isolated first-turn pilot", () => {
         return HttpResponse.json({ schema_version: "4.0.0", outcome: "FINAL" });
       }),
       http.post(`${prefix}/corrections`, async ({ request }) => {
-        posts.push(await request.json());
-        if (posts.length === 1)
-          return HttpResponse.json({ error: "network" }, { status: 503 });
+        const body = (await request.json()) as { message_id: string };
+        posts.push(body);
+        messages.add(body.message_id);
         saved = true;
+        if (posts.length === 1) return HttpResponse.error();
         return HttpResponse.json({
           schema_version: "4.0.0",
           outcome: "APPLIED",
@@ -406,13 +405,16 @@ describe("isolated first-turn pilot", () => {
       name: "Current design text",
     });
     expect(await within(design).findByText(corrected)).toBeInTheDocument();
-    expect(messages).toBe(1);
+    expect(messages.size).toBe(1);
+    expect(legacyPosts).toBe(0);
     expect(posts).toHaveLength(2);
     expect(posts[0]).toEqual(posts[1]);
     expect(posts[0]).toMatchObject({
       schema_version: "4.0.0",
       request_id: expect.any(String),
-      message_id: "correction-message",
+      message_id: expect.any(String),
+      source_mode: "inline-content/1.0.0",
+      content: input,
       expected_head: frame,
     });
     page.unmount();
@@ -420,7 +422,8 @@ describe("isolated first-turn pilot", () => {
     design = await screen.findByRole("region", { name: "Current design text" });
     expect(within(design).getByText(corrected)).toBeInTheDocument();
     expect(within(design).queryByText(first)).not.toBeInTheDocument();
-    expect(messages).toBe(1);
+    expect(messages.size).toBe(1);
+    expect(legacyPosts).toBe(0);
     expect(
       screen.queryByLabelText("Internal Final Prompt"),
     ).not.toBeInTheDocument();
@@ -428,7 +431,7 @@ describe("isolated first-turn pilot", () => {
     expect(await screen.findByLabelText("Internal Final Prompt")).toHaveValue(
       corrected,
     );
-    expect(messages).toBe(2);
+    expect(legacyPosts).toBe(0);
   });
 
   it("waits for schema2 options instead of silently submitting schema1", async () => {

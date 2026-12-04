@@ -264,6 +264,7 @@ export function EnrichmentWorkspace({
       await action();
       if (clearText) setText("");
       await refresh();
+      client.confirmKb2CommandPresented();
       onSaved?.();
     } catch (e) {
       setFinal(null);
@@ -279,10 +280,15 @@ export function EnrichmentWorkspace({
                   "Your session needs attention. Sign in again or check your access.",
                   "Требуется повторный вход или проверка доступа.",
                 )
-              : t(
-                  "The answer could not be saved. Your input remains available; retry after checking the connection.",
-                  "Не удалось сохранить ответ. Введённый текст остаётся доступен; проверьте соединение и повторите попытку.",
-                )
+              : e.status >= 500 || e.status === 408
+                ? t(
+                    "Studio could not confirm whether your last action was saved. Your input is kept; check the current design or retry.",
+                    "Не удалось подтвердить, сохранилось ли последнее действие. Ввод сохранён на экране; проверьте актуальный дизайн или повторите попытку.",
+                  )
+                : t(
+                    "The answer could not be saved. Your input remains available; retry after checking the connection.",
+                    "Не удалось сохранить ответ. Введённый текст остаётся доступен; проверьте соединение и повторите попытку.",
+                  )
             : t(
                 "Connection interrupted. Your latest input remains available; retry when the connection recovers.",
                 "Соединение прервано. Введённый текст сохранён на экране; повторите попытку после восстановления связи.",
