@@ -87,9 +87,16 @@ def test_cutover_later_source_and_fixture_drift_are_rejected(cached_blobs, monke
         ROOT, BASE, PRODUCT, fixture, CONFIG["ownership"]["test_support"]
     )[2] == ["unreviewed_shared_test_support:" + fixture]
     unknown = "specs/first-turn/unknown-runtime-contract.json"
-    assert pr_impact.select(ROOT, [unknown], CONFIG, source_sha=PRODUCT, merge_base=BASE)[
-        "blocked_reasons"
-    ] == ["unowned_executable_or_resource:" + unknown]
+    unknown_result = pr_impact.select(ROOT, [unknown], CONFIG, source_sha=PRODUCT, merge_base=BASE)
+    assert "unowned_executable_or_resource:" + unknown in unknown_result["blocked_reasons"]
+    # The simulated future() mutates every HEAD blob, including pinned runtime
+    # and governed resources. Both boundaries must remain fail-closed.
+    assert unknown_result["active_surface"]["status"] == "BLOCKED"
+    assert not unknown_result["active_surface"]["component_substitutions"]
+    assert any(
+        reason.startswith("unreviewed_active_surface_pin:")
+        for reason in unknown_result["blocked_reasons"]
+    )
 
 
 def test_cutover_keeps_original_baseline_selection(cached_blobs):

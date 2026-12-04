@@ -5119,10 +5119,12 @@
                   "apps/api/tests/test_kb2_native_compat.py::test_kb2_native_matrix_preserves_lock_confirmation_and_reports_conflict",
                   "packages/domain/tests/test_contract.py::test_nested_unsafe_copy_cannot_bypass_lock_invariant",
                   "packages/domain/tests/test_contract.py::test_no_dimension_inference_from_weight",
-                  "packages/domain/tests/test_revisions.py",
+                  "packages/domain/tests/test_revisions.py::test_v1_1_nested_state_obeys_confirm_lock_and_edit_invariants",
                   "packages/domain/tests/test_state_v1_2_neutral_groups.py",
-                  "packages/parser/tests/test_core_intent_scope.py",
-                  "packages/parser/tests/test_parser.py"
+                  "packages/parser/tests/test_core_intent_scope.py::test_governed_rejection_is_not_a_positive_candidate",
+                  "packages/parser/tests/test_parser.py::test_en_ru_dictionary_resolution_and_semantic_distinctions",
+                  "packages/parser/tests/test_parser.py::test_relative_dimension_change_preserves_unmentioned_state_and_respects_locks",
+                  "packages/parser/tests/test_parser.py::test_side_stone_quantity_requires_existing_stable_group"
                 ]
               }
             ],
@@ -5183,8 +5185,10 @@
                   "apps/api/tests/test_kb2_selection_locale.py",
                   "apps/api/tests/test_kb2_source_guards.py",
                   "apps/api/tests/test_kb2_typed_ownership.py",
-                  "packages/parser/tests/test_core_intent_scope.py",
-                  "packages/parser/tests/test_parser.py"
+                  "packages/parser/tests/test_core_intent_scope.py::test_governed_rejection_is_not_a_positive_candidate",
+                  "packages/parser/tests/test_parser.py::test_en_ru_dictionary_resolution_and_semantic_distinctions",
+                  "packages/parser/tests/test_parser.py::test_relative_dimension_change_preserves_unmentioned_state_and_respects_locks",
+                  "packages/parser/tests/test_parser.py::test_side_stone_quantity_requires_existing_stable_group"
                 ]
               }
             ],
@@ -5516,10 +5520,12 @@
                   "apps/api/tests/test_kb2_typed_ownership.py",
                   "packages/domain/tests/test_contract.py::test_nested_unsafe_copy_cannot_bypass_lock_invariant",
                   "packages/domain/tests/test_contract.py::test_no_dimension_inference_from_weight",
-                  "packages/domain/tests/test_revisions.py",
+                  "packages/domain/tests/test_revisions.py::test_v1_1_nested_state_obeys_confirm_lock_and_edit_invariants",
                   "packages/domain/tests/test_state_v1_2_neutral_groups.py",
-                  "packages/parser/tests/test_core_intent_scope.py",
-                  "packages/parser/tests/test_parser.py"
+                  "packages/parser/tests/test_core_intent_scope.py::test_governed_rejection_is_not_a_positive_candidate",
+                  "packages/parser/tests/test_parser.py::test_en_ru_dictionary_resolution_and_semantic_distinctions",
+                  "packages/parser/tests/test_parser.py::test_relative_dimension_change_preserves_unmentioned_state_and_respects_locks",
+                  "packages/parser/tests/test_parser.py::test_side_stone_quantity_requires_existing_stable_group"
                 ]
               },
               {
@@ -5595,10 +5601,12 @@
                   "apps/api/tests/test_kb2_typed_ownership.py",
                   "packages/domain/tests/test_contract.py::test_nested_unsafe_copy_cannot_bypass_lock_invariant",
                   "packages/domain/tests/test_contract.py::test_no_dimension_inference_from_weight",
-                  "packages/domain/tests/test_revisions.py",
+                  "packages/domain/tests/test_revisions.py::test_v1_1_nested_state_obeys_confirm_lock_and_edit_invariants",
                   "packages/domain/tests/test_state_v1_2_neutral_groups.py",
-                  "packages/parser/tests/test_core_intent_scope.py",
-                  "packages/parser/tests/test_parser.py"
+                  "packages/parser/tests/test_core_intent_scope.py::test_governed_rejection_is_not_a_positive_candidate",
+                  "packages/parser/tests/test_parser.py::test_en_ru_dictionary_resolution_and_semantic_distinctions",
+                  "packages/parser/tests/test_parser.py::test_relative_dimension_change_preserves_unmentioned_state_and_respects_locks",
+                  "packages/parser/tests/test_parser.py::test_side_stone_quantity_requires_existing_stable_group"
                 ]
               },
               {
@@ -5876,6 +5884,76 @@
               }
             ],
             "evidence": "Per-target current semantic/source/transport ownership. Retained legacy receipts are read only through explicit rejection proof, never silently replayed."
+          },
+          "roles": {
+            "historical_tests": [
+              "packages/domain/tests/test_roles.py",
+              "packages/domain/tests/test_questions.py",
+              "packages/domain/tests/test_questions_v2.py",
+              "packages/domain/tests/test_rules.py",
+              "packages/domain/tests/test_rules_v2.py",
+              "apps/api/tests/test_current_roles.py",
+              "apps/api/tests/test_current_roles_postgres.py"
+            ],
+            "evidence": "Only artifact composition and current role/tenant consumers are affected; role catalog/authorization algorithms and Questions/Rules files are unchanged and pinned. Keep all existing current-role HTTP/PG checks, including the independently assigned role journey; no role fixture or test body change.",
+            "coverage": [
+              {
+                "historical_targets": [
+                  "packages/domain/tests/test_roles.py",
+                  "packages/domain/tests/test_questions.py",
+                  "packages/domain/tests/test_questions_v2.py",
+                  "packages/domain/tests/test_rules.py",
+                  "packages/domain/tests/test_rules_v2.py",
+                  "apps/api/tests/test_current_roles.py",
+                  "apps/api/tests/test_current_roles_postgres.py"
+                ],
+                "disposition": "current_equivalent",
+                "invariant": "Role/tenant and locale boundaries, no role-based authority bypass, frozen question/rule dispatch.",
+                "evidence": "Current role HTTP and guarded PostgreSQL checks remain complete; named source-invariant schema/locale/authority controls replace unrelated unmodified role/category matrices.",
+                "tests": [
+                  "apps/api/tests/test_current_roles.py",
+                  "apps/api/tests/test_current_roles_postgres.py",
+                  "packages/domain/tests/test_roles.py::test_role_api_has_no_domain_transition_or_authorization_parameters",
+                  "packages/domain/tests/test_roles.py::test_locale_resolution",
+                  "packages/domain/tests/test_questions_v2.py::test_f04_schema_and_frozen_v1_dispatch",
+                  "packages/domain/tests/test_rules_v2.py::test_f04_material_rule_is_contextual_and_legacy_gaps_are_unchanged"
+                ]
+              }
+            ]
+          },
+          "ci_ownership": {
+            "historical_tests": [
+              "tools/ci/tests/test_declaration_ownership.py",
+              "tools/ci/tests/test_runtime_reliability.py",
+              "tools/ci/tests/test_pr_selection.py::test_selected_execution_fail_closed",
+              "tools/ci/tests/test_pr_selection.py::test_automatic_risk_budget_rejects_oversized_selection_before_execution",
+              "tools/ci/tests/test_us01_risk_ownership.py",
+              "tools/ci/tests/test_us01_reply_ownership.py"
+            ],
+            "evidence": "Changes are active-surface and reviewed helper-pair routing only; runner, timing, permissions, workflows, isolated-app composition and release tooling are unchanged. Direct modified CI test declarations remain separately selected.",
+            "coverage": [
+              {
+                "historical_targets": [
+                  "tools/ci/tests/test_declaration_ownership.py",
+                  "tools/ci/tests/test_runtime_reliability.py",
+                  "tools/ci/tests/test_pr_selection.py::test_selected_execution_fail_closed",
+                  "tools/ci/tests/test_pr_selection.py::test_automatic_risk_budget_rejects_oversized_selection_before_execution",
+                  "tools/ci/tests/test_us01_risk_ownership.py",
+                  "tools/ci/tests/test_us01_reply_ownership.py"
+                ],
+                "disposition": "current_equivalent",
+                "invariant": "Exact source/resource/fixture ownership, historical and future-base behavior, complete invariant inventory, no direct-test filtering, real execution failure and unchanged native budget.",
+                "evidence": "Named selector controls exercise only the new mechanism and required adjacent failure boundaries. Historical trees retain the full original CI owner. No broad CI execution or gate override.",
+                "tests": [
+                  "tools/ci/tests/test_active_surface.py",
+                  "tools/ci/tests/test_kb2_cutover_ownership.py",
+                  "tools/ci/tests/test_declaration_ownership.py::test_unknown_executable_and_resource_fail_closed",
+                  "tools/ci/tests/test_declaration_ownership.py::test_reviewed_helper_pair_never_authorizes_later_edits",
+                  "tools/ci/tests/test_pr_selection.py::test_selected_execution_fail_closed",
+                  "tools/ci/tests/test_pr_selection.py::test_automatic_risk_budget_rejects_oversized_selection_before_execution"
+                ]
+              }
+            ]
           }
         },
         "evidence": "Exact reviewed backend source of08f plus unchanged backend in joined bc34 and1544. Cutover/source/shipping pins are independently checked before any substitution. Historical components remain authoritative on historical trees; unknown current deltas fail closed. No gate, budget, permission or release status override. Post-cutover bases are recognized by the identical verified AFTER runtime/shipping/governance basis. Unrelated paths then retain ordinary declaration/resource/helper ownership; core or governed-data drift still blocks substitutions. This is not a permanent transition-base freeze.",

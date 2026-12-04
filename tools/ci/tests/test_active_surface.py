@@ -297,3 +297,28 @@ def test_later_backend_tests_get_current_safety_but_ci_stays_ci_only(cached, mon
         source_sha=future,
         merge_base=PRODUCT,
     ) == ({}, None, [])
+
+
+def test_narrow_inherited_targets_do_not_exempt_direct_test_additions(cached):
+    profile = CONFIG["ownership"]["active_surfaces"][0]
+    for variant in profile["components"].values():
+        for group in variant["coverage"]:
+            for target in group["tests"]:
+                if target.startswith(("packages/domain/tests/", "packages/parser/tests/")):
+                    if target != "packages/domain/tests/test_state_v1_2_neutral_groups.py":
+                        assert "::" in target
+    changed = "apps/api/tests/test_kb2_model_wire.py"
+    # Even if no inherited owner names a new test module, its actual changed
+    # declarations remain mandatory; selection must not hide this scope floor.
+    candidate = copy.deepcopy(CONFIG)
+    for variant in candidate["ownership"]["active_surfaces"][0]["components"].values():
+        for group in variant["coverage"]:
+            group["tests"] = [target for target in group["tests"] if target != changed]
+    result = pr_impact.select(
+        ROOT,
+        [changed],
+        candidate,
+        source_sha=PRODUCT,
+        merge_base=BASE,
+    )
+    assert changed in {target for group in result["suites"].values() for target in group["targets"]}

@@ -123,3 +123,16 @@ test-only changes use current safety on the same verified basis; CI-only stays C
 The existing 800-case guard, native collection/execution equality, Runtime API/Web
 identities, disposable PG gate and separate release qualification remain unchanged.
 No Full dispatch, permission/workflow change or product behavior change is included.
+
+
+### Story-focused inherited targets
+
+The native800-case limit is a safety ceiling, not a review scope. The initial
+679-case collection was not accepted as release-ready. For the pinned cutover,
+use named canonical group/lock, Parser lexical/ownership, role authority/locale,
+and selector failure/historical/future-base controls in place of whole unchanged
+Domain/Parser/CI matrices. Keep current role HTTP/PG cases and every direct changed
+test obligation; do not disguise omissions as retirement or direct-test exemptions.
+If direct additions themselves exceed the authorized Story evidence, test-only
+packaging/duplication must be resolved in their owning paths before calling the
+selection ready. A passing budget alone is never that approval.
