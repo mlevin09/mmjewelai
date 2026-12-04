@@ -98,7 +98,27 @@ def test_preprod_runtime_has_only_published_kb2_configuration():
     assert "prompt_enrichment_release_json" not in sources
     assert "PROMPT_ENRICHMENT_KNOWLEDGE_" not in sources
     assert "PROMPT_ENRICHMENT_ACTIVE_RELEASE_PATH" not in sources
-    assert "PROMPT_COMPLETION_ENABLED" not in sources
+    # The existing completion policy is a native KB2 facility, not a legacy Knowledge loader.
+    from jewelai_api.completion import load_registry
+
+    _, marker, after = sources.partition('var.first_turn_knowledge_release_id != "" ? {')
+    assert marker
+    conditional, end, _ = after.partition("} : {})")
+    assert end
+    config = {
+        key.strip(): value.strip()
+        for line in conditional.splitlines()
+        if "=" in line
+        for key, value in [line.split("=", 1)]
+    }
+    assert sources.count("PROMPT_COMPLETION_ENABLED") == 1
+    assert config["PROMPT_COMPLETION_ENABLED"] == '"true"'
+    policy = "data/completion/preprod-no-defaults-1.0.0.json"
+    assert config["PROMPT_COMPLETION_POLICY_PATH"] == f'"/app/{policy}"'
+    pin = tomllib.loads("pin = " + config["PROMPT_COMPLETION_POLICY_SHA256"])["pin"]
+    registry = load_registry(ROOT / policy, pin)
+    assert registry.registry_id == "jewelai.completion.preprod.no-defaults"
+    assert not registry.rules
     assert "FIRST_TURN_KNOWLEDGE_RELEASE_ID" in sources
     assert "FIRST_TURN_KNOWLEDGE_CHECKSUM" in sources
     assert "PROMPT_ENRICHMENT_ENABLED" in sources

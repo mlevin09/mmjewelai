@@ -44,9 +44,14 @@ def session_snapshot(engine, sid):
 
 def restart_in_child(engine, sid, oid, retained, before, *, native):
     """New interpreter opens the same DB without a model or legacy source package."""
+    from pathlib import Path
+
     script = """
 import json, sys
 from uuid import UUID
+
+# pytest adjusts its own sys.path, not the fresh interpreter's.
+sys.path.insert(0, sys.argv[1])
 from jewelai_persistence import create_database_engine
 from kb2_http_support import client_for
 from test_kb2_cutover_invariants import session_snapshot
@@ -64,7 +69,7 @@ assert session_snapshot(engine,sid)==x['before']
 engine.dispose()
 """
     result = subprocess.run(
-        [sys.executable, "-c", script],
+        [sys.executable, "-c", script, str(Path(__file__).resolve().parent)],
         capture_output=True,
         text=True,
         input=json.dumps(
