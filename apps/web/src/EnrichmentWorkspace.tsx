@@ -11,6 +11,8 @@ import {
   type EnrichmentState,
   type StudioConversation,
   type FinalOutput,
+  type Kb2Completion,
+  type Kb2Question,
   type FirstTurnRead,
   type NaturalTurnRead,
   type NaturalTurnOptions,
@@ -45,6 +47,9 @@ export function EnrichmentWorkspace({
   const [final, setFinal] = useState<FinalOutput | null>(null);
   const [completionEnabled, setCompletionEnabled] = useState(false);
   const [completion, setCompletion] = useState<CompletionView | null>(null);
+  const [kb2Completion, setKb2Completion] = useState<Kb2Completion | null>(
+    null,
+  );
   const [finalReason, setFinalReason] = useState("");
   const [error, setError] = useState("");
   const [correctionNotice, setCorrectionNotice] = useState("");
@@ -84,6 +89,7 @@ export function EnrichmentWorkspace({
     setLoading(false);
     setFinal(null);
     setCompletion(null);
+    setKb2Completion(null);
     setNaturalOptionsResolved(false);
     setLegacyFirstTurnSupported(false);
     if (
@@ -138,6 +144,25 @@ export function EnrichmentWorkspace({
     if (kb2) {
       setCompletionEnabled(false);
       setFinalReason("");
+      if (kb2.capabilities.complete) {
+        try {
+          const result = await client.currentKb2Completion();
+          if (currentEpoch !== epoch.current) return;
+          if (
+            result.schema_version !== "4.0.0" ||
+            result.current_frame.history_root_sha256 !==
+              kb2.current_frame.history_root_sha256
+          ) {
+            setFinalReason("completion_invalidated");
+            return;
+          }
+          setKb2Completion(result);
+        } catch (e) {
+          if (currentEpoch !== epoch.current) return;
+          if (!(e instanceof ApiError && e.status === 409)) throw e;
+          setFinalReason("completion_invalidated");
+        }
+      }
       return;
     }
     if (data.state?.schema_version === "3.0.0") {
@@ -233,6 +258,7 @@ export function EnrichmentWorkspace({
     setCopyStatus("");
     setFinal(null);
     setCompletion(null);
+    setKb2Completion(null);
     setFinalReason("Updating server output…");
     try {
       await action();
@@ -489,22 +515,36 @@ export function EnrichmentWorkspace({
     completionEnabled && completion?.status === "FINAL" && completion.is_current
       ? completion.final_prompt
       : null;
+  const kb2Final =
+    kb2 &&
+    kb2Completion?.status === "FINAL" &&
+    kb2Completion.final_output?.source_frame.history_root_sha256 ===
+      kb2.current_frame.history_root_sha256
+      ? kb2Completion.final_output
+      : null;
   const canComplete = Boolean(
-    (completionEnabled || readyForFinal) && !unsavedDesignInput,
+    (kb2?.capabilities.complete || completionEnabled || readyForFinal) &&
+    !unsavedDesignInput,
   );
-  const finalConfirmed = completionEnabled
-    ? Boolean(activeCompletion)
-    : Boolean(
-        completedFrame === s?.current_frame.history_root_sha256 &&
-        canComplete &&
-        final,
-      );
-  const promptText = completionEnabled
-    ? activeCompletion?.prompt_text
-    : final?.internal_final_prompt.prompt_text;
-  const promptReadiness = completionEnabled
-    ? activeCompletion?.readiness
-    : final?.internal_final_prompt.readiness;
+  const finalConfirmed = kb2
+    ? Boolean(kb2Final && kb2Final.readiness !== "BLOCKED")
+    : completionEnabled
+      ? Boolean(activeCompletion)
+      : Boolean(
+          completedFrame === s?.current_frame.history_root_sha256 &&
+          canComplete &&
+          final,
+        );
+  const promptText = kb2
+    ? kb2Final?.prompt_text
+    : completionEnabled
+      ? activeCompletion?.prompt_text
+      : final?.internal_final_prompt.prompt_text;
+  const promptReadiness = kb2
+    ? kb2Final?.readiness
+    : completionEnabled
+      ? activeCompletion?.readiness
+      : final?.internal_final_prompt.readiness;
   // Schema2 receipts may commit a current brief before the older conversational
   // projection exists. Both panels must use the same saved current revision.
   const savedCurrentBrief = naturalTurn?.is_current_revision
@@ -956,6 +996,83 @@ export function EnrichmentWorkspace({
               </ol>
             </details>
           )}
+          {kb2?.capabilities.clarify &&
+            kb2.question &&
+            !kb2.pending?.length && (
+              <Kb2QuestionCard
+                key={kb2.question.id}
+                question={kb2.question}
+                ru={ru}
+                busy={busy}
+                answer={(decision, content, option) =>
+                  void perform(() =>
+                    client.answerKb2(kb2, content, {
+                      decision,
+                      question_id: kb2.question!.id,
+                      ...(option ? { selected_option_id: option } : {}),
+                    }),
+                  )
+                }
+              />
+            )}
+          {kb2?.capabilities.clarify &&
+            kb2.pending?.map((change) => (
+              <section
+                key={change.offer_id}
+                className="clarification-area"
+                aria-label={t(
+                  "Confirm protected change",
+                  "Подтвердите защищённое изменение",
+                )}
+              >
+                <p>
+                  {label(change.target)}: {display(change.value)}
+                </p>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void perform(
+                      () =>
+                        client.answerKb2(
+                          kb2,
+                          t("Accept this change", "Принять изменение"),
+                          {
+                            decision: "ACCEPT",
+                            offer_id: change.offer_id,
+                          },
+                        ),
+                      true,
+                    )
+                  }
+                >
+                  {t("Accept this change", "Принять изменение")}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void perform(
+                      () =>
+                        client.answerKb2(
+                          kb2,
+                          t(
+                            "Keep the saved detail",
+                            "Оставить сохранённый параметр",
+                          ),
+                          {
+                            decision: "REJECT",
+                            offer_id: change.offer_id,
+                          },
+                        ),
+                      true,
+                    )
+                  }
+                >
+                  {t("Keep the saved detail", "Оставить сохранённый параметр")}
+                </button>
+              </section>
+            ))}
           {s && activeQuestion && (
             <section
               className="clarification-area"
@@ -1016,6 +1133,29 @@ export function EnrichmentWorkspace({
               )}
             </section>
           )}
+          {kb2?.capabilities.resume &&
+            kb2.resumable?.map((cause) => {
+              const action =
+                cause.resume_kind === "KEEP_RELEASE"
+                  ? t(
+                      "Reopen protected change",
+                      "Вернуться к защищённому изменению",
+                    )
+                  : t("Reopen clarification", "Вернуться к уточнению");
+              return (
+                <button
+                  type="button"
+                  className="quiet"
+                  key={`${cause.resume_kind}:${cause.cause_id}`}
+                  disabled={busy}
+                  onClick={() =>
+                    void perform(() => client.resumeKb2(kb2, cause, action))
+                  }
+                >
+                  {action}: {label(cause.target)}
+                </button>
+              );
+            })}
           {dormant.map((c) => (
             <button
               className="quiet"
@@ -1143,7 +1283,10 @@ export function EnrichmentWorkspace({
                 </p>
               ))}
           </details>
-          {s && (s.questions.length === 0 || readyForFinal) && (
+          {((kb2?.capabilities.complete &&
+            !kb2.question &&
+            !kb2.pending?.length) ||
+            (s && (s.questions.length === 0 || readyForFinal))) && (
             <section
               className="finish-design"
               aria-label={t("Finish your prompt", "Завершение промпта")}
@@ -1162,7 +1305,9 @@ export function EnrichmentWorkspace({
                   type="button"
                   className="quiet"
                   onClick={() => {
-                    if (completionEnabled) {
+                    if (kb2) {
+                      void perform(() => client.completeKb2(kb2, "YES"));
+                    } else if (completionEnabled && s) {
                       void perform(() => client.complete(s, "YES"));
                     } else {
                       setCompletedFrame(null);
@@ -1178,9 +1323,11 @@ export function EnrichmentWorkspace({
                   type="button"
                   disabled={busy || unsavedDesignInput || finalConfirmed}
                   onClick={() => {
-                    if (completionEnabled) {
+                    if (kb2) {
+                      void perform(() => client.completeKb2(kb2, "NO"));
+                    } else if (completionEnabled && s) {
                       void perform(() => client.complete(s, "NO"));
-                    } else {
+                    } else if (s) {
                       setCompletedFrame(s.current_frame.history_root_sha256);
                     }
                   }}
@@ -1196,7 +1343,9 @@ export function EnrichmentWorkspace({
                   )}
                 </p>
               )}
-              {!completionEnabled &&
+              {!kb2 &&
+                !completionEnabled &&
+                s &&
                 completedFrame === s.current_frame.history_root_sha256 &&
                 !readyForFinal && (
                   <p role="status" className="finish-blocked">
@@ -1744,6 +1893,89 @@ function designFields(value: unknown, path = ""): Field[] {
     designFields(v, path ? `${path}.${key}` : key),
   );
 }
+function Kb2QuestionCard({
+  question,
+  ru,
+  busy,
+  answer,
+}: {
+  question: Kb2Question;
+  ru: boolean;
+  busy: boolean;
+  answer: (
+    decision: "SELECT_OPTION" | "SKIP" | "UNKNOWN",
+    content: string,
+    option?: string,
+  ) => void;
+}) {
+  const [option, setOption] = useState("");
+  const [typed, setTyped] = useState("");
+  const choice = question.options.find((o) => o.id === option);
+  const t = (en: string, russian: string) => (ru ? russian : en);
+  return (
+    <section
+      className="clarification-area"
+      aria-label={t("Design question", "Вопрос о дизайне")}
+    >
+      <p>{question.text}</p>
+      <label>
+        {t("Parameter / decision", "Параметр / решение")}
+        <select
+          value={option}
+          onChange={(event) => setOption(event.target.value)}
+          disabled={busy}
+        >
+          <option value="">{t("Choose an option", "Выберите вариант")}</option>
+          {question.options.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        {t("Your parameter value", "Ваше значение параметра")}
+        <input
+          value={typed}
+          onChange={(event) => setTyped(event.target.value)}
+          disabled={busy}
+        />
+      </label>
+      <button
+        type="button"
+        disabled={busy || (!typed.trim() && !choice)}
+        onClick={() =>
+          answer(
+            "SELECT_OPTION",
+            typed.trim() || choice?.label || "",
+            choice?.id,
+          )
+        }
+      >
+        {t("Save answer", "Сохранить ответ")}
+      </button>
+      {question.can_skip && (
+        <>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => answer("SKIP", t("Skip", "Пропустить"))}
+          >
+            {t("Skip", "Пропустить")}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => answer("UNKNOWN", t("I don't know", "Не знаю"))}
+          >
+            {t("I don't know", "Не знаю")}
+          </button>
+        </>
+      )}
+    </section>
+  );
+}
+
 function label(path: string) {
   return path.replaceAll("_", " ").replaceAll(".", " / ");
 }

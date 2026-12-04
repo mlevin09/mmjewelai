@@ -77,11 +77,46 @@ export interface Kb2Frame {
   history_root_sha256: string;
 }
 
+export interface Kb2Question {
+  id: string;
+  target: string;
+  text: string;
+  options: { id: string; label: string }[];
+  can_skip: boolean;
+}
+
+export interface Kb2PendingChange {
+  intent_id: string;
+  offer_id: string;
+  target: string;
+  value: unknown;
+}
+
+export interface Kb2ResumeCause {
+  cause_id: string;
+  resume_kind: "KEEP_RELEASE" | "NATIVE";
+  target: string;
+}
+
+export interface Kb2Completion {
+  schema_version: "4.0.0";
+  current_frame: Kb2Frame;
+  status: "EDITING" | "FINAL";
+  final_output: {
+    source_frame: Kb2Frame;
+    prompt_text: string;
+    readiness: string;
+  } | null;
+}
+
 export interface Kb2EnrichmentState {
   schema_version: "4.0.0";
   contract_profile: "jewelai.kb2.native/1.0.0";
   current_frame: Kb2Frame;
   description: string;
+  question?: Kb2Question | null;
+  pending?: Kb2PendingChange[];
+  resumable?: Kb2ResumeCause[];
   capabilities: {
     correct: boolean;
     clarify: boolean;
@@ -261,44 +296,97 @@ export class EnrichmentClient {
       body: JSON.stringify(body),
     });
   }
-  private pendingKb2Correction: {
+  private pendingKb2Command: {
     fingerprint: string;
-    body: {
-      schema_version: "4.0.0";
-      request_id: string;
-      message_id: string;
-      expected_head: Kb2Frame;
-    };
+    body: object;
   } | null = null;
+
+  private async kb2Command(
+    state: Kb2EnrichmentState,
+    capability: "correct" | "clarify" | "resume" | "complete",
+    route: string,
+    content: string,
+    extra: object = {},
+  ) {
+    if (
+      state.contract_profile !== "jewelai.kb2.native/1.0.0" ||
+      !state.capabilities[capability]
+    ) {
+      throw new Error("The required KB2 command capability is unavailable");
+    }
+    const fingerprint = JSON.stringify([
+      route,
+      state.current_frame,
+      content,
+      extra,
+    ]);
+    if (this.pendingKb2Command?.fingerprint !== fingerprint) {
+      const message = await this.message(content);
+      this.pendingKb2Command = {
+        fingerprint,
+        body: {
+          schema_version: "4.0.0",
+          request_id: crypto.randomUUID(),
+          message_id: message.message_id,
+          expected_head: state.current_frame,
+          ...extra,
+        },
+      };
+    }
+    const result = await this.post(route, this.pendingKb2Command.body);
+    this.pendingKb2Command = null;
+    return result;
+  }
+
+  answerKb2(
+    state: Kb2EnrichmentState,
+    content: string,
+    answer: {
+      decision: "SELECT_OPTION" | "SKIP" | "UNKNOWN" | "ACCEPT" | "REJECT";
+      question_id?: string;
+      selected_option_id?: string;
+      offer_id?: string;
+    },
+  ) {
+    return this.kb2Command(
+      state,
+      "clarify",
+      "clarification-answers",
+      content,
+      answer,
+    );
+  }
+
+  resumeKb2(state: Kb2EnrichmentState, cause: Kb2ResumeCause, content: string) {
+    return this.kb2Command(
+      state,
+      "resume",
+      `clarifications/${encodeURIComponent(cause.cause_id)}/resume`,
+      content,
+      {
+        resume_kind: cause.resume_kind,
+        cause_id: cause.cause_id,
+      },
+    );
+  }
+
+  completeKb2(state: Kb2EnrichmentState, choice: "YES" | "NO") {
+    return this.kb2Command(state, "complete", "completions", choice, {
+      anything_else: choice,
+    });
+  }
+
+  currentKb2Completion() {
+    return this.api.request<Kb2Completion>(`${this.path}/completions/current`, {
+      organizationId: this.organizationId,
+      cache: "no-store",
+    });
+  }
 
   async send(session: Session, snapshot: StudioConversation, content: string) {
     const s = snapshot.state;
     if (s?.schema_version === "4.0.0") {
-      if (
-        s.contract_profile !== "jewelai.kb2.native/1.0.0" ||
-        !s.capabilities.correct
-      ) {
-        throw new Error("A verified KB2 correction frame is unavailable");
-      }
-      const fingerprint = JSON.stringify([s.current_frame, content]);
-      if (this.pendingKb2Correction?.fingerprint !== fingerprint) {
-        const message = await this.message(content);
-        this.pendingKb2Correction = {
-          fingerprint,
-          body: {
-            schema_version: "4.0.0",
-            request_id: crypto.randomUUID(),
-            message_id: message.message_id,
-            expected_head: s.current_frame,
-          },
-        };
-      }
-      const result = await this.post(
-        "corrections",
-        this.pendingKb2Correction.body,
-      );
-      this.pendingKb2Correction = null;
-      return result;
+      return this.kb2Command(s, "correct", "corrections", content);
     }
     const message = await this.message(content);
     if (!s)

@@ -288,6 +288,18 @@ describe("isolated first-turn pilot", () => {
     const posts: unknown[] = [];
     let messages = 0;
     let saved = false;
+    let completed = false;
+    const currentFrame = () =>
+      !saved
+        ? frame
+        : {
+            ...frame,
+            revision_id: "r3",
+            revision_sha256: "r3-hash",
+            native_cycle_id: completed ? "cycle-2" : "cycle-1",
+            sequence: completed ? 2 : 1,
+            history_root_sha256: completed ? "history-finished" : "history-r3",
+          };
     server.use(
       http.get(`${prefix}/first-turn`, () =>
         HttpResponse.json({
@@ -326,28 +338,47 @@ describe("isolated first-turn pilot", () => {
           state: {
             schema_version: "4.0.0",
             contract_profile: frame.source_contract,
-            current_frame: saved
-              ? {
-                  ...frame,
-                  revision_id: "r3",
-                  revision_sha256: "r3-hash",
-                  native_cycle_id: "cycle-1",
-                  sequence: 1,
-                  history_root_sha256: "history-r3",
-                }
-              : frame,
+            current_frame: currentFrame(),
             description: saved ? corrected : first,
-            capabilities: { correct: true },
+            capabilities: { correct: true, complete: true },
           },
         });
       }),
       http.post(`${root}/sessions/session/messages`, async ({ request }) => {
-        expect(await request.json()).toEqual({ content: input });
+        const { content } = (await request.json()) as { content: string };
+        expect(content).toBe(messages ? "NO" : input);
         messages++;
         return HttpResponse.json(
-          { message_id: "correction-message" },
+          {
+            message_id:
+              content === "NO" ? "completion-message" : "correction-message",
+          },
           { status: 201 },
         );
+      }),
+      http.get(`${prefix}/completions/current`, () =>
+        HttpResponse.json({
+          schema_version: "4.0.0",
+          current_frame: currentFrame(),
+          status: completed ? "FINAL" : "EDITING",
+          final_output: completed
+            ? {
+                readiness: "READY",
+                prompt_text: corrected,
+                source_frame: currentFrame(),
+              }
+            : null,
+        }),
+      ),
+      http.post(`${prefix}/completions`, async ({ request }) => {
+        expect(await request.json()).toMatchObject({
+          schema_version: "4.0.0",
+          message_id: "completion-message",
+          anything_else: "NO",
+          expected_head: currentFrame(),
+        });
+        completed = true;
+        return HttpResponse.json({ schema_version: "4.0.0", outcome: "FINAL" });
       }),
       http.post(`${prefix}/corrections`, async ({ request }) => {
         posts.push(await request.json());
@@ -390,6 +421,14 @@ describe("isolated first-turn pilot", () => {
     expect(within(design).getByText(corrected)).toBeInTheDocument();
     expect(within(design).queryByText(first)).not.toBeInTheDocument();
     expect(messages).toBe(1);
+    expect(
+      screen.queryByLabelText("Internal Final Prompt"),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "No, I'm finished" }));
+    expect(await screen.findByLabelText("Internal Final Prompt")).toHaveValue(
+      corrected,
+    );
+    expect(messages).toBe(2);
   });
 
   it("waits for schema2 options instead of silently submitting schema1", async () => {
