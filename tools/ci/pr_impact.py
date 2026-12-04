@@ -322,6 +322,16 @@ def select(root, changed, config, *, source_sha, merge_base):
                 blocked.extend(errors)
                 used.add("ci")
                 evidence[path] = dict(kind="test_declarations", targets=direct)
+            elif (
+                path
+                in {
+                    ".github/workflows/domain-schema.yml",
+                    "tools/ci/domain_contracts.py",
+                }
+                and (root / "tools/ci/tests/test_domain_contracts.py").is_file()
+            ):
+                add("tools/ci/tests/test_domain_contracts.py", "domain_ci_contract:" + path)
+                used.add("ci")
             elif "ci_ownership" in components and (
                 path == "tools/ci/pr_impact.py"
                 or path == "tools/ci/pr_routes.json"
