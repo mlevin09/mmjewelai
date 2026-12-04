@@ -48,10 +48,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          # Risk selection and immutable schema/record comparisons need the
+          # original reviewed ancestor, not merely the previous commit.
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: python -m pip install -e './packages/domain[test]'
-      - run: python -m pytest -c packages/domain/pyproject.toml packages/domain/tests -q
+      - name: Verify Domain event and coverage routing
+        run: python -m pytest -q tools/ci/tests/test_domain_contracts.py
+      - name: Run verified Domain contracts
+        env:
+          DOMAIN_EVENT_NAME: ${{ github.event_name }}
+        run: >-
+          python tools/ci/domain_contracts.py --event-name "${DOMAIN_EVENT_NAME}"
+          --event-path "${GITHUB_EVENT_PATH}" --output "${RUNNER_TEMP}/domain-selection.json"
       - run: python -m ruff check packages/domain
       - run: python -m ruff format --check packages/domain
