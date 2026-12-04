@@ -1,0 +1,117 @@
+name: ST-01 ST-02 isolated KB2 checksum proof
+
+on:
+  push:
+    branches:
+      - qa/st0102-kb2-checksum-2bb09c6-20261204
+
+permissions:
+  contents: read
+
+jobs:
+  runtime:
+    if: github.repository == 'mlevin09/mmjewelai' && github.event.created == true && github.ref == 'refs/heads/qa/st0102-kb2-checksum-2bb09c6-20261204'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: jewelai_test
+          POSTGRES_USER: jewelai
+          POSTGRES_PASSWORD: jewelai
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U jewelai -d jewelai_test"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      SUBJECT_SHA: 2bb09c6835081069ff8e0cbe1195e9bc95d05faf
+      TEST_POSTGRES_URL: postgresql+psycopg://jewelai:jewelai@localhost:5432/jewelai_test
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prove the product SHA and separate workflow-only control commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git log -1 --format=%P)" = "$SUBJECT_SHA"
+          test "$(git diff --name-status "$SUBJECT_SHA" HEAD)" = "$(printf 'A\t.github/workflows/st0102-kb2-checksum.yml')"
+          git worktree add --detach "$RUNNER_TEMP/st0102-kb2-subject" "$SUBJECT_SHA"
+          cd "$RUNNER_TEMP/st0102-kb2-subject"
+          test "$(git rev-parse HEAD)" = "$SUBJECT_SHA"
+          test -z "$(git status --porcelain=v1)"
+      - name: Publish only inside the verified disposable database and compare the pin
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/st0102-kb2-subject"
+          unset DATABASE_URL
+          python -m pip install './packages/domain[test]' ./packages/auth ./packages/auth_oidc \
+            ./packages/auth_identity_platform ./packages/assets ./packages/assets_gcs \
+            ./packages/generation_queue ./packages/generation_queue_gcp ./packages/model_gateway \
+            ./packages/parser ./packages/persistence ./packages/prompts \
+            ./packages/text_understanding_google './apps/api[test]'
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          import sys
+          from pathlib import Path
+
+          root = Path.cwd().resolve()
+          sys.path.insert(0, str(root / 'apps/api/tests'))
+          from disposable_postgres import verified_ci_postgres
+          from jewelai_persistence import create_database_engine, create_session_factory
+          from jewelai_persistence.kb_models import KbReleaseRow
+          from jewelai_persistence.knowledge_kb import KbAdmin
+          from jewelai_persistence.knowledge_kb_pilot import load_seed, read_seed
+          from test_knowledge_kb_postgres import _fresh_schema
+
+          seed_path = root / 'data/knowledge-kb/corpus-v1.6.2.json'
+          seed_sha = hashlib.sha256(seed_path.read_bytes()).hexdigest()
+          assert seed_sha == '64f7e99486f305c675104dbcc82e58a699a3c715d3e9fcc4f7728e50c7c857c2'
+          verified_ci_postgres()
+          # _fresh_schema re-verifies cluster identity before schema creation and migrations.
+          engine = create_database_engine(_fresh_schema())
+          release_id = 'kb-2.1.0'
+          actor = 'kb-corpus-test'
+          expected = '821f4a8d1e5491fb87085463fedfa2bb8026a11a0992eced91a0ed029a30a288'
+          try:
+              sessions = create_session_factory(engine)
+              seed = read_seed(seed_path)
+              with sessions.begin() as session:
+                  load_seed(session, seed, actor)
+                  KbAdmin(session, actor).publish(release_id, 'full v1.6.2 corpus', None)
+              with sessions() as session:
+                  row = session.get(KbReleaseRow, release_id)
+                  assert row is not None and row.kind == 'publish'
+                  assert row.validation_report['errors'] == []
+                  # Export rebuilds the composition hash without modifying any release rows.
+                  exported = KbAdmin(session, actor).export_release(release_id)
+                  actual = row.checksum
+                  assert actual == row.manifest['checksum'] == exported['checksum']
+                  result = {
+                      'candidate_sha': os.environ['SUBJECT_SHA'],
+                      'control_sha': os.environ['GITHUB_SHA'],
+                      'seed_sha256': seed_sha,
+                      'release_id': release_id,
+                      'actual_checksum': actual,
+                      'expected_checksum': expected,
+                      'match': actual == expected,
+                      'claims': row.manifest['claims'],
+                      'terms': row.manifest['artifacts']['term'],
+                  }
+                  print(json.dumps(result, sort_keys=True), flush=True)
+                  with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
+                      summary.write('```json\n' + json.dumps(result, indent=2) + '\n```\n')
+                  assert actual == expected, 'published_kb2_checksum_mismatch'
+          finally:
+              engine.dispose()
+          PY
