@@ -1,0 +1,66 @@
+name: ST-01 ST-02 focused PostgreSQL and replay checks
+
+on:
+  push:
+    branches:
+      - qa/st0102-focused-08f366a-20261204
+
+permissions:
+  contents: read
+
+jobs:
+  runtime:
+    if: github.repository == 'mlevin09/mmjewelai' && github.event.created == true && github.ref == 'refs/heads/qa/st0102-focused-08f366a-20261204'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: jewelai_test
+          POSTGRES_USER: jewelai
+          POSTGRES_PASSWORD: jewelai
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U jewelai -d jewelai_test"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      SUBJECT_SHA: 08f366a6805b73f73e3a0fc89d347a35c8465133
+      TEST_POSTGRES_URL: postgresql+psycopg://jewelai:jewelai@localhost:5432/jewelai_test
+      DATABASE_URL: postgresql+psycopg://jewelai:jewelai@localhost:5432/jewelai_test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prove product SHA and separate control revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git log -1 --format=%P)" = "$SUBJECT_SHA"
+          test "$(git diff --name-status "$SUBJECT_SHA" HEAD)" = "$(printf 'A\t.github/workflows/st0102-focused-acceptance.yml')"
+          git worktree add --detach "$RUNNER_TEMP/st0102-subject" "$SUBJECT_SHA"
+          cd "$RUNNER_TEMP/st0102-subject"
+          test "$(git rev-parse HEAD)" = "$SUBJECT_SHA"
+          test -z "$(git status --porcelain=v1)"
+          printf 'Product: %s\nControl: %s\n' "$SUBJECT_SHA" "$GITHUB_SHA"
+      - name: Run the named Story persistence and retry cases only
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/st0102-subject"
+          python -m pip install './packages/domain[test]' ./packages/auth ./packages/auth_oidc \
+            ./packages/auth_identity_platform ./packages/assets ./packages/assets_gcs \
+            ./packages/generation_queue ./packages/generation_queue_gcp ./packages/model_gateway \
+            ./packages/parser ./packages/persistence ./packages/prompts \
+            ./packages/text_understanding_google './apps/api[test]'
+          python -c "import sys; sys.path.insert(0, 'apps/api/tests'); from disposable_postgres import verified_ci_postgres; verified_ci_postgres()"
+          target=apps/api/tests/test_kb2_stories_postgres.py::test_kb2_published_postgres_story_and_round
+          python -m pytest -c apps/api/pyproject.toml "${target}[mixed_stones]" "${target}[clarification_round]" \
+            apps/api/tests/test_kb2_native_compat_postgres.py::test_kb2_native_postgres \
+            apps/api/tests/test_kb2_inline_transport.py \
+            -vv --tb=short --durations=10
