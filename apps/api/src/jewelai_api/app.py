@@ -49,6 +49,10 @@ from jewelai_domain.kb2_source import (
     Kb2CommandResponse,
     Kb2Complete,
     Kb2CompletionRead,
+    Kb2InlineAnswer,
+    Kb2InlineCommand,
+    Kb2InlineComplete,
+    Kb2InlineResume,
     Kb2Output,
     Kb2Resume,
     Kb2State,
@@ -1553,7 +1557,7 @@ def create_app(
         )
         def complete_design(
             session_id: UUID,
-            request: CompleteRequest | Kb2Complete,
+            request: CompleteRequest | Kb2Complete | Kb2InlineComplete,
             organization_id: AuthorizedOrganization,
             principal: Authenticated,
             response: Response,
@@ -1865,7 +1869,7 @@ def create_app(
                 if not isinstance(value, dict):
                     raise ValueError("Continuation command must be an object")
                 command = decode_continuation_command(
-                    Kb2Command
+                    (Kb2InlineCommand if "source_mode" in value else Kb2Command)
                     if value.get("schema_version") == "4.0.0"
                     else ContinuationAdmissionRequest,
                     raw,
@@ -1969,7 +1973,8 @@ def create_app(
             | ClarificationAnswerRequestV2
             | KeepReleaseAnswerRequest
             | NativeAnswerRequest
-            | Kb2Answer,
+            | Kb2Answer
+            | Kb2InlineAnswer,
             principal: Authenticated,
             organization_id: AuthorizedOrganization,
         ):
@@ -2058,7 +2063,8 @@ def create_app(
             request: PromptEnrichmentCorrectionRequest
             | CorrectionRequestV2
             | ContinuationCorrectionRequest
-            | Kb2Command,
+            | Kb2Command
+            | Kb2InlineCommand,
             principal: Authenticated,
             organization_id: AuthorizedOrganization,
         ):
@@ -2141,7 +2147,11 @@ def create_app(
         def resume_prompt_enrichment_clarification(
             session_id: UUID,
             cause_id: str,
-            request: ResumeRequest | KeepReleaseResumeRequest | NativeResumeRequest | Kb2Resume,
+            request: ResumeRequest
+            | KeepReleaseResumeRequest
+            | NativeResumeRequest
+            | Kb2Resume
+            | Kb2InlineResume,
             organization_id: AuthorizedOrganization,
             principal: Authenticated,
         ):

@@ -6,7 +6,7 @@ A delivered actual contract3 first turn and an available retained published KB2 
 are required. Missing-detail questions/answers/resume also honor the existing ST-02
 feature flag and session-created cutoff; this source variant does not activate them. Existing tenant authentication and `X-Organization-ID` apply throughout.
 
-## Read before creating a Message
+## Read before Send
 
 `GET /v1/sessions/{session_id}/prompt-enrichment/state?workflow_version=4.0.0`
 returns a side-effect-free `Kb2State`:
@@ -27,19 +27,42 @@ A stored raw Message alone never proves any design change.
 
 ## Existing write routes
 
-POST the actual user text through the existing `/sessions/{session_id}/messages`,
-then submit its actual `message_id` and the entire unchanged server `current_frame`:
+For a new Studio command, make **one POST** to the existing command route. Generate
+canonical UUIDs for `request_id` and `message_id` once, before the first attempt, and
+retain this entire request for retries:
 
 ```json
 {
   "schema_version": "4.0.0",
-  "request_id": "<new UUID for this explicit command>",
-  "message_id": "<actual scoped user Message UUID>",
-  "expected_head": "<the complete current_frame object>"
+  "request_id": "<stable command UUID>",
+  "message_id": "<stable new Message UUID>",
+  "expected_head": "<the complete current_frame object>",
+  "source_mode": "inline-content/1.0.0",
+  "content": "Change the metal to platinum."
 }
 ```
 
-The example's frame placeholder denotes an object, not a string in the real request.
+The frame placeholder denotes the complete object, not a string in a real request.
+`content` is an exact string of1–4000 characters containing at least one non-whitespace
+character. It is not trimmed or reinterpreted by transport; Parser source spans/hash
+bind its exact stored text. Do **not** POST `/messages` for this mode. Under the existing
+authenticated session lock, replay is checked first, then CAS, then a previously unused
+Message UUID is inserted together with the decision and any revision in one transaction.
+A collision rejects even identical existing text; only exact replay of the original
+command may reuse that inline Message. A lost response can therefore be retried with
+the same IDs, content and original expected head without an extra Message or turn.
+A changed body/principal, stale new command, tenant mismatch or transaction failure
+cannot commit an orphan source Message/cycle/revision.
+
+The earlier **message_id-only** form remains valid and its stored JSON/defaults/hashes
+retain their original decoder. Omit both `source_mode` and `content` for that form;
+it references an already committed actual user Message. Do not add inline fields to
+an existing pending message_id-only request or relabel its old receipt. The generic
+Message API is unchanged; its separate POST cannot provide the inline atomic guarantee
+when its own first response is lost. New Studio commands should use inline mode.
+
+The same source member is available for correction, answer, continuation admission,
+resume and configured completion; their additional fields/meaning below are unchanged.
 Keep the exact command for retry. Duplicate JSON keys/non-finite numbers are rejected.
 Do not reuse a retained first-turn/ST-02 source as a fresh correction.
 
@@ -88,9 +111,9 @@ a design change the current projection uses governed localized policy wording, l
 Keep the existing ST-02 admission/delivery after first-turn acceptance (including
 source-binding an already explicitly specified closure). Finish a pending round delivery
 before native handoff. Use the tagged conversation/state to select the adapter before
-writing a Message.
-Keep the existing Send control: a dropdown is only a draft; on Send store its visible
-approved text and submit the current question/option IDs together. Render only committed
+submitting an inline command.
+Keep the existing Send control: a dropdown is only a draft; on Send put its visible
+approved text in inline `content` and submit the current question/option IDs together. Render only committed
 saved details; render unresolved evidence separately. Render KEEP consent/resume only
 from the current server offers/causes. Copy/finish must use output7 and the gated current
 completion result. Do not display a BLOCKED projection, retired410, conflict409 or a
