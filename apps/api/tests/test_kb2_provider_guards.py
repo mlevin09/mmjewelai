@@ -125,6 +125,17 @@ def test_kb2_pending_reply_retains_runtime_identity_across_reload(engine, monkey
                         }
                     ],
                 }
+            if json.loads(request.content)["response_format"]["type"] == "json_schema":
+                from jewelai_api.semantic_kb2 import SemanticChangeV2
+
+                changes = []
+                for index, change in enumerate(value["changes"]):
+                    encoded = SemanticChangeV2(proposal_id=f"fixture_{index}", **change).model_dump(
+                        mode="json", exclude={"proposal_id", "source"}
+                    )
+                    encoded["value_json"] = json.dumps(encoded.pop("value"))
+                    changes.append(encoded)
+                value = dict(value, changes=changes)
             return httpx.Response(200, json=answer(value, model=model))
 
         return OpenAIConversationAdapter(
