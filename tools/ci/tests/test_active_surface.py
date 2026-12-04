@@ -13,7 +13,8 @@ import pr_impact
 
 ROOT = Path(__file__).resolve().parents[3]
 BASE = "23ebff2ca6bd732cd82d008ca095454d602d713f"
-PRODUCT = "08f366a6805b73f73e3a0fc89d347a35c8465133"
+# Exact source-qualified product fixture, including the regenerated 1.2 receipt.
+PRODUCT = "ac5b35b419d63282537a0d7dc9be62825de0d290"
 CONFIG = json.loads((ROOT / "tools/ci/pr_routes.json").read_text())
 
 
@@ -51,6 +52,7 @@ def test_current_surface_is_verified_and_preserves_direct_tests_and_gates(cached
         "packages/domain/pyproject.toml",
         "infra/docker/api.Dockerfile.dockerignore",
         "data/rules/v2.0.0.json",
+        "specs/prompts/canonical-preparation-schema.json",
     ],
 )
 def test_current_source_or_shipping_drift_blocks_every_substitution(cached, monkeypatch, path):
