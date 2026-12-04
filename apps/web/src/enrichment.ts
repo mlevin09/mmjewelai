@@ -264,6 +264,23 @@ export interface CompletionResult {
 }
 export type CompletionView = CompletionContext | CompletionResult;
 
+type PendingKb2Command = {
+  fingerprint: string;
+  route: string;
+  body: {
+    schema_version: "4.0.0";
+    source_mode: "inline-content/1.0.0";
+    request_id: string;
+    message_id: string;
+    content: string;
+    expected_head: Kb2EnrichmentState["current_frame"];
+  };
+  responseReceived: boolean;
+};
+
+export class PendingKb2RetryRequired extends Error {}
+export class PendingKb2StorageUnavailable extends Error {}
+
 /** Wire existing server commands; never interpret text or compute authority/hash evidence. */
 export class EnrichmentClient {
   readonly path: string;
@@ -271,8 +288,18 @@ export class EnrichmentClient {
     readonly api: ApiClient,
     readonly organizationId: string,
     readonly sessionId: string,
+    principalScope?: string,
   ) {
     this.path = `/v1/sessions/${sessionId}/prompt-enrichment`;
+    this.pendingStorageKey = principalScope
+      ? "jewelai.kb2.pending:" +
+        JSON.stringify([
+          api.requestOrigin,
+          principalScope,
+          organizationId,
+          sessionId,
+        ])
+      : null;
   }
   read() {
     return this.api.request<StudioConversation>(`${this.path}/conversation`, {
@@ -296,14 +323,76 @@ export class EnrichmentClient {
       body: JSON.stringify(body),
     });
   }
-  private pendingKb2Command: {
-    fingerprint: string;
-    body: object;
-    responseReceived: boolean;
-  } | null = null;
+  private pendingKb2Command: PendingKb2Command | null = null;
+  private readonly pendingStorageKey: string | null;
+
+  private readPendingKb2(): PendingKb2Command | null {
+    if (!this.pendingKb2Command && this.pendingStorageKey) {
+      try {
+        const raw = sessionStorage.getItem(this.pendingStorageKey);
+        if (raw) {
+          const p = JSON.parse(raw) as PendingKb2Command;
+          const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+          if (
+            typeof p?.route === "string" &&
+            /^(corrections|clarification-answers|completions|clarifications\/[A-Za-z0-9%_-]+\/resume)$/.test(
+              p.route,
+            ) &&
+            typeof p.fingerprint === "string" &&
+            p.body?.schema_version === "4.0.0" &&
+            p.body.source_mode === "inline-content/1.0.0" &&
+            p.body.expected_head?.source_contract ===
+              "jewelai.kb2.native/1.0.0" &&
+            uuid.test(p.body.request_id) &&
+            uuid.test(p.body.message_id) &&
+            typeof p.body.content === "string"
+          ) {
+            // The server still authenticates the principal and verifies the exact frame.
+            this.pendingKb2Command = { ...p, responseReceived: false };
+          }
+        }
+      } catch {
+        // Do not write a new command without durable tab storage below.
+      }
+    }
+    return this.pendingKb2Command;
+  }
+
+  hasPendingKb2Command() {
+    return this.readPendingKb2() !== null;
+  }
+
+  private clearPendingKb2Command() {
+    if (this.pendingStorageKey)
+      sessionStorage.removeItem(this.pendingStorageKey);
+    this.pendingKb2Command = null;
+  }
 
   confirmKb2CommandPresented() {
-    if (this.pendingKb2Command?.responseReceived) this.pendingKb2Command = null;
+    if (this.pendingKb2Command?.responseReceived) this.clearPendingKb2Command();
+  }
+
+  private async postPendingKb2(pending: PendingKb2Command) {
+    try {
+      const result = await this.post(pending.route, pending.body);
+      pending.responseReceived = true;
+      return result;
+    } catch (error) {
+      if (
+        error instanceof ApiError &&
+        [400, 409, 422].includes(error.status) &&
+        this.pendingKb2Command === pending
+      ) {
+        this.clearPendingKb2Command();
+      }
+      throw error;
+    }
+  }
+
+  retryPendingKb2() {
+    const pending = this.readPendingKb2();
+    if (!pending) throw new Error("No pending KB2 command");
+    return this.postPendingKb2(pending);
   }
 
   private async kb2Command(
@@ -313,48 +402,43 @@ export class EnrichmentClient {
     content: string,
     extra: object = {},
   ) {
+    const fingerprint = JSON.stringify([route, content, extra]);
+    const existing = this.readPendingKb2();
+    if (existing) {
+      if (existing.fingerprint !== fingerprint)
+        throw new PendingKb2RetryRequired();
+      // Replay is checked before CAS; keep the original frame across refresh or reload.
+      return this.postPendingKb2(existing);
+    }
     if (
       state.contract_profile !== "jewelai.kb2.native/1.0.0" ||
       !state.capabilities[capability]
     ) {
       throw new Error("The required KB2 command capability is unavailable");
     }
-    // Error recovery may refresh to a newer head after an already-committed
-    // command. An exact retry of the pending intent still uses its original head.
-    const fingerprint = JSON.stringify([route, content, extra]);
-    if (this.pendingKb2Command?.fingerprint !== fingerprint) {
-      this.pendingKb2Command = {
-        fingerprint,
-        responseReceived: false,
-        body: {
-          schema_version: "4.0.0",
-          request_id: crypto.randomUUID(),
-          message_id: crypto.randomUUID(),
-          expected_head: state.current_frame,
-          source_mode: "inline-content/1.0.0",
-          content,
-          ...extra,
-        },
-      };
-    }
-    const pending = this.pendingKb2Command;
-    try {
-      const result = await this.post(route, pending.body);
-      pending.responseReceived = true;
-      return result;
-    } catch (error) {
-      if (
-        error instanceof ApiError &&
-        error.status >= 400 &&
-        error.status < 500 &&
-        error.status !== 408 &&
-        error.status !== 429 &&
-        this.pendingKb2Command === pending
-      ) {
-        this.pendingKb2Command = null;
+    const pending: PendingKb2Command = {
+      route,
+      fingerprint,
+      responseReceived: false,
+      body: {
+        schema_version: "4.0.0",
+        request_id: crypto.randomUUID(),
+        message_id: crypto.randomUUID(),
+        expected_head: state.current_frame,
+        source_mode: "inline-content/1.0.0",
+        content,
+        ...extra,
+      },
+    };
+    if (this.pendingStorageKey) {
+      try {
+        sessionStorage.setItem(this.pendingStorageKey, JSON.stringify(pending));
+      } catch {
+        throw new PendingKb2StorageUnavailable();
       }
-      throw error;
     }
+    this.pendingKb2Command = pending;
+    return this.postPendingKb2(pending);
   }
 
   answerKb2(

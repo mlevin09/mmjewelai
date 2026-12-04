@@ -7,6 +7,8 @@ import { VoiceRecorder } from "./VoiceRecorder";
 import {
   decisions,
   EnrichmentClient,
+  PendingKb2RetryRequired,
+  PendingKb2StorageUnavailable,
   type CompletionView,
   type EnrichmentState,
   type StudioConversation,
@@ -22,17 +24,19 @@ import type { Session } from "./types";
 
 export function EnrichmentWorkspace({
   api,
+  principalScope,
   organizationId,
   sessionId,
 }: {
   api: ApiClient;
+  principalScope?: string;
   organizationId: string;
   sessionId: string;
 }) {
   const navigate = useNavigate();
   const client = useMemo(
-    () => new EnrichmentClient(api, organizationId, sessionId),
-    [api, organizationId, sessionId],
+    () => new EnrichmentClient(api, organizationId, sessionId, principalScope),
+    [api, organizationId, sessionId, principalScope],
   );
   const [session, setSession] = useState<Session | null>(null);
   const [snapshot, setSnapshot] = useState<StudioConversation | null>(null);
@@ -53,6 +57,10 @@ export function EnrichmentWorkspace({
   const [finalReason, setFinalReason] = useState("");
   const [error, setError] = useState("");
   const [correctionNotice, setCorrectionNotice] = useState("");
+  const [nativeAnswerNotice, setNativeAnswerNotice] = useState<{
+    target: string;
+    text: string;
+  } | null>(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -84,7 +92,10 @@ export function EnrichmentWorkspace({
     const data = await client.read();
     if (currentEpoch !== epoch.current) return;
     const kb2 = data.state?.schema_version === "4.0.0" ? data.state : null;
-    const openFirstTurn = openSavedPilot && !kb2?.current_frame.native_cycle_id;
+    const openFirstTurn =
+      openSavedPilot &&
+      !kb2?.current_frame.native_cycle_id &&
+      !client.hasPendingKb2Command();
     setSnapshot(data);
     setLoading(false);
     setFinal(null);
@@ -269,30 +280,40 @@ export function EnrichmentWorkspace({
     } catch (e) {
       setFinal(null);
       setError(
-        e instanceof ApiError && e.status === 409
+        e instanceof PendingKb2RetryRequired
           ? t(
-              "The design changed or a decision still needs confirmation. Your input is kept here. Review the updated description before retrying.",
-              "Дизайн изменился или решение ещё требует подтверждения. Ваш ввод сохранён на экране. Проверьте актуальное описание и повторите попытку.",
+              "Retry the previous action before sending a new one.",
+              "Сначала повторите предыдущее действие.",
             )
-          : e instanceof ApiError
-            ? e.status === 401 || e.status === 403
+          : e instanceof PendingKb2StorageUnavailable
+            ? t(
+                "Studio could not safely keep this action for retry. Nothing was sent.",
+                "Не удалось сохранить действие для безопасного повтора. Ничего не отправлено.",
+              )
+            : e instanceof ApiError && e.status === 409
               ? t(
-                  "Your session needs attention. Sign in again or check your access.",
-                  "Требуется повторный вход или проверка доступа.",
+                  "The design changed or a decision still needs confirmation. Your input is kept here. Review the updated description before retrying.",
+                  "Дизайн изменился или решение ещё требует подтверждения. Ваш ввод сохранён на экране. Проверьте актуальное описание и повторите попытку.",
                 )
-              : e.status >= 500 || e.status === 408
-                ? t(
-                    "Studio could not confirm whether your last action was saved. Your input is kept; check the current design or retry.",
-                    "Не удалось подтвердить, сохранилось ли последнее действие. Ввод сохранён на экране; проверьте актуальный дизайн или повторите попытку.",
-                  )
+              : e instanceof ApiError
+                ? e.status === 401 || e.status === 403
+                  ? t(
+                      "Your session needs attention. Sign in again or check your access.",
+                      "Требуется повторный вход или проверка доступа.",
+                    )
+                  : e.status >= 500 || e.status === 408
+                    ? t(
+                        "Studio could not confirm whether your last action was saved. Your input is kept; check the current design or retry.",
+                        "Не удалось подтвердить, сохранилось ли последнее действие. Ввод сохранён на экране; проверьте актуальный дизайн или повторите попытку.",
+                      )
+                    : t(
+                        "The answer could not be saved. Your input remains available; retry after checking the connection.",
+                        "Не удалось сохранить ответ. Введённый текст остаётся доступен; проверьте соединение и повторите попытку.",
+                      )
                 : t(
-                    "The answer could not be saved. Your input remains available; retry after checking the connection.",
-                    "Не удалось сохранить ответ. Введённый текст остаётся доступен; проверьте соединение и повторите попытку.",
-                  )
-            : t(
-                "Connection interrupted. Your latest input remains available; retry when the connection recovers.",
-                "Соединение прервано. Введённый текст сохранён на экране; повторите попытку после восстановления связи.",
-              ),
+                    "Connection interrupted. Your latest input remains available; retry when the connection recovers.",
+                    "Соединение прервано. Введённый текст сохранён на экране; повторите попытку после восстановления связи.",
+                  ),
       );
       try {
         await refresh();
@@ -387,12 +408,7 @@ export function EnrichmentWorkspace({
     }
   }
 
-  async function copyPrompt() {
-    const prompt = completionEnabled
-      ? completion?.status === "FINAL" && completion.is_current
-        ? completion.final_prompt?.prompt_text
-        : null
-      : final?.internal_final_prompt.prompt_text;
+  async function copyPrompt(prompt: string) {
     if (!prompt || flight.current) return;
     try {
       await navigator.clipboard.writeText(prompt);
@@ -654,6 +670,26 @@ export function EnrichmentWorkspace({
         </section>
       )}
       {correctionNotice && <p role="status">{correctionNotice}</p>}
+      {kb2 && client.hasPendingKb2Command() && (
+        <section
+          className="alert"
+          aria-label={t("Pending action", "Неподтверждённое действие")}
+        >
+          <p>
+            {t(
+              "Studio has not confirmed your last action. Retry it before sending another.",
+              "Последнее действие не подтверждено. Повторите его, прежде чем отправлять новое.",
+            )}
+          </p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void perform(() => client.retryPendingKb2())}
+          >
+            {t("Retry last action", "Повторить последнее действие")}
+          </button>
+        </section>
+      )}
       {error && (
         <p role="alert" className="alert">
           {error}
@@ -1010,19 +1046,45 @@ export function EnrichmentWorkspace({
             kb2.question &&
             !kb2.pending?.length && (
               <Kb2QuestionCard
-                key={kb2.question.id}
+                key={kb2.question.target}
                 question={kb2.question}
                 ru={ru}
                 busy={busy}
-                answer={(decision, content, option) =>
-                  void perform(() =>
-                    client.answerKb2(kb2, content, {
-                      decision,
-                      question_id: kb2.question!.id,
-                      ...(option ? { selected_option_id: option } : {}),
-                    }),
-                  )
+                notice={
+                  nativeAnswerNotice?.target === kb2.question.target
+                    ? nativeAnswerNotice.text
+                    : ""
                 }
+                answer={(decision, content, option, mixed) => {
+                  const question = kb2.question!;
+                  setNativeAnswerNotice(null);
+                  void perform(async () => {
+                    const result = await client.answerKb2(kb2, content, {
+                      decision,
+                      question_id: question.id,
+                      ...(option ? { selected_option_id: option } : {}),
+                    });
+                    if (
+                      result &&
+                      typeof result === "object" &&
+                      "outcome" in result &&
+                      result.outcome === "CLARIFY"
+                    ) {
+                      setNativeAnswerNotice({
+                        target: question.target,
+                        text: mixed
+                          ? t(
+                              "Nothing was saved. Which answer did you mean: the selected option or what you typed? Keep just the one you want and send it again.",
+                              "Ничего не сохранено. Какой ответ вы имели в виду: выбранный вариант или введённый текст? Оставьте один ответ и отправьте его снова.",
+                            )
+                          : t(
+                              "Nothing was saved. Choose a listed value or clarify your answer and send it again.",
+                              "Ничего не сохранено. Выберите значение из списка или уточните ответ и отправьте его снова.",
+                            ),
+                      });
+                    }
+                  });
+                }}
               />
             )}
           {kb2?.capabilities.clarify &&
@@ -1394,7 +1456,7 @@ export function EnrichmentWorkspace({
               <button
                 className="quiet"
                 type="button"
-                onClick={() => void copyPrompt()}
+                onClick={() => void copyPrompt(promptText)}
               >
                 {t("Copy full prompt", "Копировать весь промпт")}
               </button>
@@ -1907,15 +1969,18 @@ function Kb2QuestionCard({
   question,
   ru,
   busy,
+  notice,
   answer,
 }: {
   question: Kb2Question;
   ru: boolean;
   busy: boolean;
+  notice: string;
   answer: (
     decision: "SELECT_OPTION" | "SKIP" | "UNKNOWN",
     content: string,
     option?: string,
+    mixed?: boolean,
   ) => void;
 }) {
   const [option, setOption] = useState("");
@@ -1928,6 +1993,7 @@ function Kb2QuestionCard({
       aria-label={t("Design question", "Вопрос о дизайне")}
     >
       <p>{question.text}</p>
+      {notice && <p role="alert">{notice}</p>}
       <label>
         {t("Parameter / decision", "Параметр / решение")}
         <select
@@ -1959,6 +2025,7 @@ function Kb2QuestionCard({
             "SELECT_OPTION",
             typed.trim() || choice?.label || "",
             choice?.id,
+            Boolean(typed.trim() && choice),
           )
         }
       >
