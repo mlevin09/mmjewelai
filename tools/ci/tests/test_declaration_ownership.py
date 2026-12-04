@@ -338,12 +338,12 @@ def test_current_shared_source_pairs_remain_exact_and_owned():
             if c["source_pair"][1] == pr_impact.ast_hash((ROOT / path).read_text())
         ]
         assert len(current) == 1
-        expected_owner = (
-            "st01_st02_kb2_cutover"
+        expected_owners = (
+            {"kb2_native_source_routes", "kb2_inline_source_transport"}
             if path == "apps/api/src/jewelai_api/app.py"
-            else "st02_clarification_round"
+            else {"st02_clarification_round", "st02_adjacent_composition"}
         )
-        assert expected_owner in current[0]["components"]
+        assert set(current[0]["components"]) == expected_owners
         historical = [c for c in contracts if c not in current]
         assert historical
         assert any("st01_first_turn_composition" in c["components"] for c in historical)
