@@ -13,7 +13,7 @@ import pr_impact
 
 ROOT = Path(__file__).resolve().parents[3]
 BASE = "4bc27fc1c4b9337e7033e0db31558c5241790ef1"
-SOURCE = "4385fb6f0fe54df7e09ceec409a008521dfd325f"
+SOURCE = "5de29d16e54c4bfd4ee5a4a858874cbf122c88e6"
 HISTORICAL_BASE = "23ebff2ca6bd732cd82d008ca095454d602d713f"
 HISTORICAL = "ac5b35b419d63282537a0d7dc9be62825de0d290"
 PATH = "apps/api/src/jewelai_api/conversation_openai.py"
@@ -50,15 +50,17 @@ def test_both_reviewed_transitions_preserve_exact_historical_receipt(cached):
     )
     assert errors == [] and variants
     assert receipt["status"] == "VERIFIED_SOURCE"
-    assert receipt["reviewed_transition"] == "st01-openai-kb2-strict-1.0.0"
+    assert receipt["reviewed_transition"] == "st01-openai-kb2-strict-1.0.1"
 
 
 @pytest.mark.parametrize(
-    "kind", ["unlisted_head", "hybrid_head", "hybrid_base", "cross_transition"]
+    "kind", ["unlisted_head", "hybrid_head", "hybrid_base", "cross_transition", "superseded_head"]
 )
 def test_wrong_or_hybrid_vectors_never_activate_substitutions(cached, monkeypatch, kind):
     def changed(root, revision, path):
         value = BLOBS(root, revision, path)
+        if kind == "superseded_head" and revision == SOURCE and path == "apps/api/pyproject.toml":
+            return BLOBS(root, "4385fb6f0fe54df7e09ceec409a008521dfd325f", path)
         if kind == "unlisted_head" and revision == SOURCE and path == PATH:
             return value + "\ndef unreviewed_wire():\n    return True\n"
         if path == "apps/api/src/jewelai_api/semantic_kb2.py" and (

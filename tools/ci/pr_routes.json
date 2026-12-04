@@ -5998,13 +5998,13 @@
         ],
         "reviewed_transitions": [
           {
-            "id": "st01-openai-kb2-strict-1.0.0",
+            "id": "st01-openai-kb2-strict-1.0.1",
             "merge_base": "4bc27fc1c4b9337e7033e0db31558c5241790ef1",
             "source_pair": [
               "739b28060bf9495c4eae1d4830371c198bd968b1795ce984e3740a40f985fb8c",
-              "381eb4eb5c45a6358ce0fb61b4d49bb4e8b954e2f773d6165d10e89957bb719c"
+              "baa84a24fea21ba98d04648e80719f02b659ea752b143a2497488f309cc3a9fa"
             ],
-            "evidence": "Exact reviewed 4bc27fc1 to 4385fb6f runtime/shipping/governance pin vectors; only conversation_openai.py changes, AST 518237709cbe6d62e00bb93ed210549f70efeb5861771794b5be4f78801495e2 to fcb83f3b51158ab3f588b12bb69b07dd8828b07e7b6e2ea8e682a29c0b6b4739. Atomic vectors preserve the primary historical transition and reject unlisted/hybrid sources."
+            "evidence": "Exact reviewed 4bc27fc1 to 5de29d16 runtime/shipping/governance pin vectors. Replaces the never-merged 4385fb6f/df02d03/2f05301 alternate, not an additional active generation. The reviewed OpenAI adapter AST remains fcb83f3b51158ab3f588b12bb69b07dd8828b07e7b6e2ea8e682a29c0b6b4739; the only further product change is the canonical opentelemetry-api>=1.44,<1.46 dependency bound, proven by first-HTTP-request red at1.46.0 and green at1.45.0 with hosted FastAPI0.165.1. Existing owners, primary historical pins and required release qualification remain unchanged. Atomic vectors reject superseded/unlisted/hybrid sources."
           }
         ]
       }
