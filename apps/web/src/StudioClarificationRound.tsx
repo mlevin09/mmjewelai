@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export interface ClarificationView {
   revision: string;
@@ -20,6 +20,8 @@ export interface ClarificationView {
   pendingDeliveryId?: string;
 }
 
+export type ClarificationExitBlock = "draft" | "pending" | null;
+
 export interface ClarificationInput {
   revision: string;
   questionId?: string;
@@ -34,11 +36,13 @@ export function StudioClarificationRound({
   locale,
   onSubmit,
   onRetryDelivery,
+  onExitBlockChange,
 }: {
   view: ClarificationView;
   locale: "en" | "ru";
   onSubmit: (input: ClarificationInput) => Promise<boolean | void>;
   onRetryDelivery?: (requestId: string) => Promise<boolean | void>;
+  onExitBlockChange?: (block: ClarificationExitBlock) => void;
 }) {
   const [text, setText] = useState("");
   const [draftOption, setDraftOption] = useState<{
@@ -82,6 +86,15 @@ export function StudioClarificationRound({
     question?.options.some(({ id }) => id === draftOption?.id)
       ? draftOption?.id
       : undefined;
+
+  const exitBlock = cannotSend
+    ? "pending"
+    : text.trim() || optionId
+      ? "draft"
+      : null;
+  useEffect(() => {
+    onExitBlockChange?.(exitBlock);
+  }, [exitBlock, onExitBlockChange]);
 
   async function send(action: ClarificationInput["action"]) {
     if (flight.current || view.pendingDeliveryId) return;
@@ -225,21 +238,27 @@ export function StudioClarificationRound({
             )}
           </fieldset>
         )}
-        <label>
-          {t("Message", "Сообщение")}
-          <textarea
-            disabled={cannotSend}
-            maxLength={2000}
-            value={text}
-            onChange={(event) => setText(event.currentTarget.value)}
-          />
-        </label>
-        <button
-          type="submit"
-          disabled={cannotSend || (!text.trim() && !optionId)}
+        <div
+          className="studio-round-composer"
+          role="group"
+          aria-label={t("Message composer", "Ввод сообщения")}
         >
-          {t("Send", "Отправить")}
-        </button>
+          <label>
+            {t("Message", "Сообщение")}
+            <textarea
+              disabled={cannotSend}
+              maxLength={2000}
+              value={text}
+              onChange={(event) => setText(event.currentTarget.value)}
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={cannotSend || (!text.trim() && !optionId)}
+          >
+            {t("Send", "Отправить")}
+          </button>
+        </div>
       </form>
     </section>
   );

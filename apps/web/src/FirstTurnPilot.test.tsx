@@ -220,7 +220,8 @@ describe("isolated first-turn pilot", () => {
       );
       f.mount();
       const view = await screen.findByRole("button", {
-        name: /Continue with my design|Продолжить работу над дизайном/,
+        name:
+          locale === "ru" ? "Показать сохранённый дизайн" : "View saved design",
       });
       fireEvent.click(view);
       const current = await screen.findByRole("region", {

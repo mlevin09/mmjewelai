@@ -3,6 +3,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
@@ -89,16 +90,21 @@ describe("ST-02 in the existing Studio conversation", () => {
       question: null,
       reply: { origin: "model", text: "Your attachment is saved." },
     };
+    let finishSend!: (view: typeof after) => void;
+    const inFlight = new Promise<typeof after>((resolve) => {
+      finishSend = resolve;
+    });
     const request = vi
       .fn<(path: string, options: RequestInit) => Promise<unknown>>()
       .mockResolvedValueOnce(before)
-      .mockResolvedValueOnce(after);
+      .mockReturnValueOnce(inFlight);
     const client = {
       path: "/v1/sessions/session/prompt-enrichment",
       organizationId: "org",
       sessionId: "session",
       api: { request },
     } as unknown as EnrichmentClient;
+    const onViewCurrent = vi.fn().mockResolvedValue(undefined);
     render(
       <MemoryRouter>
         <NaturalTurnPilot
@@ -113,7 +119,7 @@ describe("ST-02 in the existing Studio conversation", () => {
             options: [],
           }}
           onClose={vi.fn()}
-          onViewCurrent={vi.fn().mockResolvedValue(undefined)}
+          onViewCurrent={onViewCurrent}
         />
       </MemoryRouter>,
     );
@@ -129,10 +135,27 @@ describe("ST-02 in the existing Studio conversation", () => {
     expect(screen.queryByText(/source_sapphire/)).not.toBeInTheDocument();
     const list = await screen.findByRole("combobox");
     const composer = screen.getByRole("textbox");
+    const viewDesign = screen.getByRole("button", {
+      name: "View saved design",
+    });
+    const send = screen.getByRole("button", { name: /^Send$/ });
+    expect(viewDesign).toBeEnabled();
+    fireEvent.change(composer, { target: { value: "An unsent draft" } });
+    expect(viewDesign).toBeDisabled();
+    fireEvent.click(viewDesign);
+    expect(composer).toHaveValue("An unsent draft");
+    fireEvent.change(composer, { target: { value: "" } });
+    expect(viewDesign).toBeEnabled();
     expect(list).toHaveValue("");
     fireEvent.change(list, { target: { value: "option-a" } });
     expect(request).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: /^Send$/ }));
+    expect(viewDesign).toBeDisabled();
+    fireEvent.click(viewDesign);
+    expect(onViewCurrent).not.toHaveBeenCalled();
+    fireEvent.click(send);
+    expect(viewDesign).toBeDisabled();
+    expect(composer).toBeDisabled();
+    finishSend(after);
     expect(
       await screen.findByText("Your attachment is saved."),
     ).toBeInTheDocument();
@@ -159,5 +182,16 @@ describe("ST-02 in the existing Studio conversation", () => {
     expect(screen.getByRole("textbox")).toBe(composer);
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
     expect(screen.getByText("18 karat")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Continue with my design" }),
+    ).not.toBeInTheDocument();
+    await waitFor(() => expect(viewDesign).toBeEnabled());
+    expect(viewDesign.closest("form")).toBeNull();
+    expect(
+      screen.getByRole("region", { name: "Verified first turn" }),
+    ).toContainElement(viewDesign);
+    fireEvent.click(viewDesign);
+    await waitFor(() => expect(onViewCurrent).toHaveBeenCalledOnce());
+    expect(request).toHaveBeenCalledTimes(2);
   });
 });

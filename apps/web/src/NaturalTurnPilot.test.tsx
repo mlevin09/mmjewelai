@@ -201,16 +201,14 @@ describe("US-01 schema2 Studio", () => {
       screen.queryByRole("button", { name: "Reload saved State and reply" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Continue with my design" }),
+      screen.getByRole("button", { name: "View saved design" }),
     ).toBeInTheDocument();
   });
 
   it("marks historical State and permits current-state navigation", async () => {
     const { onViewCurrent } = mount({ ...base, is_current_revision: false });
     expect(screen.getByText(/Historical turn/)).toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Continue with my design" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "View saved design" }));
     await waitFor(() => expect(onViewCurrent).toHaveBeenCalledOnce());
   });
 });
