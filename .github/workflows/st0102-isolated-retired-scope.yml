@@ -1,0 +1,42 @@
+name: ST-01 ST-02 isolated scope rejection
+on:
+  push:
+    branches: [qa/st0102-retired-scope-20261204]
+permissions:
+  contents: read
+jobs:
+  retired_scope:
+    if: github.repository == 'mlevin09/mmjewelai' && github.event.created == true && github.ref == 'refs/heads/qa/st0102-retired-scope-20261204'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      SUBJECT_SHA: dc2626e6171bc2daede4cc20e9193f4fcd1f2989
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify exact product commit and isolated workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git log -1 --format=%P)" = "$SUBJECT_SHA"
+          test "$(git diff --name-only "$SUBJECT_SHA" HEAD)" = ".github/workflows/st0102-isolated-retired-scope.yml"
+          git worktree add --detach "$RUNNER_TEMP/st0102-subject" "$SUBJECT_SHA"
+          git -C "$RUNNER_TEMP/st0102-subject" diff --exit-code
+          printf 'Product: %s\nControl: %s\n' "$SUBJECT_SHA" "$GITHUB_SHA"
+      - name: Check only changed retired route scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/st0102-subject"
+          python -m pip install './packages/domain[test]' ./packages/auth ./packages/auth_oidc \
+            ./packages/auth_identity_platform ./packages/assets ./packages/assets_gcs \
+            ./packages/generation_queue ./packages/generation_queue_gcp ./packages/model_gateway \
+            ./packages/parser ./packages/persistence ./packages/prompts \
+            ./packages/text_understanding_google './apps/api[test]'
+          python -m pytest -c apps/api/pyproject.toml apps/api/tests/test_kb2_retired_scope.py -vv --tb=short
