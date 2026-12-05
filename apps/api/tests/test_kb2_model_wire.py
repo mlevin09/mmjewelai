@@ -17,10 +17,10 @@ from jewelai_api.semantic_kb2 import SemanticProposalV2
 
 @pytest.mark.parametrize("provider", ["qwen", "openai"])
 def test_typed_group_wire_keeps_all_source_properties_and_kb2_identity(
-    runtime, provider, monkeypatch
+    runtime, engine, provider, monkeypatch
 ):
     before = parent()
-    raw = "I want 18K gold with oval sapphires."
+    raw = "I want 18K gold earrings with oval sapphires."
     context = _context(
         SimpleNamespace(locale="en", role_id="customer"),
         uuid4(),
@@ -50,6 +50,30 @@ def test_typed_group_wire_keeps_all_source_properties_and_kb2_identity(
             group_sources=["oval", "sapphires"],
         ),
     ]
+    changes += [
+        dict(
+            target="metal.material",
+            value="gold",
+            component="product_body",
+            disposition="selection",
+            source_phrase="gold",
+        ),
+        dict(
+            target="stone.material",
+            value="sapphire",
+            component="stone",
+            disposition="selection",
+            source_phrase="sapphires",
+            group_sources=["oval", "sapphires"],
+        ),
+        dict(
+            target="jewelry_type",
+            value="earrings",
+            component="product",
+            disposition="selection",
+            source_phrase="earrings",
+        ),
+    ]
     seen = []
     if provider == "qwen":
         config = QwenConversationConfig(
@@ -61,7 +85,7 @@ def test_typed_group_wire_keeps_all_source_properties_and_kb2_identity(
         adapter = QwenConversationAdapter
     else:
         monkeypatch.setenv("OPENAI_API_KEY", "synthetic-not-a-secret")
-        config = OpenAIConversationConfig(profile_id="test_typed", model="gpt-4.1-mini-2025-04-14")
+        config = OpenAIConversationConfig(profile_id="test_typed", model="gpt-4o-mini-2024-07-18")
         adapter = OpenAIConversationAdapter
 
     def respond(request):
@@ -73,11 +97,27 @@ def test_typed_group_wire_keeps_all_source_properties_and_kb2_identity(
         assert "metal.purity" in data["field_data"]["targets"]
         assert "knowledge_package_id" not in json.dumps(data)
         assert "source_parse" not in data
-        if seen:
+        if "candidate_outcomes" in data:
             assert data["knowledge_binding"] == runtime.binding.model_dump(mode="json")
-            output = {"text": "The details remain available for clarification."}
+            output = {
+                "text": "Your gold earrings were saved."
+                if data["state"]
+                else "The details remain available for clarification."
+            }
         else:
             output = {"intent": "creation", "changes": changes}
+            if body["response_format"]["type"] == "json_schema":
+                from jewelai_api.semantic_kb2 import SemanticChangeV2
+
+                assert body["response_format"]["json_schema"]["strict"] is True
+                encoded = []
+                for index, change in enumerate(changes):
+                    value = SemanticChangeV2(proposal_id=f"wire_{index}", **change).model_dump(
+                        mode="json", exclude={"proposal_id", "source"}
+                    )
+                    value["value_json"] = json.dumps(value.pop("value"))
+                    encoded.append(value)
+                output = dict(output, changes=encoded)
             if provider == "qwen":
                 schema = body["response_format"]["schema"]
                 assert schema["properties"]["changes"]["maxItems"] == 64
@@ -97,10 +137,38 @@ def test_typed_group_wire_keeps_all_source_properties_and_kb2_identity(
     assert meaning.changes[1].group_sources == ("oval", "sapphires")
     assert model.draft_reply(context).prompt_version == REPLY_VERSION
     assert len(seen) == 2
-    print(
-        "KB2_MODEL_WIRE_EVIDENCE",
-        json.dumps(
-            dict(provider=provider, requests=seen, proposal=meaning.model_dump(mode="json")),
-            ensure_ascii=False,
-        ),
-    )
+    from kb2_http_support import client_for, get, post, prepare
+
+    from jewelai_api.settings import PromptEnrichmentRuntimeConfig
+
+    # Same real provider adapter, source/Parser/KB2/Matrix and durable API boundary.
+    with client_for(engine, PromptEnrichmentRuntimeConfig(), model) as (client, app):
+        sid, oid, _, command = prepare(client, app, "en", raw)
+        response = post(client, sid, oid, command)
+        assert response.status_code == 201, response.text
+        receipt = response.json()
+        assert receipt["evidence"]["meaning_origin"] == "model"
+        assert receipt["delivered_reply"]["origin"] == "model"
+        assert receipt["delivered_reply"]["text"] == "Your gold earrings were saved."
+        assert receipt["evidence"]["knowledge_binding"] == runtime.binding.model_dump(mode="json")
+        state = receipt["current_revision"]["design"]
+        assert state["jewelry_type"]["value"] == "earrings"
+        assert state["metal"]["material"]["value"] == "gold"
+        assert state["metal"]["purity"]["value"] == {"value": 18.0, "unit": "karat"}
+        assert len(state["stone_groups"]) == 1
+        group = state["stone_groups"][0]
+        assert group["stones"]["material"]["value"] == "sapphire"
+        assert group["stones"]["shape"]["value"] == "oval"
+        assert group["quantity"] is None and state["side_stones"] == []
+        assert all(value is None for value in state["center_stone"].values())
+        saved = [o for o in receipt["evidence"]["candidate_outcomes"] if o["outcome"] == "SAVED"]
+        assert len(saved) == 5 and all(
+            o["reason"] == "matrix_applied" and o["matrix"] for o in saved
+        )
+        persisted = app.state.prompt_enrichment_service.repository.get_current_revision(sid, oid)
+        assert persisted.model_dump(mode="json") == receipt["current_revision"]
+    with client_for(engine, PromptEnrichmentRuntimeConfig(), model) as (client, _):
+        reloaded = get(client, sid, oid)
+        assert reloaded.status_code == 200 and reloaded.json() == receipt
+    assert len(seen) == 4  # Pure wire meaning/reply, API meaning/reply; GET does no inference.
+    model.close()

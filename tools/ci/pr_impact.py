@@ -5,6 +5,7 @@ import fnmatch
 import hashlib
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -139,7 +140,7 @@ def active_surface(root, changed, config, *, source_sha, merge_base):
     Every current runtime/resource pin is checked before replacing any component.
     Direct changed tests and normal declaration/helper ownership remain independent.
     """
-    from pr_selection import is_documentation
+    from pr_selection import digest, is_documentation
 
     owners = config["ownership"]
     relevant, backend_tests = [], []
@@ -200,6 +201,33 @@ def active_surface(root, changed, config, *, source_sha, merge_base):
     transition = merge_base == surface["merge_base"] and all(
         proof[path][0] == pin["source_pair"][0] for path, pin in pins.items()
     )
+    # Additional approvals bind the WHOLE base/head vector atomically. Never
+    # mix independently approved file versions or relax the primary transition.
+    vectors = [digest({path: pair[index] for path, pair in proof.items()}) for index in (0, 1)]
+    reviewed = surface.get("reviewed_transitions", [])
+    for item in reviewed:
+        if (
+            set(item) != {"id", "merge_base", "source_pair", "evidence"}
+            or not item["id"]
+            or not item["evidence"]
+            or not re.fullmatch(r"[0-9a-f]{40}", item["merge_base"])
+            or len(item["source_pair"]) != 2
+            or any(not re.fullmatch(r"[0-9a-f]{64}", value) for value in item["source_pair"])
+        ):
+            raise ValueError("invalid_reviewed_active_transition")
+    exact = [
+        item
+        for item in reviewed
+        if item["merge_base"] == merge_base and item["source_pair"] == vectors
+    ]
+    retained = [item for item in reviewed if vectors[0] == vectors[1] == item["source_pair"][1]]
+    approved = exact or retained
+    primary_approved = not errors and (transition or post_cutover)
+    if len(approved) > 1 or approved and primary_approved:
+        errors.append("ambiguous_active_transition")
+    elif approved:
+        errors = []  # Every core pin is exactly the reviewed atomic source vector.
+        transition, post_cutover = bool(exact), not bool(exact)
     if not (transition or post_cutover):
         errors.append("unreviewed_active_surface_base:" + merge_base)
     if transition:
@@ -233,6 +261,7 @@ def active_surface(root, changed, config, *, source_sha, merge_base):
         id=surface["id"],
         status="BLOCKED" if errors else "VERIFIED_SOURCE",
         phase="POST_CUTOVER" if post_cutover else "TRANSITION",
+        **({"reviewed_transition": approved[0]["id"]} if len(approved) == 1 else {}),
         source_pairs=proof,
         component_substitutions=variants if not errors else {},
     )

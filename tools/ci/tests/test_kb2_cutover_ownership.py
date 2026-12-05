@@ -47,6 +47,14 @@ def test_cutover_preserves_historical_prefixes_components_and_gates(cached_blobs
 def test_cutover_exact_declarations_and_fixture_pairs_are_owned(cached_blobs):
     old = json.loads(cached_blobs(ROOT, PRODUCT, "tools/ci/pr_routes.json"))
     additions = CONFIG["ownership"]["sources"][len(old["ownership"]["sources"]) :]
+    # This invariant owns the original cutover's ten exact pairs. Later reviewed
+    # transitions have independent guards; none may replace or alter this set.
+    additions = [
+        owner
+        for owner in additions
+        if owner.get("source_pair")
+        == [pr_impact.ast_hash(cached_blobs(ROOT, rev, owner["path"])) for rev in (BASE, PRODUCT)]
+    ]
     assert len(additions) == 10
     for owner in additions:
         assert owner["declarations"] == pr_impact.changes(ROOT, BASE, PRODUCT, owner["path"])

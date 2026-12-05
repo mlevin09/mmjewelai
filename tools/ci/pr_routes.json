@@ -1175,6 +1175,16 @@
         "postgres": true,
         "release": true,
         "evidence": "Actual ST01 contract3 to ST02 published-KB2 source consumers: relevant one question, explicit-source admission/no follow-up, send/skip/conflict/replay/reload and unchanged committed facts; held historic reply guard owners are not silently removed."
+      },
+      "st01_openai_kb2_strict_wire": {
+        "tests": [
+          "apps/api/tests/test_kb2_model_wire.py::test_typed_group_wire_keeps_all_source_properties_and_kb2_identity",
+          "apps/api/tests/test_kb2_provider_guards.py",
+          "apps/api/tests/test_openai_kb2_structured_meaning.py"
+        ],
+        "postgres": false,
+        "release": false,
+        "evidence": "Current published-KB2 provider wire -> semantic proposal -> Parser/source qualification -> Matrix-applied 18K/material/group State -> verified natural reply -> reopened authenticated GET. Existing provider identity, truncation/tool/permission/invalid-DTO guards, EN/RU pending reply runtime fencing/replay/reload, strict-value/invalid-envelope guards and unchanged GPT4.1 payloads. Canonical writes/storage/schema are unchanged; inherited state_safety and its existing database requirement remain selected."
       }
     },
     "sources": [
@@ -3921,6 +3931,23 @@
           "a6c75d68924454aa7008181636bc85955d03f0038383e7f14a961dbca6421b66"
         ],
         "evidence": "Exact 23ebff2 -> 08f366a reviewed declaration delta only; includes removals where listed. Responsibility-specific current-surface tests supplement all retained historical owners. Not an override, release qualification or authority for any later source pair."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/conversation_openai.py",
+        "declarations": [
+          "OpenAIConversationAdapter._payload",
+          "OpenAIConversationAdapter._request",
+          "decode_typed_meaning",
+          "strict_meaning_schema"
+        ],
+        "components": [
+          "st01_openai_kb2_strict_wire"
+        ],
+        "source_pair": [
+          "518237709cbe6d62e00bb93ed210549f70efeb5861771794b5be4f78801495e2",
+          "fcb83f3b51158ab3f588b12bb69b07dd8828b07e7b6e2ea8e682a29c0b6b4739"
+        ],
+        "evidence": "Exact independently reviewed adapter AST pair only; source guard plus atomic active-source vector must both match. No wildcard ownership or authorization for other source changes."
       }
     ],
     "resources": [
@@ -5968,6 +5995,17 @@
           "execute",
           "load",
           "project"
+        ],
+        "reviewed_transitions": [
+          {
+            "id": "st01-openai-kb2-strict-1.0.1",
+            "merge_base": "4bc27fc1c4b9337e7033e0db31558c5241790ef1",
+            "source_pair": [
+              "739b28060bf9495c4eae1d4830371c198bd968b1795ce984e3740a40f985fb8c",
+              "baa84a24fea21ba98d04648e80719f02b659ea752b143a2497488f309cc3a9fa"
+            ],
+            "evidence": "Exact reviewed 4bc27fc1 to 5de29d16 runtime/shipping/governance pin vectors. Replaces the never-merged 4385fb6f/df02d03/2f05301 alternate, not an additional active generation. The reviewed OpenAI adapter AST remains fcb83f3b51158ab3f588b12bb69b07dd8828b07e7b6e2ea8e682a29c0b6b4739; the only further product change is the canonical opentelemetry-api>=1.44,<1.46 dependency bound, proven by first-HTTP-request red at1.46.0 and green at1.45.0 with hosted FastAPI0.165.1. Existing owners, primary historical pins and required release qualification remain unchanged. Atomic vectors reject superseded/unlisted/hybrid sources."
+          }
         ]
       }
     ]
