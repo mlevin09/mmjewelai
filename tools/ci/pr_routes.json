@@ -1195,7 +1195,8 @@
           "apps/api/tests/test_openai_live_defects.py::test_image_worker_does_not_import_prompt_enrichment_text_clients",
           "tools/ci/tests/test_pe_external_cutoff_routing.py",
           "apps/api/tests/test_kb2_model_wire.py::test_typed_group_wire_keeps_all_source_properties_and_kb2_identity",
-          "apps/api/tests/test_kb2_provider_guards.py"
+          "apps/api/tests/test_kb2_provider_guards.py",
+          "apps/api/tests/test_us01_professional_regression.py::test_original_professional_source_stays_exact_for_real_e2e"
         ],
         "postgres": false,
         "release": false,
@@ -4658,11 +4659,8 @@
         "additional_source_pairs": [
           [
             "d37607192f5839708f9b56b4c927e527c7dc11ff636ee48c653a2c7b362842cf",
-            "8669d4ce75e66c2ac978944b3bbe8590a0df7f7d90ca0e174cb80d841d5f6724"
+            "2136e58e956c2b670073c491c05a3d8824819af878ad0824e693ae4344ba34f8"
           ]
-        ],
-        "additional_components": [
-          "pe_internal_text_cutoff"
         ]
       },
       "apps/api/tests/first_turn_kb_fixtures.py": {
@@ -4775,6 +4773,16 @@
         "source_pair": [
           "6993cbeae3b3b49acbf4e9acf988e8edc66ca8e31df6f0ddd78cbd6175b5a052",
           "5364ae04daaeebdf7b53e418d224883f790a8c7bd098499766d91dd0ece590b6"
+        ],
+        "components": [
+          "pe_internal_text_cutoff"
+        ],
+        "evidence": "Exact reviewed retirement of external-only tests or preservation of existing Qwen assertions after removing the external branch. Changed retained tests remain naturally selected; these local guard results are not model/parameter acceptance."
+      },
+      "apps/api/tests/test_pe_external_cutoff.py": {
+        "source_pair": [
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "394da0f88b34741bb70059568d7f8ebcfae128c07fe81b55571521bff3a255f0"
         ],
         "components": [
           "pe_internal_text_cutoff"
