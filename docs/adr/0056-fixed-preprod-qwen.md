@@ -34,7 +34,11 @@ continue to authorize the migration job.
 Plan and apply validate, canonicalize and hash the same protected inputs.
 The fixed plan must contain the exact inputs and may update only the existing
 API, Web, worker and their existing migration and maintenance workloads.
-Creates, imports, deletions, replacements and unrelated updates block before
-the plan is uploaded. The review artifact lists resource actions without input
+Updates may change only the workflow's immutable images, the named fixed Qwen
+settings and mounts on API/migration, and the documented migration entrypoint.
+All other configuration, including API ingress, VPC attachment, service
+identity and other secret bindings, must compare equal. Unknown configuration
+and state operations block before the plan is uploaded. Provider-generated
+status fields are outside this configuration comparison. The review artifact lists resource actions without input
 values. This fail-closed check does not add a manual apply checkpoint or enable
 the separate exact-release qualification described in ADR 0045.

@@ -24,18 +24,27 @@ class FixedReleaseInputsTest(unittest.TestCase):
                 "release_operator_pin_version": "6",
                 "conversation": {
                     "active_profile": "disabled",
-                    "profiles": [{
-                        "profile_id": "synthetic-qwen", "engine": "llama_cpp", "approved": True,
-                        "endpoint": "https://10.90.0.61:8443/v1/chat/completions",
-                        "model": "synthetic-qwen", "model_sha256": "a" * 64,
-                        "runtime_build": "synthetic-build", "context_tokens": 2048,
-                        "auth_mode": "bearer_env", "auth_env": "ST01_QWEN_FIXED_BEARER",
-                    }],
+                    "profiles": [
+                        {
+                            "profile_id": "synthetic-qwen",
+                            "engine": "llama_cpp",
+                            "approved": True,
+                            "endpoint": "https://10.90.0.61:8443/v1/chat/completions",
+                            "model": "synthetic-qwen",
+                            "model_sha256": "a" * 64,
+                            "runtime_build": "synthetic-build",
+                            "context_tokens": 2048,
+                            "auth_mode": "bearer_env",
+                            "auth_env": "ST01_QWEN_FIXED_BEARER",
+                        }
+                    ],
                 },
                 "binding": {
-                    "profile_id": "synthetic-qwen", "credential_version": "3",
+                    "profile_id": "synthetic-qwen",
+                    "credential_version": "3",
                     "epoch": "00000000-0000-4000-8000-000000000002",
-                    "ca_sha256": "b" * 64, "host_sha256": "c" * 64,
+                    "ca_sha256": "b" * 64,
+                    "host_sha256": "c" * 64,
                 },
             },
         }
@@ -64,7 +73,9 @@ class FixedReleaseInputsTest(unittest.TestCase):
                 self.assertEqual(stat.S_IMODE(dest.stat().st_mode), 0o600)
             self.assertEqual(hashes[0], hashes[1])
             self.inputs["fixed_qwen"]["release_receipt_pin_version"] = "7"
-            self.assertNotEqual(hashes[0], release.digest(release.validate(json.dumps(self.inputs))))
+            self.assertNotEqual(
+                hashes[0], release.digest(release.validate(json.dumps(self.inputs)))
+            )
 
     def test_rejects_duplicate_keys_extra_payloads_and_mismatched_binding(self):
         raw = json.dumps(self.inputs)
@@ -72,10 +83,14 @@ class FixedReleaseInputsTest(unittest.TestCase):
             raw.replace('"bearer_version": "3"', '"bearer_version": "latest"'),
             raw.replace('"credential_version": "3"', '"credential_version": "7"'),
             raw.replace('"approved": true', '"approved": true, "approved": true'),
-            raw.replace('"auth_mode": "bearer_env"', '"auth_mode": "bearer_env", "secret": "synthetic"'),
+            raw.replace(
+                '"auth_mode": "bearer_env"', '"auth_mode": "bearer_env", "secret": "synthetic"'
+            ),
             raw.replace('"active_profile": "disabled"', '"active_profile": "synthetic-qwen"'),
-            raw.replace('10.90.0.61', '10.90.0.62'),
-            raw.replace('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000003'),
+            raw.replace("10.90.0.61", "10.90.0.62"),
+            raw.replace(
+                "00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000003"
+            ),
         ):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 release.validate(invalid)
@@ -83,25 +98,83 @@ class FixedReleaseInputsTest(unittest.TestCase):
     def plan(self, changes):
         expected = json.loads(release.validate(json.dumps(self.inputs)))
         return expected, {
-            "format_version": "1.2", "complete": True,
+            "format_version": "1.2",
+            "complete": True,
             "variables": {key: {"value": value} for key, value in expected.items()},
             "resource_changes": changes,
         }
 
+    def api_change(self):
+        service = {
+            "ingress": "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER",
+            "default_uri_disabled": True,
+            "template": [
+                {
+                    "service_account": "api-test@example.invalid",
+                    "vpc_access": [{"network_interfaces": [{"subnetwork": "synthetic-caller"}]}],
+                    "containers": [
+                        {
+                            "image": "example.invalid/api@sha256:" + "0" * 64,
+                            "env": [
+                                {
+                                    "name": "DATABASE_URL",
+                                    "value_source": [
+                                        {
+                                            "secret_key_ref": [
+                                                {
+                                                    "secret": "synthetic-database",
+                                                    "version": "latest",
+                                                },
+                                            ]
+                                        }
+                                    ],
+                                }
+                            ],
+                            "volume_mounts": [{"name": "cloudsql", "mount_path": "/cloudsql"}],
+                        }
+                    ],
+                    "volumes": [{"name": "cloudsql"}],
+                }
+            ],
+        }
+        after = deepcopy(service)
+        after["template"][0]["containers"][0]["image"] = self.images()["api"]
+        after["template"][0]["containers"][0]["env"].append(
+            {"name": "LLM_FIXED_PROFILE_JSON", "value": "synthetic"}
+        )
+        after["template"][0]["volumes"].append({"name": "qwen-ca"})
+        return {
+            "address": "google_cloud_run_v2_service.api",
+            "mode": "managed",
+            "change": {
+                "actions": ["update"],
+                "before": service,
+                "after": after,
+                "after_unknown": {"latest_ready_revision": True, "template": [{}]},
+            },
+        }
+
+    @staticmethod
+    def images():
+        return {"api": "example.invalid/api@sha256:" + "a" * 64}
+
     def test_only_summarizes_allowed_existing_workload_updates(self):
-        api = {"address": "google_cloud_run_v2_service.api", "mode": "managed",
-               "change": {"actions": ["update"], "after": {"private": "synthetic"}}}
+        api = self.api_change()
         data = {"address": "data.fixture", "mode": "data", "change": {"actions": ["read"]}}
         expected, plan = self.plan([api, data])
-        self.assertEqual(release.plan_summary(plan, expected), [{"address": api["address"], "actions": ["update"]}])
+        self.assertEqual(
+            release.plan_summary(plan, expected, self.images()),
+            [{"address": api["address"], "actions": ["update"]}],
+        )
         superseded = deepcopy(expected)
         superseded["fixed_qwen"]["ca_version"] = "8"
         with self.assertRaisesRegex(ValueError, "protected inputs"):
-            release.plan_summary(plan, superseded)
+            release.plan_summary(plan, superseded, self.images())
+        with self.assertRaisesRegex(ValueError, "release digest"):
+            release.plan_summary(plan, expected, {"api": "wrong"})
 
     def test_rejects_unrelated_updates_create_replace_import_and_incomplete_plan(self):
-        api = {"address": "google_cloud_run_v2_service.api", "mode": "managed",
-               "change": {"actions": ["update"]}}
+        api = self.api_change()
         for resource in (
             {**api, "address": "google_identity_platform_config.preprod"},
             {**api, "address": "google_monitoring_dashboard.production"},
@@ -112,7 +185,104 @@ class FixedReleaseInputsTest(unittest.TestCase):
         ):
             with self.subTest(resource=resource), self.assertRaises(ValueError):
                 expected, plan = self.plan([resource])
-                release.plan_summary(plan, expected)
+                release.plan_summary(plan, expected, self.images())
         expected, plan = self.plan([api])
         with self.assertRaisesRegex(ValueError, "incomplete"):
-            release.plan_summary({**plan, "complete": False}, expected)
+            release.plan_summary({**plan, "complete": False}, expected, self.images())
+
+    def test_rejects_api_ingress_identity_network_or_unrelated_env_changes(self):
+        api = self.api_change()
+
+        def changed(after):
+            resource = deepcopy(api)
+            resource["change"]["after"] = after
+            return self.plan([resource])
+
+        after = api["change"]["after"]
+        template = after["template"][0]
+        env = template["containers"][0]["env"]
+        alternatives = [
+            {**after, "ingress": "INGRESS_TRAFFIC_ALL"},
+            {**after, "default_uri_disabled": False},
+            {**after, "template": [{**template, "service_account": "different@example.invalid"}]},
+            {**after, "template": [{**template, "vpc_access": []}]},
+            {
+                **after,
+                "template": [
+                    {
+                        **template,
+                        "containers": [
+                            {**template["containers"][0], "env": env[1:]},
+                        ],
+                    }
+                ],
+            },
+        ]
+        for resource_after in alternatives:
+            with (
+                self.subTest(after=resource_after),
+                self.assertRaisesRegex(ValueError, "configuration change"),
+            ):
+                expected, plan = changed(resource_after)
+                release.plan_summary(plan, expected, self.images())
+        api["change"]["after_unknown"]["template"] = [{"vpc_access": True}]
+        expected, plan = self.plan([api])
+        with self.assertRaisesRegex(ValueError, "unknown Cloud Run"):
+            release.plan_summary(plan, expected, self.images())
+
+    def test_rejects_invalid_numeric_inputs_before_creating_file(self):
+        fields = {
+            "timeout_seconds": (0, 241, True, float("inf"), float("nan")),
+            "reply_max_tokens": (10, 513),
+            "top_p": (0, 2),
+            "seed": (-1, 2**31),
+            "max_response_bytes": (1023, 65537),
+            "temperature": (-0.1, 2.1),
+            "repeat_penalty": (0, 3),
+            "context_tokens": (255, 131073),
+            "stream": (True,),
+            "max_attempts": (2,),
+        }
+        for key, invalid_values in fields.items():
+            for value in invalid_values:
+                with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                    payload = deepcopy(self.inputs)
+                    payload["fixed_qwen"]["conversation"]["profiles"][0][key] = value
+                    release.validate(json.dumps(payload))
+
+    def test_migration_allows_only_the_fixed_default_command_and_named_pins(self):
+        before = {
+            "template": [
+                {
+                    "template": [
+                        {
+                            "service_account": "migration@example.invalid",
+                            "containers": [
+                                {
+                                    "image": "example.invalid/api@sha256:" + "0" * 64,
+                                    "command": ["alembic"],
+                                    "args": ["upgrade", "head"],
+                                }
+                            ],
+                        }
+                    ]
+                }
+            ]
+        }
+        after = deepcopy(before)
+        template = after["template"][0]["template"][0]
+        template["volumes"] = [{"name": "fixed-receipt-pin"}, {"name": "fixed-operators-pin"}]
+        template["containers"][0].update(
+            {
+                "image": self.images()["api"],
+                "command": ["python", "-I", "-m", "jewelai_api.llm_fixed_release"],
+                "args": ["migrate"],
+                "volume_mounts": [{"name": "fixed-receipt-pin"}, {"name": "fixed-operators-pin"}],
+            }
+        )
+        address = "google_cloud_run_v2_job.migration"
+        change = {"actions": ["update"], "before": before, "after": after, "after_unknown": {}}
+        release.check_workload_change(address, change, self.images())
+        template["containers"][0]["args"] = ["fixed-handoff"]
+        with self.assertRaisesRegex(ValueError, "only run Alembic"):
+            release.check_workload_change(address, change, self.images())

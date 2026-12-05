@@ -1,5 +1,6 @@
 import hashlib
 import json
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
@@ -46,6 +47,59 @@ def configured_fixed(monkeypatch, tmp_path):
     monkeypatch.setenv("LLM_RUNTIME_CA_FILE", str(ca))
     monkeypatch.setenv("ST01_QWEN_FIXED_BEARER_VERSION", "7")
     return registry, raw, FixedProfile.load(registry, json.dumps(raw), environment="preprod")
+
+
+def test_fixed_release_preflight_matches_runtime_numeric_bounds(monkeypatch, tmp_path):
+    registry, raw, _ = configured_fixed(monkeypatch, tmp_path)
+    root = Path(__file__).resolve().parents[3]
+    spec = spec_from_file_location(
+        "preprod_fixed_release_inputs",
+        root / "infra/terraform/preprod/fixed_release_inputs.py",
+    )
+    preflight = module_from_spec(spec)
+    spec.loader.exec_module(preflight)
+    operators = ["00000000-0000-4000-8000-000000000001"]
+    base = json.loads(registry)[0]
+    cases = {
+        "timeout_seconds": (0, 0.001, 240, 241, float("inf"), float("nan")),
+        "reply_max_tokens": (10, 64, 512, 513),
+        "top_p": (0, 0.8, 1, 2),
+        "seed": (-1, 0, 2**31 - 1, 2**31),
+        "max_tokens": (63, 64, 1024, 1025),
+        "context_tokens": (255, 512, 513, 131072, 131073),
+        "max_response_bytes": (1023, 1024, 65536, 65537),
+        "temperature": (-0.1, 0, 2, 2.1),
+        "min_p": (-0.1, 0, 1, 1.1),
+        "top_k": (-1, 0, 1000, 1001),
+        "presence_penalty": (-3, -2, 2, 3),
+        "repeat_penalty": (0, 0.1, 2, 3),
+        "stream": (False, True),
+        "max_attempts": (1, 2),
+    }
+    for key, values in cases.items():
+        for value in values:
+            profile = {**base, key: value}
+            inputs = {
+                "llm_platform_operator_ids": operators,
+                "fixed_qwen": {
+                    "binding": raw,
+                    "conversation": {"active_profile": "disabled", "profiles": [profile]},
+                    "bearer_version": raw["credential_version"],
+                    "ca_version": "1",
+                    "release_receipt_pin_version": "2",
+                    "release_operator_pin_version": "3",
+                    "operator_allowlist_sha256": preflight.digest(preflight.canonical(operators)),
+                },
+            }
+            try:
+                FixedProfile.load(
+                    json.dumps([profile]), json.dumps(raw), environment="preprod", runtime=False
+                )
+            except ValueError:
+                with pytest.raises(ValueError):
+                    preflight.validate(json.dumps(inputs))
+            else:
+                preflight.validate(json.dumps(inputs))
 
 
 def test_fixed_requires_exact_binding_and_shared_selector(monkeypatch, tmp_path):
