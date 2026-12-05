@@ -205,6 +205,10 @@ resource "google_cloud_run_v2_service" "api" {
 
   lifecycle {
     precondition {
+      condition     = var.fixed_qwen == null || local.fixed_qwen_operator_bound
+      error_message = "Fixed Qwen requires exactly one existing authorized platform operator matching the protected digest."
+    }
+    precondition {
       condition = var.fixed_qwen == null ? true : (
         var.project_id == "mmjewellai-preprod" && var.region == "europe-west1" &&
         var.prepare_qwen_private_route && var.llm_control_enabled &&

@@ -28,12 +28,15 @@ resource "google_compute_firewall" "qwen_caller_deny_ingress" {
         var.st01_qwen == null &&
         var.st01_conversation_json == "" &&
         var.llm_controller_endpoint == "" &&
-        length(var.llm_platform_operator_ids) == 0 &&
         var.llm_control_enabled &&
         local.conversation.active_profile == "disabled" &&
-        (length(local.conversation.profiles) == 0 || var.fixed_qwen != null)
+        (
+          var.fixed_qwen == null ?
+          length(local.conversation.profiles) == 0 && length(var.llm_platform_operator_ids) == 0 :
+          local.fixed_qwen_operator_bound
+        )
       )
-      error_message = "Qwen route preparation is limited to the disabled JewelAI preprod caller VPC and empty runtime registry."
+      error_message = "Qwen foundation requires the disabled preprod baseline or the exact existing operator bound to the fixed preprod profile."
     }
   }
 }

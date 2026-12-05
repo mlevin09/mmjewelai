@@ -2,19 +2,27 @@
 
 import base64
 import hashlib
+import hmac
 import json
 import os
+import re
 import sys
+from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
 from jewelai_persistence.database import create_database_engine, create_session_factory
 from jewelai_persistence.llm_control import LlmControlStore
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.engine import make_url
 
 from .conversation_profiles import _unique_object
 from .llm_fixed import STARTUP_HASH, FixedProfile
 from .settings import _platform_operator_ids
+
+RECEIPT_PIN = Path("/etc/jewelai/fixed-release/receipt/sha256")
+OPERATORS_PIN = Path("/etc/jewelai/fixed-release/operators/sha256")
+DATABASE_SOCKET = "/cloudsql/mmjewellai-preprod:europe-west1:jewelai-preprod-postgres"
 
 
 class ReleaseReceipt(BaseModel):
@@ -35,16 +43,48 @@ class ReleaseReceipt(BaseModel):
     pending_receipts_reviewed: Literal[True] | None = None
 
 
+def read_pin(path):
+    try:
+        with path.open("rb") as handle:
+            pin = handle.read(66)
+    except OSError:
+        raise ValueError("Protected fixed release pin is unavailable") from None
+    if not re.fullmatch(rb"[a-f0-9]{64}\n?", pin):
+        raise ValueError("Invalid protected fixed release pin")
+    return pin.rstrip(b"\n")
+
+
 def load_receipt(payload):
-    expected = os.environ.get("LLM_FIXED_RELEASE_AUTHORIZATION_SHA256", "")
-    if len(payload) > 16384 or hashlib.sha256(payload).hexdigest() != expected:
+    if len(payload) > 16384 or not hmac.compare_digest(
+        hashlib.sha256(payload).hexdigest().encode("ascii"), read_pin(RECEIPT_PIN)
+    ):
         raise ValueError("The protected release must authorize the exact receipt")
+    operators = _platform_operator_ids()
+    actor_list = json.dumps([str(id_) for id_ in operators], separators=(",", ":")).encode("ascii")
+    if len(operators) != 1 or not hmac.compare_digest(
+        hashlib.sha256(actor_list).hexdigest().encode("ascii"), read_pin(OPERATORS_PIN)
+    ):
+        raise ValueError("The platform operator does not match the independently protected pin")
     receipt = ReleaseReceipt.model_validate_json(
         json.dumps(json.loads(payload, object_pairs_hook=_unique_object))
     )
-    if receipt.operator not in _platform_operator_ids():
+    if receipt.operator != operators[0]:
         raise ValueError("Existing authenticated platform release actor required")
     return receipt
+
+
+def canonical_database_url(raw):
+    url = make_url(raw)
+    if (
+        url.drivername != "postgresql+psycopg"
+        or url.username != "jewelai_app"
+        or url.host is not None
+        or url.port is not None
+        or url.database != "jewelai"
+        or url.query != {"host": DATABASE_SOCKET}
+    ):
+        raise ValueError("Canonical preprod Cloud SQL socket required")
+    return raw
 
 
 def execute(store, fixed, receipt):
@@ -120,9 +160,7 @@ def main():
             environment="preprod",
             runtime=False,
         )
-        database_url = os.environ["DATABASE_URL"]
-        if not database_url.startswith("postgresql+psycopg://"):
-            raise ValueError("Canonical PostgreSQL required")
+        database_url = canonical_database_url(os.environ["DATABASE_URL"])
         engine = create_database_engine(database_url)
         store = LlmControlStore(create_session_factory(engine), "preprod")
         print(json.dumps(execute(store, fixed, receipt)))

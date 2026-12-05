@@ -255,3 +255,77 @@ def exercise_fixed_transport_settlement(engine, monkeypatch, tmp_path, *, lost):
 @pytest.mark.parametrize("lost", [False, True])
 def test_fixed_transport_settlement(engine, monkeypatch, tmp_path, lost):
     exercise_fixed_transport_settlement(engine, monkeypatch, tmp_path, lost=lost)
+
+
+def test_release_receipt_needs_independent_mounts_and_matching_actor(monkeypatch, tmp_path):
+    from jewelai_api import llm_fixed_release
+
+    approved_actor, other_actor = uuid4(), uuid4()
+    receipt_pin, operator_pin = tmp_path / "receipt", tmp_path / "operators"
+    monkeypatch.setattr(llm_fixed_release, "RECEIPT_PIN", receipt_pin)
+    monkeypatch.setattr(llm_fixed_release, "OPERATORS_PIN", operator_pin)
+
+    def make_receipt(actor):
+        return (
+            ReleaseReceipt(
+                operation="activate",
+                phase="fence",
+                operator=actor,
+                revision=uuid4(),
+                transition=uuid4(),
+                binding_sha256="a" * 64,
+                host_sha256="b" * 64,
+            )
+            .model_dump_json()
+            .encode()
+        )
+
+    def bind_operators(*operators):
+        setting = json.dumps([str(actor) for actor in operators], separators=(",", ":"))
+        monkeypatch.setenv("LLM_PLATFORM_OPERATOR_IDS_JSON", setting)
+        return hashlib.sha256(setting.encode()).hexdigest()
+
+    approved = make_receipt(approved_actor)
+    impostor_receipt = make_receipt(other_actor)
+    approved_digest = hashlib.sha256(approved).hexdigest()
+    approved_operators = bind_operators(approved_actor)
+    monkeypatch.setenv("LLM_FIXED_RELEASE_AUTHORIZATION_SHA256", approved_digest)
+    with pytest.raises(ValueError, match="pin is unavailable"):
+        llm_fixed_release.load_receipt(approved)
+
+    receipt_pin.write_text(approved_digest)
+    with pytest.raises(ValueError, match="pin is unavailable"):
+        llm_fixed_release.load_receipt(approved)
+    operator_pin.write_text(approved_operators + "\n")
+    assert llm_fixed_release.load_receipt(approved).operator == approved_actor
+
+    bind_operators(other_actor)
+    monkeypatch.setenv(
+        "LLM_FIXED_RELEASE_AUTHORIZATION_SHA256", hashlib.sha256(impostor_receipt).hexdigest()
+    )
+    with pytest.raises(ValueError, match="authorize the exact receipt"):
+        llm_fixed_release.load_receipt(impostor_receipt)
+    with pytest.raises(ValueError, match="independently protected pin"):
+        llm_fixed_release.load_receipt(approved)
+    bind_operators(approved_actor, other_actor)
+    with pytest.raises(ValueError, match="independently protected pin"):
+        llm_fixed_release.load_receipt(approved)
+
+    bind_operators(approved_actor)
+    receipt_pin.write_text(hashlib.sha256(impostor_receipt).hexdigest())
+    with pytest.raises(ValueError, match="authenticated platform release actor required"):
+        llm_fixed_release.load_receipt(impostor_receipt)
+
+
+def test_release_rejects_database_endpoint_overrides():
+    from jewelai_api.llm_fixed_release import DATABASE_SOCKET, canonical_database_url
+
+    normal = f"postgresql+psycopg://jewelai_app:fixture@/jewelai?host={DATABASE_SOCKET}"
+    assert canonical_database_url(normal) == normal
+    for replacement in (
+        normal.replace("mmjewellai-preprod", "mmjewellai-production"),
+        normal.replace("@/jewelai", "@192.0.2.2/jewelai"),
+        normal + "&options=unverified",
+    ):
+        with pytest.raises(ValueError, match="Canonical preprod Cloud SQL socket required"):
+            canonical_database_url(replacement)
