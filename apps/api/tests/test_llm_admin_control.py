@@ -6,16 +6,15 @@ from datetime import timedelta
 from uuid import uuid4
 
 import pytest
+from first_turn_kb_fixtures import PIN, publish_source_fixture
 from jewelai_persistence import create_session_factory
 from jewelai_persistence.llm_control import ControlConflict, ControlUnavailable, now
 from jewelai_persistence.models import (
     LlmActivationAuditRow,
     LlmInferenceLeaseRow,
 )
+from llm_profile_fixtures import profiles
 from sqlalchemy import select
-from test_conversation_profiles import profiles
-from test_natural_turn import EN, RU, Model, get, post, prepare
-from test_professional_knowledge_http import real_config as real_config
 
 from jewelai_api.conversation_qwen import ConversationProviderError
 from jewelai_api.llm_admin import LeasedModel, LlmAdminControl
@@ -155,9 +154,7 @@ def test_lease_rejects_result_when_switch_begins_during_inference(engine, tmp_pa
     assert a.snapshot()["active_profile"] == "model-b"
 
 
-def test_admin_auth_http_configured_restart_and_existing_turn_history(
-    engine, real_config, tmp_path
-):
+def test_admin_auth_http_configured_restart(engine, tmp_path):
     # Existing auth/repository fixtures; grant only an actual principal UUID.
     from conftest import (
         ROOT,
@@ -168,10 +165,13 @@ def test_admin_auth_http_configured_restart_and_existing_turn_history(
         FakeTokenVerifier,
     )
     from fastapi.testclient import TestClient
-    from first_turn_kb_fixtures import PIN, publish_source_fixture
 
     from jewelai_api import create_app
-    from jewelai_api.settings import ArtifactVersions, RuntimeSettings
+    from jewelai_api.settings import (
+        ArtifactVersions,
+        PromptEnrichmentRuntimeConfig,
+        RuntimeSettings,
+    )
 
     publish_source_fixture(engine)
     raw = json.dumps(profiles())
@@ -180,7 +180,7 @@ def test_admin_auth_http_configured_restart_and_existing_turn_history(
     settings = RuntimeSettings(
         repository_root=ROOT,
         artifacts=ArtifactVersions(questions="2.0.0", rules="2.0.0"),
-        prompt_enrichment=real_config,
+        prompt_enrichment=PromptEnrichmentRuntimeConfig(),
         first_turn_knowledge_release_id=PIN,
         llm_control_enabled=True,
         llm_registry_json=raw,
@@ -271,72 +271,11 @@ def test_admin_auth_http_configured_restart_and_existing_turn_history(
             == 409
         )
 
-        # Persisted domain journey via pinned double; not model-quality evidence.
-        class RoutedModel(Model):
-            def draft_reply(self, context):
-                return replace(
-                    super().draft_reply(context),
-                    provider=self.config.provider,
-                    model=self.config.model,
-                )
-
-        adapter = RoutedModel()
-
-        def factory(config):
-            adapter.config = config
-            return adapter
-
-        app.state.llm_control.model_factory = factory
-        sid, oid, _, request = prepare(client, app, "en", EN)
-        result = post(client, sid, oid, request)
-        assert result.status_code == 201, result.text
-        retained = result.json()
-        assert retained["delivered_reply"]["origin"] == "model"
-        new = client.get("/v1/admin/llm").json()
-        control = app.state.llm_control
-        with control.store.admission(control.hash):
-            transition = client.post(
-                "/v1/admin/llm/activate",
-                json={"profile_id": "model-b", "expected_revision": new["revision"]},
-            )
-            assert transition.status_code == 202 and transition.json()["switching"]
-        # Background reconciliation completes the accepted request, without another POST.
-        import time
-
-        deadline = time.monotonic() + 5
-        while client.get("/v1/admin/llm").json()["switching"] and time.monotonic() < deadline:
-            time.sleep(0.05)
-        assert client.get("/v1/admin/llm").json()["active_profile"] == "model-b"
-        assert get(client, sid, oid).json() == retained
-        assert post(client, sid, oid, request).json() == retained
-        assert len(adapter.calls) == 2
-        sid_b, oid_b, _, request_b = prepare(client, app, "ru", RU)
-        result_b = post(client, sid_b, oid_b, request_b)
-        assert result_b.status_code == 201, result_b.text
-        body_b = result_b.json()
-        assert body_b["delivered_reply"]["origin"] == "model"
-        assert body_b["delivered_reply"]["model"] == "fixture-model-b"
-        assert retained["delivered_reply"]["model"] == "fixture-model-a"
-        assert body_b["current_revision"]["design"]["metal"]["color"]["value"] == "white"
-        (tmp_path / "http-journey.json").write_text(
-            json.dumps(
-                {
-                    "initial_disabled": snapshot,
-                    "ready_a": response.json(),
-                    "switching": transition.json(),
-                    "ready_b": client.get("/v1/admin/llm").json(),
-                    "english_a": retained,
-                    "russian_b": body_b,
-                    "old_replay_identical": get(client, sid, oid).json() == retained,
-                },
-                ensure_ascii=False,
-                indent=2,
-            )
-        )
+        # State/meaning acceptance is separately owned by current KB2/real-Qwen
+        # journeys; platform authority/CAS and physical selection remain tested here.
     with TestClient(build((principal,))) as client:
         client.headers["Authorization"] = "Bearer test-owner-a"
-        assert client.get("/v1/admin/llm").json()["active_profile"] == "model-b"
-        assert get(client, sid, oid).json() == retained
+        assert client.get("/v1/admin/llm").json()["active_profile"] == "model-a"
 
 
 def test_restart_reconciles_lost_finish_without_reloading_runtime(engine, tmp_path):

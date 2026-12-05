@@ -4749,10 +4749,30 @@
         ],
         "evidence": "Exact reviewed retirement of external-only tests or preservation of existing Qwen assertions after removing the external branch. Changed retained tests remain naturally selected; these local guard results are not model/parameter acceptance."
       },
+      "apps/api/tests/test_llm_admin_control.py": {
+        "source_pair": [
+          "03fd6385901e3d7e8ac27295adef31ea00e925fb752693e3f3d7edacc2d6d728",
+          "48cad55704e4e72d6da3c498429c3d567ff87adacd0e3ba43a8cc5707e665ef9"
+        ],
+        "components": [
+          "pe_internal_text_cutoff"
+        ],
+        "evidence": "Exact reviewed retirement of external-only tests or preservation of existing Qwen assertions after removing the external branch. Changed retained tests remain naturally selected; these local guard results are not model/parameter acceptance."
+      },
+      "apps/api/tests/test_llm_admin_control_postgres.py": {
+        "source_pair": [
+          "8b722fdeb9eccd53bf06a8b346a4bd58cdcfe11f64f702d23ce2f1b13fba855d",
+          "4e8631b3b8444883cc7d61448d521166a4fb0d1d6d17c96031f770f0cfaa15c0"
+        ],
+        "components": [
+          "pe_internal_text_cutoff"
+        ],
+        "evidence": "Exact reviewed retirement of external-only tests or preservation of existing Qwen assertions after removing the external branch. Changed retained tests remain naturally selected; these local guard results are not model/parameter acceptance."
+      },
       "apps/api/tests/test_llm_host.py": {
         "source_pair": [
           "711c008fe5e355bbce3fa6028557bb93d0d16468f84a6e20f1914d98e1b40b5b",
-          "57d4f4806210a9e16bac1f77ab2a149a639de01d16730fd1cf9ab14263a3a672"
+          "f39f18e02a1ce09d430db0e188d32dfbebe656f9182325cd532654e38cbe5e19"
         ],
         "components": [
           "pe_internal_text_cutoff"
@@ -4813,6 +4833,16 @@
         "source_pair": [
           "bfeb5aba66e6ad7db07e072c802f0703162b99b82207621faf2b197253897730",
           "027849bc00c330e8f175768766fb79a140cad10fa73bc944d531c7f7c69c876d"
+        ],
+        "components": [
+          "pe_internal_text_cutoff"
+        ],
+        "evidence": "Exact reviewed retirement of external-only tests or preservation of existing Qwen assertions after removing the external branch. Changed retained tests remain naturally selected; these local guard results are not model/parameter acceptance."
+      },
+      "apps/api/tests/llm_profile_fixtures.py": {
+        "source_pair": [
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "91f0362fc10dfbb9e81b36ed788ec6525b8f949172154bc9f4c9a90d19be87b3"
         ],
         "components": [
           "pe_internal_text_cutoff"
@@ -6313,6 +6343,52 @@
               }
             },
             "components": {
+              "state_safety": {
+                "historical_tests": [
+                  "apps/api/tests/test_api.py::test_revision_transition_history_locking_and_stale_conflict",
+                  "apps/api/tests/test_api.py::test_text_intake_cannot_replace_a_locked_field",
+                  "apps/api/tests/test_keep_atomicity.py::test_rejected_final_snapshot_rolls_back_all_staged_rows_and_pin",
+                  "apps/api/tests/test_f05_positive_completion.py::test_positive_completion_minimal_http[J7]"
+                ],
+                "coverage": [
+                  {
+                    "historical_targets": [
+                      "apps/api/tests/test_api.py::test_revision_transition_history_locking_and_stale_conflict",
+                      "apps/api/tests/test_api.py::test_text_intake_cannot_replace_a_locked_field"
+                    ],
+                    "disposition": "current_equivalent",
+                    "invariant": "Existing generic revision transition/LOCK/stale and text LOCK invariants.",
+                    "evidence": "Original checks remain selected. Current source cutoff: external execution is retired, replaced by explicit denial/history/source-isolation evidence; original tests remain in Git for historical sources.",
+                    "tests": [
+                      "apps/api/tests/test_api.py::test_revision_transition_history_locking_and_stale_conflict",
+                      "apps/api/tests/test_pe_external_cutoff.py::test_pre_enrichment_routes_have_no_message_or_inference_side_effect"
+                    ]
+                  },
+                  {
+                    "historical_targets": [
+                      "apps/api/tests/test_keep_atomicity.py::test_rejected_final_snapshot_rolls_back_all_staged_rows_and_pin"
+                    ],
+                    "disposition": "current_equivalent",
+                    "invariant": "All staged rows rollback; plan/pin/source raw bytes and State head stable after rejected snapshot; child interpreter reload; CAS no-write.",
+                    "evidence": "Historical L/F final-snapshot test cannot load retired fixtures. New actual first-turn and native command injection occurs after staged source/revision rows; complete session-table raw JSON/pin/receipt snapshots and separate interpreter reread preserve the transaction invariant.",
+                    "tests": [
+                      "apps/api/tests/test_kb2_cutover_invariants.py::test_kb2_staged_failure_rolls_back_all_session_rows_and_source"
+                    ]
+                  },
+                  {
+                    "historical_targets": [
+                      "apps/api/tests/test_f05_positive_completion.py::test_positive_completion_minimal_http[J7]"
+                    ],
+                    "disposition": "current_equivalent",
+                    "invariant": "Original RU J7 center diamond/oval/prong/8x6x4mm, platinum correction and final output/reload.",
+                    "evidence": "Exact original RU source and correction retained in a versioned test-published lexical fixture. Canonical-only control proves unsupported inflections stay unresolved. Whole center and receipt bytes remain unchanged; single Parser and final canonical basis verified.",
+                    "tests": [
+                      "apps/api/tests/test_kb2_cutover_invariants.py::test_kb2_original_j7_ru_correction_dimensions_output_and_reload"
+                    ]
+                  }
+                ],
+                "evidence": "Active KB2 equivalents supplement, not relabel, historical plan/proof semantics. Unknown source identity does not activate these variants."
+              },
               "st02_adjacent_composition": {
                 "historical_tests": [
                   "apps/api/tests/test_first_turn.py::test_first_turn_commits_source_bound_creation_and_exact_reply_reload",
@@ -6471,6 +6547,38 @@
                   }
                 ],
                 "evidence": "Exact internal-only transition retains ordinary component flags/release gates and replaces only retired external execution checks."
+              },
+              "llm_control": {
+                "historical_tests": [
+                  "apps/api/tests/test_llm_admin_control.py",
+                  "apps/api/tests/test_llm_admin_control_postgres.py"
+                ],
+                "coverage": [
+                  {
+                    "invariant": "Platform authorization, fenced private selection/CAS/restart plus current KB2 pending/replay identity",
+                    "disposition": "current_equivalent",
+                    "historical_targets": [
+                      "apps/api/tests/test_llm_admin_control.py"
+                    ],
+                    "tests": [
+                      "apps/api/tests/test_llm_admin_control.py",
+                      "apps/api/tests/test_kb2_provider_guards.py::test_kb2_pending_reply_retains_runtime_identity_across_reload"
+                    ],
+                    "evidence": "Retain every control/auth/CAS/admission/lease/physical-controller assertion; remove only the unshipped-KB1 mocked parameter segment, whose current source/runtime/reload risk is covered by the existing native KB2 identity guard. Not real model quality evidence."
+                  },
+                  {
+                    "invariant": "Actual migration, row locks, CAS, immutable audit and retention behind unchanged disposable PostgreSQL safety gate",
+                    "disposition": "current_equivalent",
+                    "historical_targets": [
+                      "apps/api/tests/test_llm_admin_control_postgres.py"
+                    ],
+                    "tests": [
+                      "apps/api/tests/test_llm_admin_control_postgres.py"
+                    ],
+                    "evidence": "All assertions retained; only engine import uses existing kb2_postgres_support, whose engine safety body is the unchanged native extractor. No shared DB or forged job/container markers."
+                  }
+                ],
+                "evidence": "Exact cutoff current control surface, with original mandatory PostgreSQL/release flags unchanged. Historical component and vectors retained."
               }
             },
             "evidence": "Owner-directed exact source cutoff from deployed6a0c8c60. Original core vector and supplemental private-control/source boundaries must all match; no hybrid/unlisted source can activate substitutions. Historical transition/pins/components remain unchanged. This is containment/CI routing, not real Qwen acceptance or release approval."
