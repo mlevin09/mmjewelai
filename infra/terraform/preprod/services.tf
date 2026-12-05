@@ -1,6 +1,5 @@
 locals {
-  conversation                = jsondecode(var.st01_conversation_json != "" ? var.st01_conversation_json : file("${path.module}/conversation.json"))
-  openai_conversation_enabled = anytrue([for p in local.conversation.profiles : p.engine == "openai"])
+  conversation = jsondecode(var.st01_conversation_json != "" ? var.st01_conversation_json : file("${path.module}/conversation.json"))
   # Shared, preprod-only flag for ST-02 acceptance. Production has its own stack.
   st02_clarification_enabled = true
   # Existing ST-01 sessions remain outside the pilot, including on reload.
@@ -121,19 +120,6 @@ resource "google_cloud_run_v2_service" "api" {
         }
       }
 
-      dynamic "env" {
-        for_each = local.openai_conversation_enabled ? [1] : []
-        content {
-          name = "OPENAI_API_KEY"
-          value_source {
-            secret_key_ref {
-              secret  = data.google_secret_manager_secret.openai_api_key[0].secret_id
-              version = "latest"
-            }
-          }
-        }
-      }
-
       env {
         name = "DATABASE_URL"
         value_source {
@@ -182,20 +168,8 @@ resource "google_cloud_run_v2_service" "api" {
 
   lifecycle {
     precondition {
-      condition = !local.openai_conversation_enabled || (
-        !local.qwen_enabled && var.llm_control_enabled &&
-        local.conversation.active_profile == "disabled" &&
-        var.first_turn_knowledge_release_id != "" &&
-        can(regex("^[0-9a-f]{64}$", var.first_turn_knowledge_checksum))
-      )
-      error_message = "OpenAI conversation requires shared disabled bootstrap, exact published KB2 id/checksum; direct Qwen is forbidden. Verify live model/KB2 before Admin activation."
-    }
-    precondition {
-      condition = alltrue([for p in local.conversation.profiles : p.engine != "openai" || (
-        contains(["gpt-4.1-mini-2025-04-14", "gpt-4.1-2025-04-14", "gpt-4o-mini-2024-07-18"], p.model) &&
-        try(p.auth_env, "OPENAI_API_KEY") == "OPENAI_API_KEY"
-      )])
-      error_message = "OpenAI profiles require explicitly supported snapshot IDs and Secret Manager injection."
+      condition     = alltrue([for p in local.conversation.profiles : p.engine == "llama_cpp"])
+      error_message = "Preprod Prompt Enrichment may only register internal llama.cpp profiles."
     }
     precondition {
       condition     = !local.qwen_enabled || local.conversation.active_profile == "disabled"

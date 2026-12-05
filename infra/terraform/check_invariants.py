@@ -210,6 +210,18 @@ _require(
     'for_each  = local.google_generation_enabled ? toset(["worker"]) : toset([])',
     "Google generation secret belongs to worker, not the conversational API",
 )
+preprod_registry = json.loads(_read_preprod("conversation.json"))
+if any(p["engine"] != "llama_cpp" for p in preprod_registry["profiles"]):
+    raise SystemExit("Preprod Prompt Enrichment registry contains an external provider")
+preprod_api = _resource(preprod_services, "google_cloud_run_v2_service", "api")
+for external_key in ("OPENAI_API_KEY", "GOOGLE_GENERATIVE_LANGUAGE_API_KEY"):
+    _forbid(preprod_api, external_key, "preprod Prompt Enrichment external model credential")
+_forbid(preprod_iam, '"openai_conversation_key"', "preprod API OpenAI credential grant")
+_require(
+    preprod_api,
+    'condition     = alltrue([for p in local.conversation.profiles : p.engine == "llama_cpp"])',
+    "preprod rejects external conversation registry overrides",
+)
 # Cost-qualified preprod defaults must not silently restore the old HA/two-core bill.
 _require(
     _variable(preprod_variables, "database_tier"),

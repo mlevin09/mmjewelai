@@ -85,14 +85,6 @@ resource "google_secret_manager_secret_iam_member" "openai_key" {
   member    = "serviceAccount:${google_service_account.runtime["worker"].email}"
 }
 
-resource "google_secret_manager_secret_iam_member" "openai_conversation_key" {
-  count     = local.openai_conversation_enabled ? 1 : 0
-  project   = var.project_id
-  secret_id = data.google_secret_manager_secret.openai_api_key[0].secret_id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = "serviceAccount:${google_service_account.runtime["api"].email}"
-}
-
 resource "google_secret_manager_secret_iam_member" "google_generative_language_key" {
   for_each  = local.google_generation_enabled ? toset(["worker"]) : toset([])
   project   = var.project_id

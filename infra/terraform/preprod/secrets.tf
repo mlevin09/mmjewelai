@@ -13,7 +13,7 @@ resource "google_secret_manager_secret_version" "database_url" {
 }
 
 data "google_secret_manager_secret" "openai_api_key" {
-  count     = local.openai_generation_enabled || local.openai_conversation_enabled ? 1 : 0
+  count     = local.openai_generation_enabled ? 1 : 0
   project   = var.project_id
   secret_id = "jewelai-${var.deployment_environment}-openai-api-key"
 }
