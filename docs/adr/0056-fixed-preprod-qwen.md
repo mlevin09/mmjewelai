@@ -16,3 +16,25 @@ Use the existing VM and native llama.cpp HTTPS listener with a restricted creden
 4. On rollback fence first, close private admission and retire the previous bearer, drain and attest physical stop, and complete the exact rollback receipt to return to disabled. Disable fixed configuration together with the image rollback; this restores the original directly invoked Alembic entrypoint and removes both release pin mounts for compatibility with the previous image. Retain the startup guard, monotonic fence, audit and all receipts. Restore the lab's original loopback unit after private isolation.
 
 Release eligibility still requires the approved operator identity, exact current control row readback, the existing protected lane's narrowly authorized override execution, separately pinned existing secret versions for the API and protected release job, and the existing VM's secure listener and route proofs. None are assumed from checked-in configuration. Real authenticated Studio-to-State acceptance must exercise first reply, clarification, correction, protected state and reload. No provider response or infrastructure readiness check qualifies that result.
+
+## Protected workflow inputs
+
+For the existing GitHub `preprod` environment, set `PREPROD_FIXED_QWEN_ENABLED`
+to `true` only with the environment secret `PREPROD_FIXED_QWEN_INPUTS`.
+Both are absent in the ordinary disabled lane. The protected JSON object has
+`llm_platform_operator_ids` (one verified application UUID) and `fixed_qwen`.
+The latter contains `conversation` and `binding` as JSON objects,
+`bearer_version`, `ca_version`, `release_receipt_pin_version`,
+`release_operator_pin_version` as positive decimal strings, and
+`operator_allowlist_sha256`. Secret payloads, private keys and receipt bytes
+stay in their existing protected paths. Only numeric Secret Manager references
+are supplied here. The independently mounted receipt and operator digests
+continue to authorize the migration job.
+
+Plan and apply validate, canonicalize and hash the same protected inputs.
+The fixed plan must contain the exact inputs and may update only the existing
+API, Web, worker and their existing migration and maintenance workloads.
+Creates, imports, deletions, replacements and unrelated updates block before
+the plan is uploaded. The review artifact lists resource actions without input
+values. This fail-closed check does not add a manual apply checkpoint or enable
+the separate exact-release qualification described in ADR 0045.

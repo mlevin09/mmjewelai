@@ -111,6 +111,16 @@ jobs:
             ' <<<"${environment_json}" >/dev/null
           }
           verify_environment preprod
+      - name: Prepare protected fixed Qwen inputs
+        id: fixed_qwen
+        env:
+          FIXED_QWEN_ENABLED: ${{ vars.PREPROD_FIXED_QWEN_ENABLED }}
+          FIXED_QWEN_INPUTS: ${{ secrets.PREPROD_FIXED_QWEN_INPUTS }}
+        run: |
+          test ! -e infra/terraform/preprod/qwen-fixed.auto.tfvars.json
+          test ! -L infra/terraform/preprod/qwen-fixed.auto.tfvars.json
+          digest="$(python3 infra/terraform/preprod/fixed_release_inputs.py prepare "${RUNNER_TEMP}/preprod-fixed-qwen.tfvars.json")"
+          echo "sha256=${digest}" >> "${GITHUB_OUTPUT}"
       - uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
@@ -173,17 +183,26 @@ jobs:
             infra/terraform/preprod/qwen-foundation.auto.tfvars.json >/dev/null
           foundation_flags_sha256="$(sha256sum infra/terraform/preprod/qwen-foundation.auto.tfvars.json)"
           foundation_flags_sha256="${foundation_flags_sha256%% *}"
-          fixed_qwen_flags_sha256=absent
-          if test -f infra/terraform/preprod/qwen-fixed.auto.tfvars.json; then
-            fixed_qwen_flags_sha256="$(sha256sum infra/terraform/preprod/qwen-fixed.auto.tfvars.json)"
-            fixed_qwen_flags_sha256="${fixed_qwen_flags_sha256%% *}"
-          fi
+          fixed_qwen_flags_sha256="${{ steps.fixed_qwen.outputs.sha256 }}"
           terraform -chdir=infra/terraform/preprod init -input=false \
             -backend-config="bucket=${STATE_BUCKET}" \
             -backend-config="prefix=preprod/platform"
-          terraform -chdir=infra/terraform/preprod plan -input=false -no-color -out=preprod.tfplan
-          terraform -chdir=infra/terraform/preprod show -no-color preprod.tfplan \
-            > infra/terraform/preprod/preprod-terraform-plan-redacted.txt
+          if [[ "${fixed_qwen_flags_sha256}" == "absent" ]]; then
+            terraform -chdir=infra/terraform/preprod plan -input=false -no-color -out=preprod.tfplan
+            terraform -chdir=infra/terraform/preprod show -no-color preprod.tfplan \
+              > infra/terraform/preprod/preprod-terraform-plan-redacted.txt
+          else
+            umask 077
+            set -o pipefail
+            if ! terraform -chdir=infra/terraform/preprod plan -input=false -no-color -out=preprod.tfplan \
+              -var-file="${RUNNER_TEMP}/preprod-fixed-qwen.tfvars.json" >"${RUNNER_TEMP}/preprod-fixed-plan.log" 2>&1; then
+              echo "Fixed Qwen Terraform plan failed. Review the protected inputs and state." >&2
+              exit 1
+            fi
+            terraform -chdir=infra/terraform/preprod show -json preprod.tfplan 2>>"${RUNNER_TEMP}/preprod-fixed-plan.log" \
+              | python3 infra/terraform/preprod/fixed_release_inputs.py check-plan "${RUNNER_TEMP}/preprod-fixed-qwen.tfvars.json" \
+              > infra/terraform/preprod/preprod-terraform-plan-redacted.txt
+          fi
           plan_sha256="$(sha256sum infra/terraform/preprod/preprod.tfplan | cut -d ' ' -f 1)"
           deployment_config_sha256="$(printf '%s\0' \
             "${PROJECT_ID}" "${REGION}" "${REPOSITORY}" "${STATE_BUCKET}" \
@@ -226,6 +245,9 @@ jobs:
           path: infra/terraform/preprod/preprod-terraform-plan-redacted.txt
           if-no-files-found: error
           retention-days: 1
+      - name: Remove private fixed Qwen planning files
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/preprod-fixed-qwen.tfvars.json" "${RUNNER_TEMP}/preprod-fixed-plan.log"
 
   apply:
     needs: plan
@@ -269,6 +291,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+      - name: Prepare protected fixed Qwen inputs
+        id: fixed_qwen
+        env:
+          FIXED_QWEN_ENABLED: ${{ vars.PREPROD_FIXED_QWEN_ENABLED }}
+          FIXED_QWEN_INPUTS: ${{ secrets.PREPROD_FIXED_QWEN_INPUTS }}
+        run: |
+          test ! -e infra/terraform/preprod/qwen-fixed.auto.tfvars.json
+          test ! -L infra/terraform/preprod/qwen-fixed.auto.tfvars.json
+          digest="$(python3 infra/terraform/preprod/fixed_release_inputs.py prepare "${RUNNER_TEMP}/preprod-fixed-qwen.tfvars.json")"
+          echo "sha256=${digest}" >> "${GITHUB_OUTPUT}"
       - uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
@@ -279,6 +311,7 @@ jobs:
           terraform_version: 1.16.4
       - name: Download private exact plan and verify bound inputs
         run: |
+          umask 077
           test -n "${EXPECTED_PLAN_OBJECT}"
           test -n "${EXPECTED_PLAN_SHA256}"
           test -n "${EXPECTED_PLAN_GENERATION}"
@@ -293,11 +326,7 @@ jobs:
             infra/terraform/preprod/qwen-foundation.auto.tfvars.json >/dev/null
           foundation_flags_sha256="$(sha256sum infra/terraform/preprod/qwen-foundation.auto.tfvars.json)"
           foundation_flags_sha256="${foundation_flags_sha256%% *}"
-          fixed_qwen_flags_sha256=absent
-          if test -f infra/terraform/preprod/qwen-fixed.auto.tfvars.json; then
-            fixed_qwen_flags_sha256="$(sha256sum infra/terraform/preprod/qwen-fixed.auto.tfvars.json)"
-            fixed_qwen_flags_sha256="${fixed_qwen_flags_sha256%% *}"
-          fi
+          fixed_qwen_flags_sha256="${{ steps.fixed_qwen.outputs.sha256 }}"
           actual_deployment_config_sha256="$(printf '%s\0' \
             "${PROJECT_ID}" "${REGION}" "${REPOSITORY}" "${STATE_BUCKET}" \
             "${TF_VAR_asset_bucket_name}" \
@@ -316,10 +345,20 @@ jobs:
           test "${actual_deployment_config_sha256}" = "${EXPECTED_DEPLOYMENT_CONFIG_SHA256}"
       - name: Apply reviewed exact Terraform plan
         run: |
+          umask 077
           terraform -chdir=infra/terraform/preprod init -input=false \
             -backend-config="bucket=${STATE_BUCKET}" \
             -backend-config="prefix=preprod/platform"
-          terraform -chdir=infra/terraform/preprod apply -input=false -auto-approve preprod.tfplan
+          if [[ "${{ steps.fixed_qwen.outputs.sha256 }}" == "absent" ]]; then
+            terraform -chdir=infra/terraform/preprod apply -input=false -auto-approve preprod.tfplan
+          elif ! terraform -chdir=infra/terraform/preprod apply -input=false -auto-approve preprod.tfplan \
+            >"${RUNNER_TEMP}/preprod-fixed-apply.log" 2>&1; then
+            echo "Fixed Qwen Terraform apply failed. Verify effective state before retrying." >&2
+            exit 1
+          fi
+      - name: Remove private fixed Qwen apply files
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/preprod-fixed-qwen.tfvars.json" "${RUNNER_TEMP}/preprod-fixed-apply.log"
       - name: Delete private exact-plan object
         if: always()
         run: |
