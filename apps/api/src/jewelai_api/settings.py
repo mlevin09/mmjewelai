@@ -15,7 +15,6 @@ from jewelai_auth_oidc import OidcJwtConfig
 from jewelai_generation_queue_gcp import CloudTasksGenerationConfig
 from jewelai_text_understanding_google import GoogleTextUnderstandingConfig
 
-from .conversation_openai import OpenAIConversationConfig
 from .conversation_qwen import QwenConversationConfig
 from .generation import GenerationProfile
 from .role_selection import STUDIO_ROLE_IDS
@@ -67,11 +66,12 @@ class RuntimeSettings:
     generation_tasks: CloudTasksGenerationConfig | None = None
     generation_profiles: tuple[GenerationProfile, ...] = ()
     web_allowed_origins: tuple[str, ...] = ()
+    # Legacy environment names configure ONLY post-visualization image edits.
     text_understanding: GoogleTextUnderstandingConfig | None = None
     prompt_enrichment: PromptEnrichmentRuntimeConfig | None = None
     completion_policy_path: Path | None = None
     completion_policy_sha256: str | None = None
-    conversation: QwenConversationConfig | OpenAIConversationConfig | None = None
+    conversation: QwenConversationConfig | None = None
     # Transient SO read pin only; does not enable a 2.0 durable session binding.
     first_turn_knowledge_release_id: str | None = None
     first_turn_knowledge_checksum: str | None = None
@@ -112,6 +112,10 @@ class RuntimeSettings:
             or any(c not in "0123456789abcdef" for c in checksum)
         ):
             raise ValueError("Explicit KB2 release and SHA256 required")
+        if self.conversation is not None and not isinstance(
+            self.conversation, QwenConversationConfig
+        ):
+            raise ValueError("Only the internal Qwen conversation runtime is supported")
         if type(self.llm_control_enabled) is not bool or any(
             type(v) is not UUID for v in self.platform_operator_ids
         ):

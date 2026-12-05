@@ -207,7 +207,8 @@ def active_surface(root, changed, config, *, source_sha, merge_base):
     reviewed = surface.get("reviewed_transitions", [])
     for item in reviewed:
         if (
-            set(item) != {"id", "merge_base", "source_pair", "evidence"}
+            set(item) - {"additional_pins", "components"}
+            != {"id", "merge_base", "source_pair", "evidence"}
             or not item["id"]
             or not item["evidence"]
             or not re.fullmatch(r"[0-9a-f]{40}", item["merge_base"])
@@ -228,16 +229,45 @@ def active_surface(root, changed, config, *, source_sha, merge_base):
     elif approved:
         errors = []  # Every core pin is exactly the reviewed atomic source vector.
         transition, post_cutover = bool(exact), not bool(exact)
+    # A later exact transition may add source boundaries and retire only its
+    # current test surface. Historical vectors/receipts keep their original pins.
+    additional_pins = approved[0].get("additional_pins", {}) if len(approved) == 1 else {}
+    for path, pin in additional_pins.items():
+        if (
+            path in pins
+            or Path(path).is_absolute()
+            or ".." in Path(path).parts
+            or set(pin) != {"kind", "source_pair"}
+            or pin["kind"] not in {"python", "bytes"}
+            or len(pin["source_pair"]) != 2
+            or any(not re.fullmatch(r"[0-9a-f]{64}", value) for value in pin["source_pair"])
+        ):
+            raise ValueError("invalid_reviewed_additional_pin")
+        pair = []
+        for revision in (merge_base, source_sha):
+            source = blob(root, revision, path)
+            pair.append(
+                ast_hash(source)
+                if pin["kind"] == "python"
+                else hashlib.sha256(source.encode()).hexdigest()
+            )
+        proof[path] = pair
+        expected = pin["source_pair"] if exact else [pin["source_pair"][1]] * 2
+        if pair != expected:
+            errors.append("unreviewed_active_additional_pin:" + path)
     if not (transition or post_cutover):
         errors.append("unreviewed_active_surface_base:" + merge_base)
     if transition:
         for path in relevant:
-            if path not in pins:
+            if path not in pins and path not in additional_pins:
                 errors.append("unreviewed_active_surface_delta:" + path)
     # On a post-cutover base, unrelated paths continue through ordinary exact
     # declaration/resource/helper ownership below. Core pin drift still blocks
     # every substitution. No permission is granted to an unknown new source.
-    variants = surface["components"]
+    variants = {
+        **surface["components"],
+        **(approved[0].get("components", {}) if len(approved) == 1 else {}),
+    }
     for name, variant in variants.items():
         original = owners["components"].get(name)
         if not original or original["tests"] != variant["historical_tests"]:

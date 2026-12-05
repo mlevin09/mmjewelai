@@ -9,13 +9,11 @@ import json
 import os
 from dataclasses import asdict, fields
 
-from .conversation_openai import OpenAIConversationAdapter, OpenAIConversationConfig
 from .conversation_qwen import QwenConversationAdapter, QwenConversationConfig
 
 ADAPTERS = {
     "llama_cpp": QwenConversationAdapter,
     "qwen": QwenConversationAdapter,
-    "openai": OpenAIConversationAdapter,
 }
 
 
@@ -43,13 +41,11 @@ def _load_registry(raw):
             "context_tokens",
         }
         for row in rows:
-            if not isinstance(row, dict) or row.get("engine") not in {"llama_cpp", "openai"}:
+            if not isinstance(row, dict) or row.get("engine") != "llama_cpp":
                 raise ValueError
-            config_type = (
-                OpenAIConversationConfig if row["engine"] == "openai" else QwenConversationConfig
-            )
+            config_type = QwenConversationConfig
             allowed = {f.name for f in fields(config_type)} - {"provider"}
-            required = {"profile_id", "model"} if row["engine"] == "openai" else local_required
+            required = local_required
             if set(row) - allowed - {"engine", "approved"}:
                 raise ValueError
             if not required <= set(row):
@@ -131,6 +127,8 @@ def describe_registry(raw, active):
 def compose_conversation_model(config):
     if config is None:
         return None
+    if not isinstance(config, QwenConversationConfig):
+        raise ValueError("Only the internal Qwen conversation runtime is supported")
     try:
         adapter = ADAPTERS[config.provider]
     except KeyError:

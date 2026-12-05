@@ -14,8 +14,7 @@ from uuid import uuid4
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from test_conversation_profiles import profiles
-from test_professional_knowledge_http import real_config as real_config
+from llm_profile_fixtures import profiles
 
 from jewelai_api.conversation_profiles import _load_registry
 from jewelai_api.llm_controller import (
@@ -464,220 +463,21 @@ def test_executable_factories_compose_without_activating_and_separate_routes(
         llm_host_app.create_host_controller()
 
 
-@pytest.mark.parametrize(
-    "locale,contradiction", [("ru", False), ("en", False), ("ru", True), ("en", True)]
-)
-def test_controlled_gateway_first_turn_truthful_state_reply_and_reload(
-    host,
-    engine,
-    real_config,
-    monkeypatch,
-    tmp_path,
-    locale,
-    contradiction,
-):
-    from conftest import (
-        ROOT,
-        FakeAssetAccessSigner,
-        FakeGenerationTaskPublisher,
-        FakePrivateObjectStore,
-        FakeTextUnderstandingProvider,
-        FakeTokenVerifier,
-    )
-    from first_turn_kb_fixtures import PIN, publish_source_fixture
-    from test_natural_turn import get, post, prepare
-
-    from jewelai_api import create_app
-    from jewelai_api.conversation_profiles import ADAPTERS
-    from jewelai_api.conversation_qwen import QwenConversationAdapter
-    from jewelai_api.settings import ArtifactVersions, RuntimeSettings
-
-    publish_source_fixture(engine)
-    original = (
-        "Хочу серьги из белого золота с двумя сапфирами"
-        if locale == "ru"
-        else "I want white gold earrings with two sapphires"
-    )
-    calls = []
-
-    def upstream(request):
-        if request.url.path == "/health":
-            return httpx.Response(200, json={"status": "ok"})
-        if request.url.path == "/v1/models":
-            return httpx.Response(200, json={"data": [{"id": host.config.model}]})
-        payload = json.loads(request.content)
-        context = json.loads(payload["messages"][1]["content"])
-        assert context["original_text"] == original
-        calls.append(payload)
-        if "arbitration" not in context:
-            assert "source_parse" not in context
-            raw = {
-                "intent": "creation",
-                "changes": [
-                    dict(
-                        target=target,
-                        value=value,
-                        component=component,
-                        disposition="selection",
-                        source_phrase=quote,
-                    )
-                    for target, value, component, quote in [
-                        (
-                            "jewelry_type",
-                            "earrings",
-                            "product",
-                            "серьги" if locale == "ru" else "earrings",
-                        ),
-                        (
-                            "metal.material",
-                            "gold",
-                            "product_body",
-                            "золота" if locale == "ru" else "gold",
-                        ),
-                        (
-                            "metal.color",
-                            "white",
-                            "product_body",
-                            "белого" if locale == "ru" else "white",
-                        ),
-                        (
-                            "stone.material",
-                            "emerald" if contradiction else "sapphire",
-                            "stone",
-                            "сапфирами" if locale == "ru" else "sapphires",
-                        ),
-                        ("stone.count", 2, "stone", "двумя" if locale == "ru" else "two"),
-                    ]
-                ],
-            }
-        else:
-            raw = {
-                "text": (
-                    "Saved emerald earrings."
-                    if contradiction
-                    else "Серьги из белого золота сохранены. Как распределить упомянутые сапфиры: "
-                    "два на пару или на каждую серьгу?"
-                    if locale == "ru"
-                    else "Your white gold earrings are saved. Are the two mentioned sapphires "
-                    "for the pair or for each earring?"
-                )
-            }
-        return httpx.Response(
-            200,
-            json={
-                "model": host.config.model,
-                "choices": [{"finish_reason": "stop", "message": {"content": json.dumps(raw)}}],
-            },
-        )
-
-    host.driver.client = httpx.Client(transport=httpx.MockTransport(upstream))
-    legacy = FakeTextUnderstandingProvider()
-
-    def build():
-        return create_app(
-            RuntimeSettings(
-                repository_root=ROOT,
-                environment="preprod",
-                artifacts=ArtifactVersions(questions="2.0.0", rules="2.0.0"),
-                prompt_enrichment=real_config,
-                first_turn_knowledge_release_id=PIN,
-                llm_control_enabled=True,
-                llm_registry_json=host.raw,
-            ),
-            engine=engine,
-            token_verifier=FakeTokenVerifier(),
-            asset_access_signer=FakeAssetAccessSigner(),
-            asset_object_store=FakePrivateObjectStore(),
-            generation_task_publisher=FakeGenerationTaskPublisher(),
-            text_understanding_provider=legacy,
-            llm_runtime_controller=host.controller,
-        )
-
-    with gateway(host) as inference:
-
-        def transport(request):
-            result = inference.post(
-                request.url.path, headers=dict(request.headers), content=request.content
-            )
-            return httpx.Response(result.status_code, content=result.content)
-
-        def adapter(config):
-            return QwenConversationAdapter(
-                config, client=httpx.Client(transport=httpx.MockTransport(transport))
-            )
-
-        monkeypatch.setitem(ADAPTERS, "llama_cpp", adapter)
-        monkeypatch.setattr(
-            QwenConversationAdapter, "_headers", lambda self: {"Authorization": "Bearer inference"}
-        )
-        app = build()
-        with TestClient(app) as client:
-            client.headers["Authorization"] = "Bearer test-owner-a"
-            control = app.state.llm_control
-            assert control.snapshot()["active_profile"] == "disabled"
-            sid0, oid0, before0, request0 = prepare(client, app, locale, original)
-            disabled = post(client, sid0, oid0, request0)
-            assert disabled.status_code == 201
-            assert disabled.json()["delivered_reply"]["origin"] == "fallback"
-            assert disabled.json()["evidence"]["meaning_origin"] == "unavailable"
-            assert not calls
-            ready = control.activate("model-a", control.snapshot()["revision"], uuid4())
-            assert ready["profiles"][0]["status"] == "running"
-            sid, oid, before, request = prepare(client, app, locale, original)
-            response = post(client, sid, oid, request)
-            assert response.status_code == 201, response.json()
-            body = response.json()
-            design = body["current_revision"]["design"]
-            assert design["metal"]["color"]["value"] == "white"
-            assert design["metal"]["material"]["value"] == "gold"
-            assert "emerald" not in json.dumps(design)
-            assert "emerald" not in body["delivered_reply"]["text"].lower()
-            assert body["delivered_reply"]["origin"] == ("fallback" if contradiction else "model")
-            if contradiction:
-                assert body["evidence"]["arbitration"][3]["reason"] == "interpreter_disagreement"
-            assert get(client, sid, oid).json() == body
-            assert post(client, sid, oid, request).json() == body
-            assert len(calls) == 2 and not legacy.calls
-            control.activate("disabled", ready["revision"], uuid4())
-            assert host.driver.inspect() == STOPPED
-        with TestClient(build()) as client:
-            client.headers["Authorization"] = "Bearer test-owner-a"
-            restored = get(client, sid, oid)
-            assert restored.status_code == 200 and restored.json() == body
-            assert len(calls) == 2
-        (tmp_path / f"http-{locale}-{contradiction}.json").write_text(
-            json.dumps(
-                {
-                    "kind": "local HTTP with OS/model/auth/Knowledge fixtures; NOT LIVE",
-                    "disabled_status": disabled.status_code,
-                    "post_status": response.status_code,
-                    "reload_status": restored.status_code,
-                    "body": body,
-                },
-                ensure_ascii=False,
-                indent=2,
-            )
-        )
-
-
 def test_shared_registry_keeps_exact_local_manifest_and_rejects_vendor_lifecycle(host, tmp_path):
-    from test_conversation_openai import profile
-
-    raw = json.dumps([*json.loads(host.raw), profile()])
-    driver = SystemdRuntimeDriver(
-        _load_registry(raw),
-        {"model-a": host.profile},
-        runner=host.driver.runner,
-        client=host.driver.client,
+    raw = json.dumps(
+        [
+            *json.loads(host.raw),
+            dict(
+                engine="openai", approved=True, profile_id="retired", model="gpt-4o-mini-2024-07-18"
+            ),
+        ]
     )
-    driver.proc, driver.cgroups = host.driver.proc, host.driver.cgroups
-    controller = ManagedRuntimeController(
-        raw, driver, tmp_path / "mixed.json", environment="preprod"
-    )
-    assert set(driver.registry) == {"model-a"}
-    with pytest.raises(ControllerUnavailable, match="unapproved_profile"):
-        controller.apply("preprod", 1, str(uuid4()), "openai-mini", controller.registry_hash)
+    with pytest.raises(ValueError, match="Invalid conversational registry"):
+        _load_registry(raw)
     assert not host.events
+    controller = ManagedRuntimeController(
+        host.raw, host.driver, tmp_path / "local.json", environment="preprod"
+    )
     assert controller.apply(
         "preprod", 2, str(uuid4()), "model-a", controller.registry_hash
     ) == expected_identity(host.config)

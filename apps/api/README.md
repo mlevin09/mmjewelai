@@ -1,3 +1,10 @@
+> Current boundary (2026-12-05): Prompt Enrichment text uses only the private Qwen runtime.
+> The legacy `/sessions/{id}/text-intake` write returns the existing retired-contract response.
+> Google text-understanding configuration below is retained only for explicit post-visualization
+> iterative image edits with an owned READY generated Current Visual; it cannot enable PE text
+> interpretation. Historical provider/read evidence is preserved. See
+> [source cutoff note](../../docs/operations/pe-internal-text-cutoff-2026-12-05.md).
+
 # JewelAI V2 API
 
 This FastAPI application is the first runtime boundary around the deterministic domain package. HTTP

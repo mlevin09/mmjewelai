@@ -9,13 +9,12 @@ import pytest
 from test_kb2_source_guards import parent
 from test_kb2_source_guards import runtime as runtime
 
-from jewelai_api.conversation_openai import OpenAIConversationAdapter, OpenAIConversationConfig
 from jewelai_api.conversation_qwen import QwenConversationAdapter, QwenConversationConfig
 from jewelai_api.natural_turn import REPLY_VERSION, NaturalTurnRequest, _context
 from jewelai_api.semantic_kb2 import SemanticProposalV2
 
 
-@pytest.mark.parametrize("provider", ["qwen", "openai"])
+@pytest.mark.parametrize("provider", ["qwen"])
 def test_typed_group_wire_keeps_all_source_properties_and_kb2_identity(
     runtime, engine, provider, monkeypatch
 ):
@@ -75,18 +74,13 @@ def test_typed_group_wire_keeps_all_source_properties_and_kb2_identity(
         ),
     ]
     seen = []
-    if provider == "qwen":
-        config = QwenConversationConfig(
-            endpoint="http://127.0.0.1:8080/v1/chat/completions",
-            model="qwen3-1.7b-q4_k_m",
-            model_sha256="0" * 64,
-            runtime_build="test-only",
-        )
-        adapter = QwenConversationAdapter
-    else:
-        monkeypatch.setenv("OPENAI_API_KEY", "synthetic-not-a-secret")
-        config = OpenAIConversationConfig(profile_id="test_typed", model="gpt-4o-mini-2024-07-18")
-        adapter = OpenAIConversationAdapter
+    config = QwenConversationConfig(
+        endpoint="http://127.0.0.1:8080/v1/chat/completions",
+        model="qwen3-1.7b-q4_k_m",
+        model_sha256="0" * 64,
+        runtime_build="test-only",
+    )
+    adapter = QwenConversationAdapter
 
     def respond(request):
         body = json.loads(request.content)
@@ -118,9 +112,8 @@ def test_typed_group_wire_keeps_all_source_properties_and_kb2_identity(
                     value["value_json"] = json.dumps(value.pop("value"))
                     encoded.append(value)
                 output = dict(output, changes=encoded)
-            if provider == "qwen":
-                schema = body["response_format"]["schema"]
-                assert schema["properties"]["changes"]["maxItems"] == 64
+            schema = body["response_format"]["schema"]
+            assert schema["properties"]["changes"]["maxItems"] == 64
         seen.append(data)
         return httpx.Response(
             200,
@@ -141,7 +134,6 @@ def test_typed_group_wire_keeps_all_source_properties_and_kb2_identity(
 
     from jewelai_api.settings import PromptEnrichmentRuntimeConfig
 
-    # Same real provider adapter, source/Parser/KB2/Matrix and durable API boundary.
     with client_for(engine, PromptEnrichmentRuntimeConfig(), model) as (client, app):
         sid, oid, _, command = prepare(client, app, "en", raw)
         response = post(client, sid, oid, command)
@@ -170,5 +162,5 @@ def test_typed_group_wire_keeps_all_source_properties_and_kb2_identity(
     with client_for(engine, PromptEnrichmentRuntimeConfig(), model) as (client, _):
         reloaded = get(client, sid, oid)
         assert reloaded.status_code == 200 and reloaded.json() == receipt
-    assert len(seen) == 4  # Pure wire meaning/reply, API meaning/reply; GET does no inference.
+    assert len(seen) == 4
     model.close()

@@ -6,92 +6,20 @@ import subprocess
 from copy import deepcopy
 from types import MethodType
 
-import httpx
 import pytest
 from jewelai_domain.models_v1_1 import validate_design_revision
 from jewelai_persistence import create_session_factory
 from jewelai_persistence.models import ClarificationRoundTurnRow
 from sqlalchemy import select
-from test_conversation_qwen import answer
 from test_st02_round import ROOT, admit, read, revision, submit, trace
 from test_st02_round import candidate as candidate
 from test_st02_round import config as config
 from test_st02_round import start as start
 
 from jewelai_api import clarification_round
-from jewelai_api.conversation_openai import OpenAIConversationAdapter, OpenAIConversationConfig
 from jewelai_api.semantic_proposal import SemanticChange, SemanticProposal
 
 PARENT = "9401affa0d4a89da198ead2890011535eb02d658"
-
-
-@pytest.mark.parametrize(
-    "locale,index,quote",
-    [("en", 0, "easy to put on"), ("ru", 1, "как она должна крепиться к цепочке")],
-)
-def test_admission_relevance_wire_http(start, locale, index, quote, monkeypatch):
-    ctx = start(locale, index)
-    before = revision(ctx)
-    field = ctx.candidate.fields[index]
-    seen = []
-
-    def respond(request):
-        payload = json.loads(request.content)
-        data = json.loads(payload["messages"][1]["content"])
-        evidence = data["clarification_round"]
-        seen.append(payload)
-        if evidence["admission"]:
-            assert data["original_text"] == ctx.request["original_text"]
-            active = next(f for f in evidence["field_data"] if f["target"] == field["target"])
-            # Transport double exposes the missing-guidance boundary; no raw-text fallback.
-            guided = active.get("relevance_terms") == field["relevance_terms"][locale]
-            if guided:
-                assert active["applies_when"] == field["applies_when"]
-                assert active["eligible_missing"] is True
-                assert 'value "unresolved"' in payload["messages"][0]["content"]
-                assert "creation, information, greeting" in payload["messages"][0]["content"]
-                assert "source_phrase" in payload["messages"][0]["content"]
-            result = dict(
-                intent="creation",
-                changes=[
-                    dict(
-                        target=field["target"],
-                        component=field["components"][0],
-                        value="unresolved",
-                        disposition="uncertain",
-                        source_phrase=quote,
-                    )
-                ]
-                if guided
-                else [],
-            )
-        else:
-            assert evidence["outcome"] == "QUESTION"
-            # Retained delivery context keeps the historical target/component/options shape.
-            assert all(
-                set(f) == {"target", "components", "options"} for f in evidence["field_data"]
-            )
-            result = dict(text=field["question"][locale])
-        return httpx.Response(200, json=answer(result, model="gpt-4o-mini-2024-07-18"))
-
-    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-no-network-key")
-    with httpx.Client(transport=httpx.MockTransport(respond)) as transport:
-        adapter = OpenAIConversationAdapter(
-            OpenAIConversationConfig(profile_id="test-openai", model="gpt-4o-mini-2024-07-18"),
-            client=transport,
-        )
-        ctx.model.transport_model, ctx.model.config = adapter, adapter.config
-        response = admit(ctx)
-        assert response["question"] is not None, response
-        assert response["question"]["target"] == field["target"]
-        assert response["question"]["origin"] == response["reply"]["origin"] == "model"
-        assert response["outcome"] == "NO_CHANGE" and not response["state_changed"]
-        assert revision(ctx) == before
-        assert read(ctx).json() == response
-        assert len(seen) == 2
-        trace(
-            "admission_guidance", wire=seen, response=response, before=before, after=revision(ctx)
-        )
 
 
 def test_admission_omission_and_source_guards(candidate):

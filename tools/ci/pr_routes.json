@@ -1185,6 +1185,22 @@
         "postgres": false,
         "release": false,
         "evidence": "Current published-KB2 provider wire -> semantic proposal -> Parser/source qualification -> Matrix-applied 18K/material/group State -> verified natural reply -> reopened authenticated GET. Existing provider identity, truncation/tool/permission/invalid-DTO guards, EN/RU pending reply runtime fencing/replay/reload, strict-value/invalid-envelope guards and unchanged GPT4.1 payloads. Canonical writes/storage/schema are unchanged; inherited state_safety and its existing database requirement remain selected."
+      },
+      "pe_internal_text_cutoff": {
+        "tests": [
+          "apps/api/tests/test_conversation_openai.py::test_external_profiles_rejected_before_client_composition",
+          "apps/api/tests/test_conversation_openai.py::test_retired_external_control_history_is_read_only_and_cannot_admit",
+          "apps/api/tests/test_pe_external_cutoff.py::test_pre_enrichment_routes_have_no_message_or_inference_side_effect",
+          "apps/api/tests/test_openai_kb2_structured_meaning.py::test_retired_wire_source_is_immutable_and_not_importable",
+          "apps/api/tests/test_openai_live_defects.py::test_image_worker_does_not_import_prompt_enrichment_text_clients",
+          "tools/ci/tests/test_pe_external_cutoff_routing.py",
+          "apps/api/tests/test_kb2_model_wire.py::test_typed_group_wire_keeps_all_source_properties_and_kb2_identity",
+          "apps/api/tests/test_kb2_provider_guards.py",
+          "apps/api/tests/test_us01_professional_regression.py::test_original_professional_source_stays_exact_for_real_e2e"
+        ],
+        "postgres": false,
+        "release": false,
+        "evidence": "Owner-directed source removal, not parameter acceptance. Config/source rejection before client construction, owned pre-visual no-write HTTP, CAS/tenant guards, immutable retired control/source history, separate unchanged image worker/gateways, and exact-vector selector/historical/hybrid controls. Real Qwen/Parser/KB2/PostgreSQL/Studio acceptance remains separate and NOT_RUN; no mocked parameter result qualifies it."
       }
     },
     "sources": [
@@ -2311,7 +2327,7 @@
           "98272fff90fdff6424d88b310b100492f7a06ede4cf73736ecb9da03d70b08c9",
           "bd04d961974d2c327da5fc78954247097bd11e008bfda7f5bbc8beb1fafae5e3"
         ],
-        "evidence": "ST-02 exact df4651f\u21924463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
+        "evidence": "ST-02 exact df4651f→4463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
       },
       {
         "path": "apps/api/src/jewelai_api/settings.py",
@@ -2328,7 +2344,7 @@
           "2df94b5925cd5da1159acb8db56b18e54d02978a62df02967cd3f537ed188024",
           "6d16635ccb1a812ba32612d5c4f8e23d90cd80bf6933c0793e69b01799b07fb3"
         ],
-        "evidence": "ST-02 exact df4651f\u21924463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
+        "evidence": "ST-02 exact df4651f→4463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
       },
       {
         "path": "apps/api/src/jewelai_api/conversation_openai.py",
@@ -2343,7 +2359,7 @@
           "771a66fee51f76399b2f480e2b48812a710dcd311ba04d42c3a148d2290c58ab",
           "e316cd6b1dcaa8b5e6c0285751c381fb627aa9da313333b1a702dd7fbabae8bb"
         ],
-        "evidence": "ST-02 exact df4651f\u21924463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
+        "evidence": "ST-02 exact df4651f→4463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
       },
       {
         "path": "apps/api/src/jewelai_api/conversation_qwen.py",
@@ -2360,7 +2376,7 @@
           "e6fdbb4af5a62b4e55e471b359ee88ae775b43bb297df53a8c18c7c35d1ea8c5",
           "3f1c1ee6e9268b27c4669919afe076e5250b6647fd4aa63a7abb44e13ddd3cd2"
         ],
-        "evidence": "ST-02 exact df4651f\u21924463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
+        "evidence": "ST-02 exact df4651f→4463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
       },
       {
         "path": "apps/api/src/jewelai_api/llm_admin.py",
@@ -2376,7 +2392,7 @@
           "4695b9af7e3a8f03e31a81f7145ccd548f6308c9de7ca6c615a5ac1aaf38cc3f",
           "6c05dae9dc9de78f92f16492c6e07a6a51dc1fff4267450a5c83ac4fd8faa078"
         ],
-        "evidence": "ST-02 exact df4651f\u21924463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
+        "evidence": "ST-02 exact df4651f→4463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
       },
       {
         "path": "packages/persistence/src/jewelai_persistence/models.py",
@@ -2391,7 +2407,7 @@
           "a08a460758c5f81b1aaef8dec9cf0218ae4b24598b9c4a3386842990fe8d5db2",
           "dbf88140304b8308361ef3de10ec580b2079aeb24901156f0383bbe74e51113d"
         ],
-        "evidence": "ST-02 exact df4651f\u21924463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
+        "evidence": "ST-02 exact df4651f→4463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
       },
       {
         "path": "apps/api/src/jewelai_api/clarification_policy.py",
@@ -2420,7 +2436,7 @@
           "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
           "b55760f106b603027ee95a6ed24bb38d92b5ffa9f66ebe21446bbaa69e57e0da"
         ],
-        "evidence": "ST-02 exact df4651f\u21924463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
+        "evidence": "ST-02 exact df4651f→4463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
       },
       {
         "path": "apps/api/src/jewelai_api/clarification_round.py",
@@ -2470,7 +2486,7 @@
           "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
           "1516745931051df5560d6fb7679c29b7fd6dab21568163e97d8385a9110aa1eb"
         ],
-        "evidence": "ST-02 exact df4651f\u21924463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
+        "evidence": "ST-02 exact df4651f→4463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
       },
       {
         "path": "packages/persistence/src/jewelai_persistence/clarification_rounds.py",
@@ -2489,7 +2505,7 @@
           "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
           "2ef3b9a2e20a1786cebe34f6fdfb59a1c596f5ce177df2831c7c261eb062b38f"
         ],
-        "evidence": "ST-02 exact df4651f\u21924463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
+        "evidence": "ST-02 exact df4651f→4463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
       },
       {
         "path": "packages/persistence/migrations/versions/0026_clarification_round.py",
@@ -2506,7 +2522,7 @@
           "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
           "7ad20b2f6f4f0ee75085edad5d25e7bd73b0308aba3185094b22b892001e7138"
         ],
-        "evidence": "ST-02 exact df4651f\u21924463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
+        "evidence": "ST-02 exact df4651f→4463778 semantic pair; explicit changed declarations only. All other deltas fail closed."
       },
       {
         "path": "apps/api/src/jewelai_api/llm_admin.py",
@@ -2588,7 +2604,7 @@
           "1516745931051df5560d6fb7679c29b7fd6dab21568163e97d8385a9110aa1eb",
           "84be85be05d11c2aa75ca18858896ae0dfa1051c789ea19dddc634a37bed4112"
         ],
-        "evidence": "Exact live9401\u2192admission-guidance semantic pair; bounded to new ST-02 interpretation, all historical pairs retained."
+        "evidence": "Exact live9401→admission-guidance semantic pair; bounded to new ST-02 interpretation, all historical pairs retained."
       },
       {
         "path": "apps/api/src/jewelai_api/conversation_qwen.py",
@@ -2602,7 +2618,7 @@
           "3f1c1ee6e9268b27c4669919afe076e5250b6647fd4aa63a7abb44e13ddd3cd2",
           "9e8f80654abed27f41a6960a189d5b3994390a04030acdf8837f1af260a34ae7"
         ],
-        "evidence": "Exact live9401\u2192admission-guidance semantic pair; bounded to new ST-02 interpretation, all historical pairs retained."
+        "evidence": "Exact live9401→admission-guidance semantic pair; bounded to new ST-02 interpretation, all historical pairs retained."
       },
       {
         "path": "apps/api/src/jewelai_api/app.py",
@@ -3948,6 +3964,146 @@
           "fcb83f3b51158ab3f588b12bb69b07dd8828b07e7b6e2ea8e682a29c0b6b4739"
         ],
         "evidence": "Exact independently reviewed adapter AST pair only; source guard plus atomic active-source vector must both match. No wildcard ownership or authorization for other source changes."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/app.py",
+        "declarations": [
+          "create_app"
+        ],
+        "source_pair": [
+          "363b70f0edc8219a4a3163715ef13ae33976f6bb164ae0c625c6833ca526f93c",
+          "cd02b8d3985bfc1b9ac4b47b0e8e95f8b1e739318d555c765e1f3458369b568c"
+        ],
+        "components": [
+          "pe_internal_text_cutoff"
+        ],
+        "evidence": "Exact internal-only source cutoff from6a0c8c60. Retired external text execution is covered by denial/history/no-write guards; existing private control, source validation, image edit/generation and immutable readers are retained."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/conversation_openai.py",
+        "declarations": [
+          "@module",
+          "OpenAIConversationAdapter",
+          "OpenAIConversationAdapter.__init__",
+          "OpenAIConversationAdapter._payload",
+          "OpenAIConversationAdapter._request",
+          "OpenAIConversationAdapter.bind_runtime",
+          "OpenAIConversationAdapter.probe",
+          "OpenAIConversationAdapter.rewrite_reply",
+          "OpenAIConversationAdapter.sampling_snapshot",
+          "OpenAIConversationAdapter.verify_access",
+          "OpenAIConversationConfig",
+          "OpenAIConversationConfig.__post_init__",
+          "OpenAIConversationConfig.request_model",
+          "data_contract",
+          "decode_typed_meaning",
+          "strict_meaning_schema"
+        ],
+        "source_pair": [
+          "fcb83f3b51158ab3f588b12bb69b07dd8828b07e7b6e2ea8e682a29c0b6b4739",
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        ],
+        "components": [
+          "pe_internal_text_cutoff"
+        ],
+        "evidence": "Exact internal-only source cutoff from6a0c8c60. Retired external text execution is covered by denial/history/no-write guards; existing private control, source validation, image edit/generation and immutable readers are retained."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/conversation_profiles.py",
+        "declarations": [
+          "@module",
+          "_load_registry",
+          "compose_conversation_model"
+        ],
+        "source_pair": [
+          "e0cc7a270710633fc5f5e6317b3606eab0a4e5dfaddcfd497f024f95c4767343",
+          "c9e8628f8db3898086a16fdb8770934bb082d4a03ac4d302d645ba18ddc33c7d"
+        ],
+        "components": [
+          "pe_internal_text_cutoff"
+        ],
+        "evidence": "Exact internal-only source cutoff from6a0c8c60. Retired external text execution is covered by denial/history/no-write guards; existing private control, source validation, image edit/generation and immutable readers are retained."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/llm_admin.py",
+        "declarations": [
+          "LeasedModel._verified",
+          "LlmAdminControl.__init__",
+          "LlmAdminControl.advance",
+          "LlmAdminControl.snapshot"
+        ],
+        "source_pair": [
+          "6c05dae9dc9de78f92f16492c6e07a6a51dc1fff4267450a5c83ac4fd8faa078",
+          "2d0761ee648607f8f28b8fd6526ae2972c18a97418e7e171e7e99f0d7d9332d0"
+        ],
+        "components": [
+          "pe_internal_text_cutoff"
+        ],
+        "evidence": "Exact internal-only source cutoff from6a0c8c60. Retired external text execution is covered by denial/history/no-write guards; existing private control, source validation, image edit/generation and immutable readers are retained."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/llm_controller.py",
+        "declarations": [
+          "ManagedRuntimeController.apply",
+          "ManagedRuntimeController.inspect"
+        ],
+        "source_pair": [
+          "22969079d53e8387ef005fce5151f4a3e653e871c6159e4977b6256bee933ab4",
+          "040a67e4d4ca731e7028133c205d2ed6b2da381331a4d56f26942b7188148e90"
+        ],
+        "components": [
+          "pe_internal_text_cutoff"
+        ],
+        "evidence": "Exact internal-only source cutoff from6a0c8c60. Retired external text execution is covered by denial/history/no-write guards; existing private control, source validation, image edit/generation and immutable readers are retained."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/llm_host.py",
+        "declarations": [
+          "SystemdRuntimeDriver.__init__"
+        ],
+        "source_pair": [
+          "ca3e9a6dee922549c40c061e31231955780a45fad89935983951990930d0c9f2",
+          "925a9ffb56765ecf6d176586837fe365acde784142cfece2c1e5a5b7701c8d45"
+        ],
+        "components": [
+          "pe_internal_text_cutoff"
+        ],
+        "evidence": "Exact internal-only source cutoff from6a0c8c60. Retired external text execution is covered by denial/history/no-write guards; existing private control, source validation, image edit/generation and immutable readers are retained."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/services.py",
+        "declarations": [
+          "RuntimeService.__init__",
+          "RuntimeService._apply_iterative_edit_message",
+          "RuntimeService._require_image_edit_source",
+          "RuntimeService.continue_iterative_edit",
+          "RuntimeService.create_iterative_edit",
+          "RuntimeService.create_text_intake"
+        ],
+        "source_pair": [
+          "2be731802148d911ea8e3634a6cd77497ae6ffd0006081a3079212dc74042a86",
+          "a6621ef8b9a5966841bb12dd81870dfd5ce4a0142d33762318acd094fa2fe93a"
+        ],
+        "components": [
+          "pe_internal_text_cutoff"
+        ],
+        "evidence": "Exact internal-only source cutoff from6a0c8c60. Retired external text execution is covered by denial/history/no-write guards; existing private control, source validation, image edit/generation and immutable readers are retained."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/settings.py",
+        "declarations": [
+          "@module",
+          "RuntimeSettings",
+          "RuntimeSettings.__post_init__"
+        ],
+        "source_pair": [
+          "c824f5ba3cd3e1255c8b8b78b29fc7ba01d81a1fac1c439b157792168446a7d5",
+          "4686341e55de22fe5461abf43ec2fb8539abe47166dbbd049d2b6417ff757585"
+        ],
+        "components": [
+          "pe_internal_text_cutoff"
+        ],
+        "evidence": "Exact internal-only source cutoff from6a0c8c60. Retired external text execution is covered by denial/history/no-write guards; existing private control, source validation, image edit/generation and immutable readers are retained."
       }
     ],
     "resources": [
@@ -4499,6 +4655,12 @@
         "components": [
           "us01_reply_product_composition",
           "state_safety"
+        ],
+        "additional_source_pairs": [
+          [
+            "d37607192f5839708f9b56b4c927e527c7dc11ff636ee48c653a2c7b362842cf",
+            "2136e58e956c2b670073c491c05a3d8824819af878ad0824e693ae4344ba34f8"
+          ]
         ]
       },
       "apps/api/tests/first_turn_kb_fixtures.py": {
@@ -4556,6 +4718,136 @@
           "state_safety"
         ],
         "evidence": "Unchanged generic client, verified disposable PG engine, old-schema checkpoint serialization and retained byte/schema checks extracted without legacy imports. Every Roles test stays selected; no runtime/migration behavior changed."
+      },
+      "apps/api/tests/test_conversation_openai.py": {
+        "source_pair": [
+          "2a5509af3d52185cd96f73d5c783be1021cf05655ab9f78e356a489f26d0a757",
+          "51417a8df33366f215494a1ff99bda5ea1f85b25bea4da4a79bdbe5ab33c06fe"
+        ],
+        "components": [
+          "pe_internal_text_cutoff"
+        ],
+        "evidence": "Exact reviewed retirement of external-only tests or preservation of existing Qwen assertions after removing the external branch. Changed retained tests remain naturally selected; these local guard results are not model/parameter acceptance."
+      },
+      "apps/api/tests/test_kb2_model_wire.py": {
+        "source_pair": [
+          "e2df09b5ac89c9e4df82104bab97d80f9675c1ffc56285fcd5a199201e4bb4ee",
+          "69183d28f6fc49e8c27b09989ed8373e15ab4d4eb8338f9d404d3d76c3aede12"
+        ],
+        "components": [
+          "pe_internal_text_cutoff"
+        ],
+        "evidence": "Exact reviewed retirement of external-only tests or preservation of existing Qwen assertions after removing the external branch. Changed retained tests remain naturally selected; these local guard results are not model/parameter acceptance."
+      },
+      "apps/api/tests/test_kb2_provider_guards.py": {
+        "source_pair": [
+          "bdb7386c882fc811d0fec993d57a8e4d05103b5b4979d1ba299bae43e0fa33a9",
+          "a30aff9d95a9fae59461c599333020ffc3dcc0851a342501a8f4e428bb4bbd32"
+        ],
+        "components": [
+          "pe_internal_text_cutoff"
+        ],
+        "evidence": "Exact reviewed retirement of external-only tests or preservation of existing Qwen assertions after removing the external branch. Changed retained tests remain naturally selected; these local guard results are not model/parameter acceptance."
+      },
+      "apps/api/tests/test_llm_admin_control.py": {
+        "source_pair": [
+          "03fd6385901e3d7e8ac27295adef31ea00e925fb752693e3f3d7edacc2d6d728",
+          "48cad55704e4e72d6da3c498429c3d567ff87adacd0e3ba43a8cc5707e665ef9"
+        ],
+        "components": [
+          "pe_internal_text_cutoff"
+        ],
+        "evidence": "Exact reviewed retirement of external-only tests or preservation of existing Qwen assertions after removing the external branch. Changed retained tests remain naturally selected; these local guard results are not model/parameter acceptance."
+      },
+      "apps/api/tests/test_llm_admin_control_postgres.py": {
+        "source_pair": [
+          "8b722fdeb9eccd53bf06a8b346a4bd58cdcfe11f64f702d23ce2f1b13fba855d",
+          "4e8631b3b8444883cc7d61448d521166a4fb0d1d6d17c96031f770f0cfaa15c0"
+        ],
+        "components": [
+          "pe_internal_text_cutoff"
+        ],
+        "evidence": "Exact reviewed retirement of external-only tests or preservation of existing Qwen assertions after removing the external branch. Changed retained tests remain naturally selected; these local guard results are not model/parameter acceptance."
+      },
+      "apps/api/tests/test_llm_host.py": {
+        "source_pair": [
+          "711c008fe5e355bbce3fa6028557bb93d0d16468f84a6e20f1914d98e1b40b5b",
+          "f39f18e02a1ce09d430db0e188d32dfbebe656f9182325cd532654e38cbe5e19"
+        ],
+        "components": [
+          "pe_internal_text_cutoff"
+        ],
+        "evidence": "Exact reviewed retirement of external-only tests or preservation of existing Qwen assertions after removing the external branch. Changed retained tests remain naturally selected; these local guard results are not model/parameter acceptance."
+      },
+      "apps/api/tests/test_openai_kb2_structured_meaning.py": {
+        "source_pair": [
+          "5574b8edd1874be31a83b985bdffcf892f8facb8339e827da005b066a7f54078",
+          "4a8ed2215acbe56f8b749ed35808f0cd6c3ee64c4c5d778cc73d271ffd43cec0"
+        ],
+        "components": [
+          "pe_internal_text_cutoff"
+        ],
+        "evidence": "Exact reviewed retirement of external-only tests or preservation of existing Qwen assertions after removing the external branch. Changed retained tests remain naturally selected; these local guard results are not model/parameter acceptance."
+      },
+      "apps/api/tests/test_openai_live_defects.py": {
+        "source_pair": [
+          "6993cbeae3b3b49acbf4e9acf988e8edc66ca8e31df6f0ddd78cbd6175b5a052",
+          "5364ae04daaeebdf7b53e418d224883f790a8c7bd098499766d91dd0ece590b6"
+        ],
+        "components": [
+          "pe_internal_text_cutoff"
+        ],
+        "evidence": "Exact reviewed retirement of external-only tests or preservation of existing Qwen assertions after removing the external branch. Changed retained tests remain naturally selected; these local guard results are not model/parameter acceptance."
+      },
+      "apps/api/tests/test_pe_external_cutoff.py": {
+        "source_pair": [
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "394da0f88b34741bb70059568d7f8ebcfae128c07fe81b55571521bff3a255f0"
+        ],
+        "components": [
+          "pe_internal_text_cutoff"
+        ],
+        "evidence": "Exact reviewed retirement of external-only tests or preservation of existing Qwen assertions after removing the external branch. Changed retained tests remain naturally selected; these local guard results are not model/parameter acceptance."
+      },
+      "apps/api/tests/test_st02_admission_relevance.py": {
+        "source_pair": [
+          "66c09c52f3ce1c182e812f787202f75835145f415310b030284614e5b0c3f7f6",
+          "f969d34b1f44f9394bfd073d451bc82eb5253cfc0f354953da00eae4c6e926a0"
+        ],
+        "components": [
+          "pe_internal_text_cutoff"
+        ],
+        "evidence": "Exact reviewed retirement of external-only tests or preservation of existing Qwen assertions after removing the external branch. Changed retained tests remain naturally selected; these local guard results are not model/parameter acceptance."
+      },
+      "apps/api/tests/test_st02_reuse.py": {
+        "source_pair": [
+          "168e58239c4d64fe59df5449526ba61e43a380c27e70d49a6db9df84902446d3",
+          "6815ab433cfa00ea7dc39935b270b0d70455d3bf46aabea73551fc2254209cff"
+        ],
+        "components": [
+          "pe_internal_text_cutoff"
+        ],
+        "evidence": "Exact reviewed retirement of external-only tests or preservation of existing Qwen assertions after removing the external branch. Changed retained tests remain naturally selected; these local guard results are not model/parameter acceptance."
+      },
+      "apps/api/tests/test_st02_round.py": {
+        "source_pair": [
+          "bfeb5aba66e6ad7db07e072c802f0703162b99b82207621faf2b197253897730",
+          "027849bc00c330e8f175768766fb79a140cad10fa73bc944d531c7f7c69c876d"
+        ],
+        "components": [
+          "pe_internal_text_cutoff"
+        ],
+        "evidence": "Exact reviewed retirement of external-only tests or preservation of existing Qwen assertions after removing the external branch. Changed retained tests remain naturally selected; these local guard results are not model/parameter acceptance."
+      },
+      "apps/api/tests/llm_profile_fixtures.py": {
+        "source_pair": [
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "91f0362fc10dfbb9e81b36ed788ec6525b8f949172154bc9f4c9a90d19be87b3"
+        ],
+        "components": [
+          "pe_internal_text_cutoff"
+        ],
+        "evidence": "Exact reviewed retirement of external-only tests or preservation of existing Qwen assertions after removing the external branch. Changed retained tests remain naturally selected; these local guard results are not model/parameter acceptance."
       }
     },
     "support_contract": {
@@ -6005,6 +6297,291 @@
               "baa84a24fea21ba98d04648e80719f02b659ea752b143a2497488f309cc3a9fa"
             ],
             "evidence": "Exact reviewed 4bc27fc1 to 5de29d16 runtime/shipping/governance pin vectors. Replaces the never-merged 4385fb6f/df02d03/2f05301 alternate, not an additional active generation. The reviewed OpenAI adapter AST remains fcb83f3b51158ab3f588b12bb69b07dd8828b07e7b6e2ea8e682a29c0b6b4739; the only further product change is the canonical opentelemetry-api>=1.44,<1.46 dependency bound, proven by first-HTTP-request red at1.46.0 and green at1.45.0 with hosted FastAPI0.165.1. Existing owners, primary historical pins and required release qualification remain unchanged. Atomic vectors reject superseded/unlisted/hybrid sources."
+          },
+          {
+            "id": "pe-internal-text-source-cutoff-1.0.0",
+            "merge_base": "6a0c8c60c53ab1d955ef6f70148aff7f6b8128ff",
+            "source_pair": [
+              "baa84a24fea21ba98d04648e80719f02b659ea752b143a2497488f309cc3a9fa",
+              "5e8d72f381368db922be601e4de5055552301bf602d0f3d47e475b54c732243a"
+            ],
+            "additional_pins": {
+              "apps/api/src/jewelai_api/conversation_profiles.py": {
+                "kind": "python",
+                "source_pair": [
+                  "e0cc7a270710633fc5f5e6317b3606eab0a4e5dfaddcfd497f024f95c4767343",
+                  "c9e8628f8db3898086a16fdb8770934bb082d4a03ac4d302d645ba18ddc33c7d"
+                ]
+              },
+              "apps/api/src/jewelai_api/llm_admin.py": {
+                "kind": "python",
+                "source_pair": [
+                  "6c05dae9dc9de78f92f16492c6e07a6a51dc1fff4267450a5c83ac4fd8faa078",
+                  "2d0761ee648607f8f28b8fd6526ae2972c18a97418e7e171e7e99f0d7d9332d0"
+                ]
+              },
+              "apps/api/src/jewelai_api/llm_controller.py": {
+                "kind": "python",
+                "source_pair": [
+                  "22969079d53e8387ef005fce5151f4a3e653e871c6159e4977b6256bee933ab4",
+                  "040a67e4d4ca731e7028133c205d2ed6b2da381331a4d56f26942b7188148e90"
+                ]
+              },
+              "apps/api/src/jewelai_api/llm_host.py": {
+                "kind": "python",
+                "source_pair": [
+                  "ca3e9a6dee922549c40c061e31231955780a45fad89935983951990930d0c9f2",
+                  "925a9ffb56765ecf6d176586837fe365acde784142cfece2c1e5a5b7701c8d45"
+                ]
+              },
+              "apps/api/src/jewelai_api/services.py": {
+                "kind": "python",
+                "source_pair": [
+                  "2be731802148d911ea8e3634a6cd77497ae6ffd0006081a3079212dc74042a86",
+                  "a6621ef8b9a5966841bb12dd81870dfd5ce4a0142d33762318acd094fa2fe93a"
+                ]
+              }
+            },
+            "components": {
+              "state_safety": {
+                "historical_tests": [
+                  "apps/api/tests/test_api.py::test_revision_transition_history_locking_and_stale_conflict",
+                  "apps/api/tests/test_api.py::test_text_intake_cannot_replace_a_locked_field",
+                  "apps/api/tests/test_keep_atomicity.py::test_rejected_final_snapshot_rolls_back_all_staged_rows_and_pin",
+                  "apps/api/tests/test_f05_positive_completion.py::test_positive_completion_minimal_http[J7]"
+                ],
+                "coverage": [
+                  {
+                    "historical_targets": [
+                      "apps/api/tests/test_api.py::test_revision_transition_history_locking_and_stale_conflict",
+                      "apps/api/tests/test_api.py::test_text_intake_cannot_replace_a_locked_field"
+                    ],
+                    "disposition": "current_equivalent",
+                    "invariant": "Existing generic revision transition/LOCK/stale and text LOCK invariants.",
+                    "evidence": "Original checks remain selected. Current source cutoff: external execution is retired, replaced by explicit denial/history/source-isolation evidence; original tests remain in Git for historical sources.",
+                    "tests": [
+                      "apps/api/tests/test_api.py::test_revision_transition_history_locking_and_stale_conflict",
+                      "apps/api/tests/test_pe_external_cutoff.py::test_pre_enrichment_routes_have_no_message_or_inference_side_effect"
+                    ]
+                  },
+                  {
+                    "historical_targets": [
+                      "apps/api/tests/test_keep_atomicity.py::test_rejected_final_snapshot_rolls_back_all_staged_rows_and_pin"
+                    ],
+                    "disposition": "current_equivalent",
+                    "invariant": "All staged rows rollback; plan/pin/source raw bytes and State head stable after rejected snapshot; child interpreter reload; CAS no-write.",
+                    "evidence": "Historical L/F final-snapshot test cannot load retired fixtures. New actual first-turn and native command injection occurs after staged source/revision rows; complete session-table raw JSON/pin/receipt snapshots and separate interpreter reread preserve the transaction invariant.",
+                    "tests": [
+                      "apps/api/tests/test_kb2_cutover_invariants.py::test_kb2_staged_failure_rolls_back_all_session_rows_and_source"
+                    ]
+                  },
+                  {
+                    "historical_targets": [
+                      "apps/api/tests/test_f05_positive_completion.py::test_positive_completion_minimal_http[J7]"
+                    ],
+                    "disposition": "current_equivalent",
+                    "invariant": "Original RU J7 center diamond/oval/prong/8x6x4mm, platinum correction and final output/reload.",
+                    "evidence": "Exact original RU source and correction retained in a versioned test-published lexical fixture. Canonical-only control proves unsupported inflections stay unresolved. Whole center and receipt bytes remain unchanged; single Parser and final canonical basis verified.",
+                    "tests": [
+                      "apps/api/tests/test_kb2_cutover_invariants.py::test_kb2_original_j7_ru_correction_dimensions_output_and_reload"
+                    ]
+                  }
+                ],
+                "evidence": "Active KB2 equivalents supplement, not relabel, historical plan/proof semantics. Unknown source identity does not activate these variants."
+              },
+              "st02_adjacent_composition": {
+                "historical_tests": [
+                  "apps/api/tests/test_first_turn.py::test_first_turn_commits_source_bound_creation_and_exact_reply_reload",
+                  "apps/api/tests/test_first_turn.py::test_original_reply_is_historical_after_existing_native_correction",
+                  "apps/api/tests/test_natural_turn_knowledge.py::test_knowledge_permission_failure_cannot_fall_back_to_kb1",
+                  "apps/api/tests/test_natural_turn_knowledge.py::test_published_release_without_qualification_is_not_usable",
+                  "apps/api/tests/test_llm_admin_control_postgres.py::test_llm_postgres_lifecycle_migration_and_immutable_audit",
+                  "apps/api/tests/test_conversation_qwen.py::test_incomplete_invalid_or_injected_output_fails_closed",
+                  "apps/api/tests/test_conversation_openai.py::test_gpt4o_mini_rejects_unpinned_or_substituted_identity",
+                  "packages/domain/tests/test_p0_16_schema_freeze.py::test_v1_1_target_registry_matches_frozen_product_state_ownership",
+                  "packages/domain/tests/test_revisions.py::test_v1_1_nested_state_obeys_confirm_lock_and_edit_invariants"
+                ],
+                "coverage": [
+                  {
+                    "invariant": "Preserve apps/api/tests/test_first_turn.py::test_first_turn_commits_source_bound_creation_and_exact_reply_reload",
+                    "disposition": "current_equivalent",
+                    "historical_targets": [
+                      "apps/api/tests/test_first_turn.py::test_first_turn_commits_source_bound_creation_and_exact_reply_reload"
+                    ],
+                    "tests": [
+                      "apps/api/tests/test_first_turn.py::test_first_turn_commits_source_bound_creation_and_exact_reply_reload"
+                    ],
+                    "evidence": "External provider execution retired only on this exact source transition; retained current-surface checks and historical immutable source remain explicit."
+                  },
+                  {
+                    "invariant": "Preserve apps/api/tests/test_first_turn.py::test_original_reply_is_historical_after_existing_native_correction",
+                    "disposition": "current_equivalent",
+                    "historical_targets": [
+                      "apps/api/tests/test_first_turn.py::test_original_reply_is_historical_after_existing_native_correction"
+                    ],
+                    "tests": [
+                      "apps/api/tests/test_first_turn.py::test_original_reply_is_historical_after_existing_native_correction"
+                    ],
+                    "evidence": "External provider execution retired only on this exact source transition; retained current-surface checks and historical immutable source remain explicit."
+                  },
+                  {
+                    "invariant": "Preserve apps/api/tests/test_natural_turn_knowledge.py::test_knowledge_permission_failure_cannot_fall_back_to_kb1",
+                    "disposition": "current_equivalent",
+                    "historical_targets": [
+                      "apps/api/tests/test_natural_turn_knowledge.py::test_knowledge_permission_failure_cannot_fall_back_to_kb1"
+                    ],
+                    "tests": [
+                      "apps/api/tests/test_natural_turn_knowledge.py::test_knowledge_permission_failure_cannot_fall_back_to_kb1"
+                    ],
+                    "evidence": "External provider execution retired only on this exact source transition; retained current-surface checks and historical immutable source remain explicit."
+                  },
+                  {
+                    "invariant": "Preserve apps/api/tests/test_natural_turn_knowledge.py::test_published_release_without_qualification_is_not_usable",
+                    "disposition": "current_equivalent",
+                    "historical_targets": [
+                      "apps/api/tests/test_natural_turn_knowledge.py::test_published_release_without_qualification_is_not_usable"
+                    ],
+                    "tests": [
+                      "apps/api/tests/test_natural_turn_knowledge.py::test_published_release_without_qualification_is_not_usable"
+                    ],
+                    "evidence": "External provider execution retired only on this exact source transition; retained current-surface checks and historical immutable source remain explicit."
+                  },
+                  {
+                    "invariant": "Preserve apps/api/tests/test_llm_admin_control_postgres.py::test_llm_postgres_lifecycle_migration_and_immutable_audit",
+                    "disposition": "current_equivalent",
+                    "historical_targets": [
+                      "apps/api/tests/test_llm_admin_control_postgres.py::test_llm_postgres_lifecycle_migration_and_immutable_audit"
+                    ],
+                    "tests": [
+                      "apps/api/tests/test_llm_admin_control_postgres.py::test_llm_postgres_lifecycle_migration_and_immutable_audit"
+                    ],
+                    "evidence": "External provider execution retired only on this exact source transition; retained current-surface checks and historical immutable source remain explicit."
+                  },
+                  {
+                    "invariant": "Preserve apps/api/tests/test_conversation_qwen.py::test_incomplete_invalid_or_injected_output_fails_closed",
+                    "disposition": "current_equivalent",
+                    "historical_targets": [
+                      "apps/api/tests/test_conversation_qwen.py::test_incomplete_invalid_or_injected_output_fails_closed"
+                    ],
+                    "tests": [
+                      "apps/api/tests/test_conversation_qwen.py::test_incomplete_invalid_or_injected_output_fails_closed"
+                    ],
+                    "evidence": "External provider execution retired only on this exact source transition; retained current-surface checks and historical immutable source remain explicit."
+                  },
+                  {
+                    "invariant": "Preserve apps/api/tests/test_conversation_openai.py::test_gpt4o_mini_rejects_unpinned_or_substituted_identity",
+                    "disposition": "retired_contract",
+                    "historical_targets": [
+                      "apps/api/tests/test_conversation_openai.py::test_gpt4o_mini_rejects_unpinned_or_substituted_identity"
+                    ],
+                    "tests": [
+                      "apps/api/tests/test_conversation_openai.py::test_external_profiles_rejected_before_client_composition",
+                      "apps/api/tests/test_conversation_openai.py::test_retired_external_control_history_is_read_only_and_cannot_admit"
+                    ],
+                    "evidence": "External provider execution retired only on this exact source transition; retained current-surface checks and historical immutable source remain explicit."
+                  },
+                  {
+                    "invariant": "Preserve packages/domain/tests/test_p0_16_schema_freeze.py::test_v1_1_target_registry_matches_frozen_product_state_ownership",
+                    "disposition": "current_equivalent",
+                    "historical_targets": [
+                      "packages/domain/tests/test_p0_16_schema_freeze.py::test_v1_1_target_registry_matches_frozen_product_state_ownership"
+                    ],
+                    "tests": [
+                      "packages/domain/tests/test_p0_16_schema_freeze.py::test_v1_1_target_registry_matches_frozen_product_state_ownership"
+                    ],
+                    "evidence": "External provider execution retired only on this exact source transition; retained current-surface checks and historical immutable source remain explicit."
+                  },
+                  {
+                    "invariant": "Preserve packages/domain/tests/test_revisions.py::test_v1_1_nested_state_obeys_confirm_lock_and_edit_invariants",
+                    "disposition": "current_equivalent",
+                    "historical_targets": [
+                      "packages/domain/tests/test_revisions.py::test_v1_1_nested_state_obeys_confirm_lock_and_edit_invariants"
+                    ],
+                    "tests": [
+                      "packages/domain/tests/test_revisions.py::test_v1_1_nested_state_obeys_confirm_lock_and_edit_invariants"
+                    ],
+                    "evidence": "External provider execution retired only on this exact source transition; retained current-surface checks and historical immutable source remain explicit."
+                  }
+                ],
+                "evidence": "Exact internal-only transition retains ordinary component flags/release gates and replaces only retired external execution checks."
+              },
+              "st01_openai_kb2_strict_wire": {
+                "historical_tests": [
+                  "apps/api/tests/test_kb2_model_wire.py::test_typed_group_wire_keeps_all_source_properties_and_kb2_identity",
+                  "apps/api/tests/test_kb2_provider_guards.py",
+                  "apps/api/tests/test_openai_kb2_structured_meaning.py"
+                ],
+                "coverage": [
+                  {
+                    "invariant": "Preserve apps/api/tests/test_kb2_model_wire.py::test_typed_group_wire_keeps_all_source_properties_and_kb2_identity",
+                    "disposition": "current_equivalent",
+                    "historical_targets": [
+                      "apps/api/tests/test_kb2_model_wire.py::test_typed_group_wire_keeps_all_source_properties_and_kb2_identity"
+                    ],
+                    "tests": [
+                      "apps/api/tests/test_kb2_model_wire.py::test_typed_group_wire_keeps_all_source_properties_and_kb2_identity"
+                    ],
+                    "evidence": "External provider execution retired only on this exact source transition; retained current-surface checks and historical immutable source remain explicit."
+                  },
+                  {
+                    "invariant": "Preserve apps/api/tests/test_kb2_provider_guards.py",
+                    "disposition": "current_equivalent",
+                    "historical_targets": [
+                      "apps/api/tests/test_kb2_provider_guards.py"
+                    ],
+                    "tests": [
+                      "apps/api/tests/test_kb2_provider_guards.py"
+                    ],
+                    "evidence": "External provider execution retired only on this exact source transition; retained current-surface checks and historical immutable source remain explicit."
+                  },
+                  {
+                    "invariant": "Preserve apps/api/tests/test_openai_kb2_structured_meaning.py",
+                    "disposition": "retired_contract",
+                    "historical_targets": [
+                      "apps/api/tests/test_openai_kb2_structured_meaning.py"
+                    ],
+                    "tests": [
+                      "apps/api/tests/test_openai_kb2_structured_meaning.py::test_retired_wire_source_is_immutable_and_not_importable"
+                    ],
+                    "evidence": "External provider execution retired only on this exact source transition; retained current-surface checks and historical immutable source remain explicit."
+                  }
+                ],
+                "evidence": "Exact internal-only transition retains ordinary component flags/release gates and replaces only retired external execution checks."
+              },
+              "llm_control": {
+                "historical_tests": [
+                  "apps/api/tests/test_llm_admin_control.py",
+                  "apps/api/tests/test_llm_admin_control_postgres.py"
+                ],
+                "coverage": [
+                  {
+                    "invariant": "Platform authorization, fenced private selection/CAS/restart plus current KB2 pending/replay identity",
+                    "disposition": "current_equivalent",
+                    "historical_targets": [
+                      "apps/api/tests/test_llm_admin_control.py"
+                    ],
+                    "tests": [
+                      "apps/api/tests/test_llm_admin_control.py",
+                      "apps/api/tests/test_kb2_provider_guards.py::test_kb2_pending_reply_retains_runtime_identity_across_reload"
+                    ],
+                    "evidence": "Retain every control/auth/CAS/admission/lease/physical-controller assertion; remove only the unshipped-KB1 mocked parameter segment, whose current source/runtime/reload risk is covered by the existing native KB2 identity guard. Not real model quality evidence."
+                  },
+                  {
+                    "invariant": "Actual migration, row locks, CAS, immutable audit and retention behind unchanged disposable PostgreSQL safety gate",
+                    "disposition": "current_equivalent",
+                    "historical_targets": [
+                      "apps/api/tests/test_llm_admin_control_postgres.py"
+                    ],
+                    "tests": [
+                      "apps/api/tests/test_llm_admin_control_postgres.py"
+                    ],
+                    "evidence": "All assertions retained; only engine import uses existing kb2_postgres_support, whose engine safety body is the unchanged native extractor. No shared DB or forged job/container markers."
+                  }
+                ],
+                "evidence": "Exact cutoff current control surface, with original mandatory PostgreSQL/release flags unchanged. Historical component and vectors retained."
+              }
+            },
+            "evidence": "Owner-directed exact source cutoff from deployed6a0c8c60. Original core vector and supplemental private-control/source boundaries must all match; no hybrid/unlisted source can activate substitutions. Historical transition/pins/components remain unchanged. This is containment/CI routing, not real Qwen acceptance or release approval."
           }
         ]
       }

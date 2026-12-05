@@ -12,7 +12,6 @@ import pytest
 from conftest import ROOT
 from test_kb2_source_guards import parent
 
-from jewelai_api.conversation_openai import OpenAIConversationAdapter, OpenAIConversationConfig
 from jewelai_api.conversation_qwen import (
     ConversationProviderError,
     QwenConversationAdapter,
@@ -98,12 +97,12 @@ def test_kb2_pending_reply_retains_runtime_identity_across_reload(engine, monkey
     from jewelai_api.settings import PromptEnrichmentRuntimeConfig
 
     publish_story_fixture(engine)
-    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-private-no-network")
     seen = {"a": [], "b": []}
     raw = "Хочу серьги." if locale == "ru" else "I want earrings."
     quote = "серьги" if locale == "ru" else "earrings"
 
     def adapter(key, model):
+
         def respond(request):
             data = json.loads(json.loads(request.content)["messages"][1]["content"])
             seen[key].append(data)
@@ -125,26 +124,22 @@ def test_kb2_pending_reply_retains_runtime_identity_across_reload(engine, monkey
                         }
                     ],
                 }
-            if json.loads(request.content)["response_format"]["type"] == "json_schema":
-                from jewelai_api.semantic_kb2 import SemanticChangeV2
-
-                changes = []
-                for index, change in enumerate(value["changes"]):
-                    encoded = SemanticChangeV2(proposal_id=f"fixture_{index}", **change).model_dump(
-                        mode="json", exclude={"proposal_id", "source"}
-                    )
-                    encoded["value_json"] = json.dumps(encoded.pop("value"))
-                    changes.append(encoded)
-                value = dict(value, changes=changes)
             return httpx.Response(200, json=answer(value, model=model))
 
-        return OpenAIConversationAdapter(
-            OpenAIConversationConfig(profile_id=key, model=model),
+        return QwenConversationAdapter(
+            QwenConversationConfig(
+                endpoint="http://127.0.0.1:8080/v1/chat/completions",
+                model=model,
+                model_sha256=("0" if key == "a" else "1") * 64,
+                runtime_build="test-only",
+                profile_id=key,
+                context_tokens=2048,
+            ),
             client=httpx.Client(transport=httpx.MockTransport(respond)),
         )
 
-    a = adapter("a", "gpt-4o-mini-2024-07-18")
-    b = adapter("b", "gpt-4.1-mini-2025-04-14")
+    a = adapter("a", "fixture-qwen-a")
+    b = adapter("b", "fixture-qwen-b")
     with client_for(engine, PromptEnrichmentRuntimeConfig(), a) as (client, app):
         sid, oid, _, request = prepare(client, app, locale, raw)
         repo = app.state.prompt_enrichment_service.repository
@@ -164,7 +159,7 @@ def test_kb2_pending_reply_retains_runtime_identity_across_reload(engine, monkey
     with client_for(engine, PromptEnrichmentRuntimeConfig(), b) as (client, _):
         wrong = post(client, sid, oid, request)
         assert wrong.status_code == 409, wrong.text
-        assert session_snapshot(engine, sid) == before and not seen["b"]
+        assert session_snapshot(engine, sid) == before and (not seen["b"])
     with client_for(engine, PromptEnrichmentRuntimeConfig(), a) as (client, app):
         delivered = post(client, sid, oid, request)
         assert delivered.status_code == 200, delivered.text
@@ -177,37 +172,30 @@ def test_kb2_pending_reply_retains_runtime_identity_across_reload(engine, monkey
         saved = session_snapshot(engine, sid)
         assert post(client, sid, oid, request).json() == delivered.json()
         assert session_snapshot(engine, sid) == saved
-        assert len(seen["a"]) == 3  # Meaning once, failed storage reply, recovered reply.
+        assert len(seen["a"]) == 3
     a.close()
     b.close()
 
 
-@pytest.mark.parametrize("provider", ["openai", "qwen"])
+@pytest.mark.parametrize("provider", ["qwen"])
 def test_kb2_provider_rejects_untrusted_output_without_retry_or_state_authority(
     context_inputs, provider, monkeypatch, caplog
 ):
     """One changed wire boundary: identity, complete DTO, single call, no writes/leaks."""
     secret = "synthetic-private-never-log"
-    if provider == "openai":
-        monkeypatch.setenv("OPENAI_API_KEY", secret)
-        config = OpenAIConversationConfig(profile_id="kb2-test", model="gpt-4o-mini-2024-07-18")
-        adapter = OpenAIConversationAdapter
-    else:
-        config = QwenConversationConfig(
-            endpoint="http://127.0.0.1:8080/v1/chat/completions",
-            model="qwen3-1.7b-q4_k_m",
-            model_sha256="0" * 64,
-            runtime_build="test-only",
-        )
-        adapter = QwenConversationAdapter
+    config = QwenConversationConfig(
+        endpoint="http://127.0.0.1:8080/v1/chat/completions",
+        model="qwen3-1.7b-q4_k_m",
+        model_sha256="0" * 64,
+        runtime_build="test-only",
+    )
+    adapter = QwenConversationAdapter
     context = build_conversation_context(
         **context_inputs, original_text="Private synthetic customer text", locale="en"
     )
     logger = configure_json_logger("jewelai.conversation")
     monkeypatch.setattr(logger, "handlers", [*logger.handlers, caplog.handler])
     before = context_inputs["committed_revision"].model_dump_json()
-    # These are distinct invalid outcomes of the modified KB2 wire, not an
-    # inherited endpoint/profile/credential configuration corpus.
     for failure in ("identity", "truncated", "tool", "invalid_dto", "permission"):
         caplog.clear()
         calls = []

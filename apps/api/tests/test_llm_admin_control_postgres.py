@@ -12,9 +12,9 @@ from alembic.script import ScriptDirectory
 from conftest import ROOT
 from jewelai_persistence.llm_control import ControlConflict
 from jewelai_persistence.models import LlmActivationAuditRow, LlmEnvironmentRow
+from kb2_postgres_support import engine as engine
 from sqlalchemy import delete, inspect, select, text, update
 from sqlalchemy.exc import DBAPIError
-from test_generation_preparations_postgres import engine as engine
 from test_llm_admin_control import setup
 from test_llm_admin_control import (
     test_a_b_a_disable_cross_instance_leases_cas_failure_and_restart as _lifecycle,

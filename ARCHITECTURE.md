@@ -60,8 +60,9 @@ behavior, `packages/parser` owns the provider-neutral candidate/proposal boundar
 `packages/model_gateway` owns provider-neutral persisted and transient generation contracts,
 `packages/model_gateway_openai` translates those contracts to the production OpenAI Images API,
 `packages/model_gateway_google` translates them to Google's Generative Language REST API,
-`packages/text_understanding_google` converts persisted RU/EN text into an untrusted parser
-candidate through one bounded Google Generative Language call,
+`packages/text_understanding_google` is restricted to explicit post-visualization image edits
+with an owned READY generated source; it is not a Prompt Enrichment interpreter
+([source cutoff note](docs/operations/pe-internal-text-cutoff-2026-12-05.md)),
 `workers/generation` owns the one-shot generation and generated-Asset materialization unit of work,
 `packages/assets` owns private binary-ingestion and temporary
 read-access contracts, `packages/assets_gcs` implements the production Google Cloud storage/signing

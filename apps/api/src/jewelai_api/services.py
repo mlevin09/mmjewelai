@@ -181,7 +181,7 @@ class RuntimeService:
         self._asset_object_store = asset_object_store
         self._asset_ingestion_policy = asset_ingestion_policy or AssetIngestionPolicy()
         self._generation_task_publisher = generation_task_publisher
-        self._text_understanding_provider = text_understanding_provider
+        self._image_edit_understanding_provider = text_understanding_provider
 
     def resolve_identity(self, identity: VerifiedIdentity) -> AuthenticatedPrincipal:
         row = self.repository.get_or_create_principal(identity, self._uuid(), self._clock())
@@ -495,39 +495,13 @@ class RuntimeService:
         request: TextIntakeRequest,
     ) -> TextIntakeResponse:
         session = self.repository.get_design_session(session_id, organization_id)
-        self._assert_artifact_pins(session)
         if session.current_revision_id != request.expected_revision_id:
             raise StaleRevisionError("Current revision changed before text intake")
-        if self._text_understanding_provider is None:
-            raise TextUnderstandingUnavailableError("Text understanding is unavailable")
-        message = self.create_message(session_id, organization_id, request.content)
-        candidate = self._text_understanding_provider.understand(message.content, session.locale)
-        proposal = self.create_parser_proposal(
-            session_id,
-            organization_id,
-            ParserProposalRequest(
-                expected_revision_id=request.expected_revision_id,
-                message_id=message.message_id,
-                candidate=candidate,
-            ),
-        )
-        if proposal.has_changes:
-            revision = self._apply_parser_proposal_revision(
-                session_id,
-                organization_id,
-                request.expected_revision_id,
-                proposal,
-                "Applied supported facts from natural-language intake",
-            )
-        else:
-            revision = self.repository.get_current_revision(session_id, organization_id)
-        evaluation = self.evaluate(session_id, organization_id, EvaluateRequest())
-        return TextIntakeResponse(
-            message=message,
-            proposal=proposal,
-            revision=revision,
-            evaluation=evaluation,
-        )
+        # Existing URL/DTO retained; this pre-enrichment external interpretation
+        # path is retired before Message, provider, proposal or State mutation.
+        from .kb2_runtime import RetiredKnowledgeContract
+
+        raise RetiredKnowledgeContract("External pre-enrichment text intake is retired")
 
     def create_iterative_edit(
         self,
@@ -539,8 +513,9 @@ class RuntimeService:
         self._assert_artifact_pins(session)
         if session.current_revision_id != request.expected_revision_id:
             raise StaleRevisionError("Current revision changed before iterative edit")
-        if self._text_understanding_provider is None:
-            raise TextUnderstandingUnavailableError("Text understanding is unavailable")
+        self._require_image_edit_source(session_id, organization_id)
+        if self._image_edit_understanding_provider is None:
+            raise TextUnderstandingUnavailableError("Image edit understanding is unavailable")
         message = self.create_message(session_id, organization_id, request.content)
         try:
             edit = self.repository.create_iterative_edit(
@@ -570,17 +545,35 @@ class RuntimeService:
         session = self.repository.get_design_session(session_id, organization_id)
         if session.current_revision_id != request.expected_revision_id:
             raise StaleRevisionError("Current revision changed before iterative edit continuation")
+        self._require_image_edit_source(session_id, organization_id, edit.source_asset_id)
+        if self._image_edit_understanding_provider is None:
+            raise TextUnderstandingUnavailableError("Image edit understanding is unavailable")
         message = self.create_message(session_id, organization_id, request.content)
         return self._apply_iterative_edit_message(
             edit, session, message, organization_id, request.expected_revision_id
         )
 
+    def _require_image_edit_source(self, session_id, organization_id, source_asset_id=None):
+        # External interpretation belongs only to an owned READY generated visual,
+        # never to raw Prompt Enrichment text or an unselected reference upload.
+        source_asset_id = source_asset_id or self.repository.get_current_visual_asset_id(
+            session_id, organization_id
+        )
+        if source_asset_id is None:
+            raise IterativeEditConflictError("A selected READY Current Visual Asset is required")
+        asset = self.repository.get_asset(session_id, source_asset_id, organization_id)
+        if asset.kind is not AssetKind.GENERATED or asset.status is not AssetStatus.READY:
+            raise IterativeEditConflictError("A selected READY Current Visual Asset is required")
+
     def _apply_iterative_edit_message(
         self, edit, session, message, organization_id: UUID, expected_revision_id: UUID
     ) -> IterativeEditResponse:
-        if self._text_understanding_provider is None:
+        self._require_image_edit_source(session.session_id, organization_id, edit.source_asset_id)
+        if self._image_edit_understanding_provider is None:
             raise TextUnderstandingUnavailableError("Text understanding is unavailable")
-        candidate = self._text_understanding_provider.understand(message.content, session.locale)
+        candidate = self._image_edit_understanding_provider.understand(
+            message.content, session.locale
+        )
         proposal = self.create_parser_proposal(
             session.session_id,
             organization_id,

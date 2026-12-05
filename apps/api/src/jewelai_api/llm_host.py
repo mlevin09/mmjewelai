@@ -62,9 +62,7 @@ class HostProfile(BaseModel):
 
 class SystemdRuntimeDriver:
     def __init__(self, registry, manifest, *, runner=subprocess.run, client=None):
-        # The same deployment registry may also contain managed vendor routes.
-        # Physical manifest/exclusivity still covers every LOCAL profile exactly.
-        registry = {key: value for key, value in registry.items() if value[0].provider != "openai"}
+        # Every allowed text profile is a physically attested private runtime.
         self.profiles = {key: HostProfile.model_validate(row) for key, row in manifest.items()}
         if set(self.profiles) != set(registry) or not self.profiles:
             raise ValueError("Host manifest must cover the exact registry")
