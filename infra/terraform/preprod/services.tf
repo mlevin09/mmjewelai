@@ -214,7 +214,7 @@ resource "google_cloud_run_v2_service" "api" {
         try(local.conversation.profiles[0].auth_mode == "bearer_env" &&
           local.conversation.profiles[0].auth_env == "ST01_QWEN_FIXED_BEARER" &&
           local.conversation.profiles[0].endpoint == "https://10.90.0.61:8443/v1/chat/completions" &&
-          local.conversation.profiles[0].approved, false)
+        local.conversation.profiles[0].approved, false)
       )
       error_message = "Fixed Qwen requires the one approved private preprod profile and retained foundation."
     }
