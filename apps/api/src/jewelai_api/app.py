@@ -352,6 +352,8 @@ def create_app(
             settings.first_turn_knowledge_release_id,
             settings.first_turn_knowledge_checksum,
         )
+    # This retained Google adapter is only used after an owned generated Current
+    # Visual exists; RuntimeService rejects pre-enrichment text-intake without a call.
     if text_understanding_provider is None and settings.text_understanding is not None:
         api_key = os.getenv("GOOGLE_GENERATIVE_LANGUAGE_API_KEY")
         if not api_key:
@@ -833,20 +835,6 @@ def create_app(
         if llm_control is None:
             raise HTTPException(503, "LLM control is disabled")
         try:
-            if any(
-                p["profile_id"] == request.profile_id and p["provider"] == "openai"
-                for p in llm_control.description["profiles"]
-            ):
-                kb = knowledge_diagnostics()
-                if (
-                    kb["status"] != "published_qualified_read"
-                    or not kb.get("configured_checksum")
-                    or kb["configured_checksum"] != kb.get("verified_checksum")
-                ):
-                    llm_control.store.rejected(
-                        operator.principal_id, request.profile_id, "knowledge_unverified"
-                    )
-                    raise HTTPException(503, "Verified published KB2 pin/checksum required")
             snapshot = llm_control.activate(
                 request.profile_id, str(request.expected_revision), operator.principal_id
             )

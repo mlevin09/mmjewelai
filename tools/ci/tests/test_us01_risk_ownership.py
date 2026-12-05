@@ -85,7 +85,7 @@ def test_named_risk_map_covers_user_journey_and_private_safety():
             path, name = target.split("::")
             # Function nodes include ALL parameters, never guessed/generated case IDs.
             assert "[" not in name
-            tree = ast.parse((ROOT / path).read_text())
+            tree = ast.parse(pr_impact.blob(ROOT, SUBJECT, path))
             assert any(isinstance(n, ast.FunctionDef) and n.name == name for n in tree.body)
     for mapping in CONFIG["ownership"]["sources"]:
         if "us01_semantic_turn" in mapping["components"]:

@@ -25,10 +25,6 @@ class LeasedModel:
             return False
         if self.controller is not None:
             try:
-                if self.config.provider == "openai":
-                    return self.controller.inspect() == dict(
-                        profile_id=None, exclusive=True, quiesced=True
-                    )
                 return self.controller.inspect() == expected_identity(self.config)
             except Exception:
                 return False
@@ -64,7 +60,7 @@ class LlmAdminControl:
     ):
         self.registry, self.controller, self.model_factory = registry, controller, model_factory
         self.description = describe_registry(registry, "disabled")
-        self.has_local = any(p["provider"] != "openai" for p in self.description["profiles"])
+        self.has_local = bool(self.description["profiles"])
         self.hash = self.description["configuration_sha256"]
         self.store = LlmControlStore(factory, environment)
         self.available = True
@@ -93,33 +89,10 @@ class LlmAdminControl:
                 observed = self.controller.inspect()
             except Exception:
                 pass  # No raw exception/response disclosure.
-        external_ready = False
-        if row["state"] == "ready" and row["registry_hash"] == self.hash and row["serving"]:
-            from .conversation_profiles import _load_registry
-
-            cfg = _load_registry(self.registry)[row["serving"]][0]
-            if cfg.provider == "openai":
-                adapter = self.model_factory(cfg)
-                try:
-                    adapter.verify_access()
-                    external_ready = (
-                        self.controller is None and not self.has_local
-                    ) or observed == dict(profile_id=None, exclusive=True, quiesced=True)
-                except Exception:
-                    pass
-                finally:
-                    adapter.close()
         profiles = []
         for p in self.description["profiles"]:
             status = "unknown"
-            if p["provider"] == "openai":
-                if row["registry_hash"] == self.hash and row["state"] != "switching":
-                    status = "stopped" if p["profile_id"] != row["serving"] else "unknown"
-                    if p["profile_id"] == row["serving"] and external_ready:
-                        status = "running"
-            elif (
-                observed and observed.get("exclusive") is True and observed.get("quiesced") is True
-            ):
+            if observed and observed.get("exclusive") is True and observed.get("quiesced") is True:
                 if observed.get("profile_id") is None:
                     status = "stopped"
                 elif (
@@ -149,13 +122,7 @@ class LlmAdminControl:
             serving_profile=serving["profile_id"] if serving else None,
             serving_provider=serving["provider"] if serving else None,
             serving_model=serving["model"] if serving else None,
-            verification=(
-                "vendor_model_access_and_activation_probe"
-                if serving and serving["provider"] == "openai"
-                else "local_controller_identity"
-                if serving
-                else "unverified"
-            ),
+            verification=("local_controller_identity" if serving else "unverified"),
         )
 
     def activate(self, profile, revision, operator):
@@ -200,9 +167,9 @@ class LlmAdminControl:
         except ValueError:
             self.store.finish(transition, False, "profile_revalidation_failed")
             return
-        if cfg is None or cfg.provider == "openai":
+        if cfg is None:
             # The DB fence has already closed admissions and drained live leases.
-            # A mixed registry still MUST stop/attest its physical local slot.
+            # Disabling still MUST stop/attest the physical local slot.
             try:
                 if self.controller is not None:
                     stopped = self.controller.apply(
@@ -217,17 +184,6 @@ class LlmAdminControl:
             except Exception:
                 self.store.finish(transition, False, "controller_reconciliation_required")
                 return
-            if cfg:
-                adapter = self.model_factory(cfg)
-                try:
-                    if adapter.config != cfg:
-                        raise ControlUnavailable("adapter_identity_mismatch")
-                    adapter.probe()
-                except Exception:
-                    self.store.finish(transition, False, "managed_model_unavailable", stopped=True)
-                    return
-                finally:
-                    adapter.close()
             self.store.finish(transition, True)
             return
         try:

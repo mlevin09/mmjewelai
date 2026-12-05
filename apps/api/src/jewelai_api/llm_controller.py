@@ -49,7 +49,7 @@ class ManagedRuntimeController:
         if observed == {"profile_id": None, "exclusive": True, "quiesced": True}:
             return observed
         if any(
-            approved and config.provider != "openai" and observed == expected_identity(config)
+            approved and observed == expected_identity(config)
             for config, approved in self.registry.values()
         ):
             return observed
@@ -164,7 +164,7 @@ class ManagedRuntimeController:
             config = None
             if profile_id is not None:
                 config, approved = self.registry[profile_id]
-                if not approved or config.provider == "openai":
+                if not approved:
                     raise ControllerUnavailable("unapproved_profile")
             # Durable intent before effects. A crash always repeats stop/verify first.
             self._save({**identity, "complete": False})

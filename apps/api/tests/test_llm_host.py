@@ -661,23 +661,20 @@ def test_controlled_gateway_first_turn_truthful_state_reply_and_reload(
 
 
 def test_shared_registry_keeps_exact_local_manifest_and_rejects_vendor_lifecycle(host, tmp_path):
-    from test_conversation_openai import profile
-
-    raw = json.dumps([*json.loads(host.raw), profile()])
-    driver = SystemdRuntimeDriver(
-        _load_registry(raw),
-        {"model-a": host.profile},
-        runner=host.driver.runner,
-        client=host.driver.client,
+    raw = json.dumps(
+        [
+            *json.loads(host.raw),
+            dict(
+                engine="openai", approved=True, profile_id="retired", model="gpt-4o-mini-2024-07-18"
+            ),
+        ]
     )
-    driver.proc, driver.cgroups = host.driver.proc, host.driver.cgroups
-    controller = ManagedRuntimeController(
-        raw, driver, tmp_path / "mixed.json", environment="preprod"
-    )
-    assert set(driver.registry) == {"model-a"}
-    with pytest.raises(ControllerUnavailable, match="unapproved_profile"):
-        controller.apply("preprod", 1, str(uuid4()), "openai-mini", controller.registry_hash)
+    with pytest.raises(ValueError, match="Invalid conversational registry"):
+        _load_registry(raw)
     assert not host.events
+    controller = ManagedRuntimeController(
+        host.raw, host.driver, tmp_path / "local.json", environment="preprod"
+    )
     assert controller.apply(
         "preprod", 2, str(uuid4()), "model-a", controller.registry_hash
     ) == expected_identity(host.config)
