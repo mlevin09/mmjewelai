@@ -1,14 +1,4 @@
 {
   "active_profile": "disabled",
-  "profiles": [
-    {
-      "engine": "openai",
-      "approved": true,
-      "profile_id": "openai_gpt4o_mini",
-      "model": "gpt-4o-mini-2024-07-18",
-      "timeout_seconds": 18,
-      "max_tokens": 1024,
-      "reply_max_tokens": 512
-    }
-  ]
+  "profiles": []
 }
