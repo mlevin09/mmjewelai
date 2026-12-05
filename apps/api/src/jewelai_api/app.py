@@ -374,6 +374,15 @@ def create_app(
         conversation_model = compose_conversation_model(settings.conversation)
 
     llm_control = None
+    fixed_profile = os.getenv("LLM_FIXED_PROFILE_JSON")
+    if fixed_profile and (
+        not settings.llm_control_enabled
+        or settings.conversation is not None
+        or conversation_model is not None
+        or settings.llm_controller_endpoint is not None
+        or llm_runtime_controller is not None
+    ):
+        raise ValueError("Fixed Qwen requires shared control without another runtime authority")
     if settings.llm_control_enabled:
         from .llm_admin import LlmAdminControl
         from .llm_controller import HttpsRuntimeController
@@ -382,8 +391,19 @@ def create_app(
             llm_runtime_controller = HttpsRuntimeController(
                 settings.llm_controller_endpoint, settings.llm_controller_endpoint
             )
+        fixed = None
+        if fixed_profile:
+            from .llm_fixed import FixedProfile
+
+            fixed = FixedProfile.load(
+                settings.llm_registry_json, fixed_profile, environment=settings.environment
+            )
         llm_control = LlmAdminControl(
-            factory, settings.environment, settings.llm_registry_json, llm_runtime_controller
+            factory,
+            settings.environment,
+            settings.llm_registry_json,
+            llm_runtime_controller,
+            fixed=fixed,
         )
 
     service = RuntimeService(
@@ -418,7 +438,11 @@ def create_app(
                 except TimeoutError:
                     pass
 
-        task = asyncio.create_task(reconcile()) if llm_control and llm_control.available else None
+        task = (
+            asyncio.create_task(reconcile())
+            if llm_control and llm_control.available and not llm_control.fixed
+            else None
+        )
         try:
             yield
         finally:
@@ -796,6 +820,12 @@ def create_app(
         from .conversation_profiles import describe_registry
 
         if llm_control:
+            if llm_control.fixed:
+                try:
+                    llm_control.fixed.verify_transport()
+                    response.headers["X-JewelAI-Fixed-Transport"] = llm_control.fixed.binding_hash
+                except ControlUnavailable:
+                    response.headers["X-JewelAI-Fixed-Transport"] = "unverified"
             try:
                 llm = llm_control.snapshot()
             except (ControlUnavailable, SQLAlchemyError):

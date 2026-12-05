@@ -168,6 +168,16 @@ jobs:
       - name: Create exact Terraform plan
         id: terraform_plan
         run: |
+          test -r infra/terraform/preprod/qwen-foundation.auto.tfvars.json
+          jq -e 'keys == ["prepare_qwen_private_route"] and (.prepare_qwen_private_route | type == "boolean")' \
+            infra/terraform/preprod/qwen-foundation.auto.tfvars.json >/dev/null
+          foundation_flags_sha256="$(sha256sum infra/terraform/preprod/qwen-foundation.auto.tfvars.json)"
+          foundation_flags_sha256="${foundation_flags_sha256%% *}"
+          fixed_qwen_flags_sha256=absent
+          if test -f infra/terraform/preprod/qwen-fixed.auto.tfvars.json; then
+            fixed_qwen_flags_sha256="$(sha256sum infra/terraform/preprod/qwen-fixed.auto.tfvars.json)"
+            fixed_qwen_flags_sha256="${fixed_qwen_flags_sha256%% *}"
+          fi
           terraform -chdir=infra/terraform/preprod init -input=false \
             -backend-config="bucket=${STATE_BUCKET}" \
             -backend-config="prefix=preprod/platform"
@@ -188,6 +198,7 @@ jobs:
             "${TF_VAR_google_generative_language_allowed_models}" \
             "${TF_VAR_google_generative_language_secret_id}" "${TF_VAR_api_image}" \
             "${TF_VAR_worker_image}" "${TF_VAR_web_image}" \
+            "${foundation_flags_sha256}" "${fixed_qwen_flags_sha256}" \
             | sha256sum | cut -d ' ' -f 1)"
           plan_object="gs://${STATE_BUCKET}/deployment-plans/preprod/${GITHUB_REPOSITORY_ID}/${GITHUB_RUN_ID}/${GITHUB_RUN_ATTEMPT}/${GITHUB_SHA}/preprod.tfplan"
           gcloud storage cp --if-generation-match=0 \
@@ -277,6 +288,16 @@ jobs:
           gcloud storage cp "${EXPECTED_PLAN_OBJECT}" infra/terraform/preprod/preprod.tfplan
           actual_plan_sha256="$(sha256sum infra/terraform/preprod/preprod.tfplan | cut -d ' ' -f 1)"
           test "${actual_plan_sha256}" = "${EXPECTED_PLAN_SHA256}"
+          test -r infra/terraform/preprod/qwen-foundation.auto.tfvars.json
+          jq -e 'keys == ["prepare_qwen_private_route"] and (.prepare_qwen_private_route | type == "boolean")' \
+            infra/terraform/preprod/qwen-foundation.auto.tfvars.json >/dev/null
+          foundation_flags_sha256="$(sha256sum infra/terraform/preprod/qwen-foundation.auto.tfvars.json)"
+          foundation_flags_sha256="${foundation_flags_sha256%% *}"
+          fixed_qwen_flags_sha256=absent
+          if test -f infra/terraform/preprod/qwen-fixed.auto.tfvars.json; then
+            fixed_qwen_flags_sha256="$(sha256sum infra/terraform/preprod/qwen-fixed.auto.tfvars.json)"
+            fixed_qwen_flags_sha256="${fixed_qwen_flags_sha256%% *}"
+          fi
           actual_deployment_config_sha256="$(printf '%s\0' \
             "${PROJECT_ID}" "${REGION}" "${REPOSITORY}" "${STATE_BUCKET}" \
             "${TF_VAR_asset_bucket_name}" \
@@ -290,6 +311,7 @@ jobs:
             "${TF_VAR_google_generative_language_allowed_models}" \
             "${TF_VAR_google_generative_language_secret_id}" "${TF_VAR_api_image}" \
             "${TF_VAR_worker_image}" "${TF_VAR_web_image}" \
+            "${foundation_flags_sha256}" "${fixed_qwen_flags_sha256}" \
             | sha256sum | cut -d ' ' -f 1)"
           test "${actual_deployment_config_sha256}" = "${EXPECTED_DEPLOYMENT_CONFIG_SHA256}"
       - name: Apply reviewed exact Terraform plan

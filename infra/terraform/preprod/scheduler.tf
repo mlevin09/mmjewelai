@@ -40,8 +40,8 @@ resource "google_cloud_run_v2_job" "migration" {
 
       containers {
         image   = var.api_image
-        command = ["alembic"]
-        args    = ["-c", "packages/persistence/alembic.ini", "upgrade", "head"]
+        command = ["python", "-m", "jewelai_api.llm_fixed_release"]
+        args    = ["migrate"]
 
         dynamic "env" {
           for_each = local.job_database_environment

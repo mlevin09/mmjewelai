@@ -2,7 +2,8 @@
 
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
-from uuid import UUID, uuid4
+from hashlib import sha256
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
@@ -54,10 +55,10 @@ class LlmControlStore:
                 raise ControlUnavailable("control_uninitialized")
             return {c.name: getattr(row, c.name) for c in E.__table__.columns}
 
-    def _audit(self, db, row, outcome, previous=None):
+    def _audit(self, db, row, outcome, previous=None, *, audit_id=None):
         db.add(
             A(
-                audit_id=uuid4(),
+                audit_id=audit_id or uuid4(),
                 environment=self.environment,
                 operator_id=row.operator_id,
                 previous=previous,
@@ -187,8 +188,93 @@ class LlmControlStore:
             self._audit(db, row, row.state, old)
             return True
 
+    @staticmethod
+    def fixed_transition_hash(transition_id, target_hash):
+        return sha256(f"fixed-qwen-handoff/v1:{transition_id}:{target_hash}".encode()).hexdigest()
+
+    def begin_fixed_handoff(
+        self,
+        *,
+        revision,
+        source_hash,
+        target_hash,
+        target_profile,
+        operator,
+        transition_id,
+        credential_version=None,
+    ):
+        """Fence the existing authority for one protected release operation."""
+        with self.factory.begin() as db:
+            row = db.scalar(select(E).where(E.environment == self.environment).with_for_update())
+            if row is None or row.registry_hash != source_hash or row.revision != revision:
+                raise ControlConflict("stale_fixed_authority")
+            expected = "disabled" if target_profile is not None else "ready"
+            if (
+                self.environment != "preprod"
+                or row.state != expected
+                or row.claim is not None
+                or row.selected != row.serving
+                or (row.serving is None) != (expected == "disabled")
+            ):
+                raise ControlUnavailable("fixed_handoff_unavailable")
+            audit_id = None
+            if target_profile is not None:
+                if credential_version is None:
+                    raise ControlUnavailable("fixed_credential_version_required")
+                audit_id = uuid5(
+                    NAMESPACE_URL, f"jewelai:preprod:fixed-qwen-bearer:{credential_version}"
+                )
+                if db.get(A, audit_id) is not None:
+                    raise ControlConflict("fixed_credential_version_reused")
+            old = row.serving
+            row.request_revision = row.revision
+            row.revision = uuid4()
+            row.registry_hash = self.fixed_transition_hash(transition_id, target_hash)
+            row.state = "switching"
+            row.requested = target_profile
+            row.operator_id = operator
+            row.transition_id = transition_id
+            row.fence += 1
+            row.failure = None
+            row.updated_at = now()
+            self._audit(db, row, "fixed_handoff_fenced", old, audit_id=audit_id)
+            return row.revision, row.fence
+
+    def finish_fixed_handoff(
+        self, *, revision, fence, transition_id, target_hash, target_profile, operator, quiesced
+    ):
+        """Commit only after the protected release verifies physical drain and readiness."""
+        if self.environment != "preprod" or quiesced is not True:
+            raise ControlUnavailable("fixed_quiescence_unverified")
+        with self.factory.begin() as db:
+            row = db.scalar(select(E).where(E.environment == self.environment).with_for_update())
+            if (
+                row is None
+                or row.state != "switching"
+                or row.registry_hash != self.fixed_transition_hash(transition_id, target_hash)
+                or row.revision != revision
+                or row.transition_id != transition_id
+                or row.operator_id != operator
+                or row.fence != fence
+                or row.requested != target_profile
+                or row.claim is not None
+            ):
+                raise ControlConflict("stale_fixed_transition")
+            leases = select(L.lease_id).where(L.environment == self.environment)
+            if db.scalar(leases.where(L.expires_at > now()).limit(1)) is not None:
+                raise ControlUnavailable("fixed_live_leases")
+            old = row.serving
+            row.registry_hash = target_hash
+            row.selected = row.serving = target_profile
+            row.state = "ready" if target_profile else "disabled"
+            row.revision = uuid4()
+            row.updated_at = now()
+            db.execute(delete(L).where(L.environment == self.environment))
+            self._audit(db, row, "fixed_ready" if target_profile else "fixed_rollback", old)
+            return row.revision
+
     @contextmanager
-    def admission(self, registry_hash):
+    def admission(self, registry_hash, *, fixed_profile=None, can_release_fixed=None):
         lease = None
         with self.factory.begin() as db:
             row = db.scalar(select(E).where(E.environment == self.environment).with_for_update())
@@ -212,6 +298,14 @@ class LlmControlStore:
             ):
                 raise ControlUnavailable("inference_fenced")
             profile = row.serving
+            if fixed_profile is not None and (
+                row.state != "ready"
+                or profile != fixed_profile
+                or db.scalar(select(L.lease_id).where(L.environment == self.environment).limit(1))
+                is not None
+            ):
+                # An expired lease still represents uncertain physical work.
+                raise ControlUnavailable("fixed_inference_fenced")
             if profile:
                 lease = uuid4()
                 db.add(
@@ -226,7 +320,9 @@ class LlmControlStore:
         try:
             yield profile, lease
         finally:
-            if lease:
+            if lease and (
+                fixed_profile is None or (can_release_fixed is not None and can_release_fixed())
+            ):
                 with self.factory.begin() as db:
                     db.execute(delete(L).where(L.lease_id == lease))
 

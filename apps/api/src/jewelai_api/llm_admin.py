@@ -6,13 +6,15 @@ from sqlalchemy.exc import SQLAlchemyError
 from .conversation_profiles import compose_conversation_model, describe_registry, select_profile
 from .conversation_qwen import ConversationProviderError
 from .llm_controller import ControllerLoadFailed, expected_identity
+from .llm_fixed import FixedTransportOutcome
 
 
 class LeasedModel:
-    def __init__(self, model, store, lease, registry_hash, controller=None):
+    def __init__(self, model, store, lease, registry_hash, controller=None, *, outcome=None):
         self.model, self.store, self.lease, self.registry_hash = model, store, lease, registry_hash
         self.config = model.config
         self.controller = controller
+        self.outcome = outcome
         if hasattr(model, "bind_runtime"):
             row = store.read()
             model.bind_runtime(store.environment, row["fence"], registry_hash)
@@ -31,7 +33,7 @@ class LeasedModel:
         return True
 
     def _call(self, method, context, **kwargs):
-        if not self._verified():
+        if (self.outcome is not None and not self.outcome.settled) or not self._verified():
             raise ConversationProviderError("runtime_fenced")
         result = getattr(self.model, method)(context, **kwargs)
         if not self._verified():
@@ -57,16 +59,20 @@ class LlmAdminControl:
         controller=None,
         *,
         model_factory=compose_conversation_model,
+        fixed=None,
     ):
         self.registry, self.controller, self.model_factory = registry, controller, model_factory
         self.description = describe_registry(registry, "disabled")
         self.has_local = bool(self.description["profiles"])
-        self.hash = self.description["configuration_sha256"]
+        self.fixed = fixed
+        self.fixed_profile = fixed.config.profile_id if fixed else None
+        self.hash = fixed.binding_hash if fixed else self.description["configuration_sha256"]
         self.store = LlmControlStore(factory, environment)
         self.available = True
         try:
-            self.store.initialize(self.hash)
-        except SQLAlchemyError:
+            if not fixed:
+                self.store.initialize(self.hash)
+        except (ControlUnavailable, SQLAlchemyError):
             self.available = False  # Missing migration: unrelated Studio stays usable.
 
     def _read(self):
@@ -77,7 +83,11 @@ class LlmAdminControl:
     def configured(self):
         try:
             r = self._read()
-            return r["state"] == "ready" and r["registry_hash"] == self.hash
+            return (
+                r["state"] == "ready"
+                and r["registry_hash"] == self.hash
+                and (self.fixed is None or r["serving"] == self.fixed_profile)
+            )
         except (ControlUnavailable, SQLAlchemyError):
             return False
 
@@ -126,6 +136,8 @@ class LlmAdminControl:
         )
 
     def activate(self, profile, revision, operator):
+        if self.fixed:
+            raise ControlUnavailable("fixed_profile_has_no_switch_authority")
         selected = None if profile == "disabled" else profile
         self._read()
         try:
@@ -153,7 +165,7 @@ class LlmAdminControl:
         return self.snapshot()
 
     def advance(self):
-        if not self.available or (self.has_local and self.controller is None):
+        if self.fixed or not self.available or (self.has_local and self.controller is None):
             return
         transition = self.store.claim(self.hash)
         if not transition:
@@ -224,11 +236,16 @@ class LlmAdminControl:
             existing = None
         if existing and existing.get("reply") is not None:
             return execute(service, sid, oid, request, None)
-        with self.store.admission(self.hash) as (profile, lease):
+        outcome = FixedTransportOutcome() if self.fixed else None
+        with self.store.admission(
+            self.hash,
+            fixed_profile=self.fixed_profile,
+            can_release_fixed=outcome.can_release if outcome else None,
+        ) as (profile, lease):
             model = None
             if profile:
                 config = select_profile(self.registry, profile)
-                adapter = self.model_factory(config)
+                adapter = self.fixed.adapter(outcome) if self.fixed else self.model_factory(config)
                 if adapter.config != config:
                     raise ControlUnavailable("adapter_identity_mismatch")
                 model = LeasedModel(
@@ -237,6 +254,7 @@ class LlmAdminControl:
                     lease,
                     self.hash,
                     self.controller,
+                    outcome=outcome,
                 )
             elif existing and existing["input"]["model_runtime"].get("model") is not None:
                 from jewelai_persistence import StaleRevisionError
@@ -250,14 +268,21 @@ class LlmAdminControl:
 
     def run_clarification(self, rounds, sid, oid, request):
         """ST-02 admission uses the same fenced runtime, never first-turn replay exemption."""
-        with self.store.admission(self.hash) as (profile, lease):
+        outcome = FixedTransportOutcome() if self.fixed else None
+        with self.store.admission(
+            self.hash,
+            fixed_profile=self.fixed_profile,
+            can_release_fixed=outcome.can_release if outcome else None,
+        ) as (profile, lease):
             model = None
             if profile:
                 config = select_profile(self.registry, profile)
-                adapter = self.model_factory(config)
+                adapter = self.fixed.adapter(outcome) if self.fixed else self.model_factory(config)
                 if adapter.config != config:
                     raise ControlUnavailable("adapter_identity_mismatch")
-                model = LeasedModel(adapter, self.store, lease, self.hash, self.controller)
+                model = LeasedModel(
+                    adapter, self.store, lease, self.hash, self.controller, outcome=outcome
+                )
             try:
                 return rounds.post(sid, oid, request, model)
             finally:
