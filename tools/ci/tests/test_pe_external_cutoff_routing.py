@@ -31,9 +31,10 @@ def local(monkeypatch):
 
 
 def test_cutoff_exact_source_and_later_base_keep_real_guards(local):
-    for base in (BASE, CUT):
+    accepted = "e16b8da5979b28c61d6317779ce0d32e79afc2b9"
+    for base in (BASE, accepted):
         variants, receipt, errors = pr_impact.active_surface(
-            ROOT, [PATH], CONFIG, source_sha=CUT, merge_base=base
+            ROOT, [PATH], CONFIG, source_sha=accepted, merge_base=base
         )
         assert not errors and receipt["status"] == "VERIFIED_SOURCE"
         assert receipt["reviewed_transition"] == "pe-internal-text-source-cutoff-1.0.0"
@@ -45,17 +46,18 @@ def test_cutoff_exact_source_and_later_base_keep_real_guards(local):
 
 
 def test_cutoff_additional_control_pin_or_core_drift_blocks_all_substitutions(local, monkeypatch):
+    accepted = "e16b8da5979b28c61d6317779ce0d32e79afc2b9"
     for path in (PATH, "apps/api/src/jewelai_api/semantic_kb2.py"):
 
         def drift(root, revision, filename, changed=path):
             value = local(root, revision, filename)
-            if revision == CUT and filename == changed:
+            if revision == accepted and filename == changed:
                 value += "\ndef unreviewed_change():\n    return True\n"
             return value
 
         monkeypatch.setattr(pr_impact, "blob", drift)
         variants, receipt, errors = pr_impact.active_surface(
-            ROOT, [PATH], CONFIG, source_sha=CUT, merge_base=BASE
+            ROOT, [PATH], CONFIG, source_sha=accepted, merge_base=BASE
         )
         assert errors and not variants and receipt["status"] == "BLOCKED"
         assert receipt["component_substitutions"] == {}

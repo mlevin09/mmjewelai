@@ -1,0 +1,331 @@
+import hashlib
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from uuid import uuid4
+
+import certifi
+import httpx
+import pytest
+from jewelai_persistence import create_session_factory
+from jewelai_persistence.llm_control import ControlUnavailable, LlmControlStore
+from llm_profile_fixtures import profiles
+
+from jewelai_api.llm_admin import LlmAdminControl
+from jewelai_api.llm_fixed import BEARER_ENV, STARTUP_HASH, FixedProfile
+from jewelai_api.llm_fixed_release import ReleaseReceipt, execute
+
+
+def configured_fixed(monkeypatch, tmp_path):
+    registry = json.dumps(
+        [
+            {
+                **profiles()[0],
+                "endpoint": "https://10.90.0.61:8443/v1/chat/completions",
+                "auth_mode": "bearer_env",
+                "auth_env": BEARER_ENV,
+            }
+        ]
+    )
+    ca = tmp_path / "dedicated-ca.pem"
+    cert = Path(certifi.where()).read_bytes().split(b"-----BEGIN CERTIFICATE-----", 1)[1]
+    ca.write_bytes(
+        b"-----BEGIN CERTIFICATE-----"
+        + cert.split(b"-----END CERTIFICATE-----", 1)[0]
+        + b"-----END CERTIFICATE-----\n"
+    )
+    raw = dict(
+        profile_id="model-a",
+        epoch=str(uuid4()),
+        credential_version="7",
+        host_sha256="a" * 64,
+        ca_sha256=hashlib.sha256(ca.read_bytes()).hexdigest(),
+    )
+    monkeypatch.setenv("ST01_CONVERSATION_ACTIVE_PROFILE", "disabled")
+    monkeypatch.setenv("ST01_QWEN_FIXED_BEARER", "synthetic-fixed-auth-only")
+    monkeypatch.setenv("LLM_RUNTIME_CA_FILE", str(ca))
+    monkeypatch.setenv("ST01_QWEN_FIXED_BEARER_VERSION", "7")
+    return registry, raw, FixedProfile.load(registry, json.dumps(raw), environment="preprod")
+
+
+def test_fixed_requires_exact_binding_and_shared_selector(monkeypatch, tmp_path):
+    registry, raw, fixed = configured_fixed(monkeypatch, tmp_path)
+    assert fixed.config.profile_id == "model-a"
+    assert fixed.tls_context().check_hostname
+    wrong = {**raw, "ca_sha256": "0" * 64}
+    with pytest.raises(ValueError, match="CA pin mismatch"):
+        FixedProfile.load(registry, json.dumps(wrong), environment="preprod")
+    with pytest.raises(ValueError, match="disabled preprod"):
+        FixedProfile.load(registry, json.dumps(raw), environment="production")
+    monkeypatch.setenv("ST01_QWEN_FIXED_BEARER_VERSION", "8")
+    with pytest.raises(ValueError, match="pinned API credential"):
+        FixedProfile.load(registry, json.dumps(raw), environment="preprod")
+
+
+def test_fixed_cannot_switch_and_stale_authority_preserves_replay(engine, monkeypatch, tmp_path):
+    registry, _, fixed = configured_fixed(monkeypatch, tmp_path)
+    factory = create_session_factory(engine)
+    store = LlmControlStore(factory, "preprod")
+    store.initialize(STARTUP_HASH)
+    before = store.read()
+    admin = LlmAdminControl(factory, "preprod", registry, fixed=fixed)
+    assert store.read() == before
+    admin.advance()
+    with pytest.raises(ControlUnavailable, match="no_switch_authority"):
+        admin.activate("model-a", str(before["revision"]), uuid4())
+
+    invoke_with_no_adapter = []
+    receipt = {"reply": {"retained": True}, "input": {"model_runtime": {"model": "original"}}}
+    service = SimpleNamespace(
+        repository=SimpleNamespace(get_initial_conversation_turn=lambda *_: receipt),
+    )
+    ids = [uuid4(), uuid4(), uuid4()]
+    assert (
+        admin.run_turn(service, *ids, lambda *args: invoke_with_no_adapter.append(args[-1])) is None
+    )
+    assert invoke_with_no_adapter == [None]
+    receipt["reply"] = None
+    with pytest.raises(ControlUnavailable, match="inference_fenced"):
+        admin.run_turn(
+            service, *ids, lambda *_: pytest.fail("pending original runtime was bypassed")
+        )
+    assert receipt["input"]["model_runtime"] == {"model": "original"}
+    assert store.read() == before
+
+
+def test_protected_release_requires_api_transport_and_drain_evidence(engine, monkeypatch, tmp_path):
+    _, _, fixed = configured_fixed(monkeypatch, tmp_path)
+    store = LlmControlStore(create_session_factory(engine), "preprod")
+    initial = store.initialize(STARTUP_HASH)
+    fence = ReleaseReceipt(
+        operation="activate",
+        phase="fence",
+        operator=uuid4(),
+        revision=initial["revision"],
+        transition=uuid4(),
+        binding_sha256=fixed.binding_hash,
+        host_sha256=fixed.host_sha256,
+    )
+    started = execute(store, fixed, fence)
+    candidate = fence.model_copy(
+        update={
+            "phase": "finish",
+            "revision": store.read()["revision"],
+            "expected_fence": started["fence"],
+        }
+    )
+    monkeypatch.setattr(
+        FixedProfile, "verify_transport", lambda self: pytest.fail("unverified release reached VM")
+    )
+    with pytest.raises(ValueError, match="pending receipt evidence"):
+        execute(store, fixed, candidate)
+    assert store.read()["state"] == "switching"
+    approved = candidate.model_copy(
+        update={
+            "physical_quiescence_verified": True,
+            "prior_route_isolated": True,
+            "pending_receipts_reviewed": True,
+            "endpoint_policy_verified": True,
+            "workload_transport_sha256": fixed.binding_hash,
+        }
+    )
+    execute(store, fixed, approved)
+    assert store.read()["state"] == "ready"
+
+
+def test_fixed_transport_proof_uses_only_authenticated_model_metadata(monkeypatch, tmp_path):
+    registry, raw, fixed = configured_fixed(monkeypatch, tmp_path)
+    release_binding = FixedProfile.load(
+        registry,
+        json.dumps(raw),
+        environment="preprod",
+        runtime=False,
+        environ={"ST01_CONVERSATION_ACTIVE_PROFILE": "disabled"},
+    )
+    assert release_binding.binding_hash == fixed.binding_hash
+    with pytest.raises(ValueError, match="only to the API workload"):
+        release_binding.tls_context()
+    requests = []
+    model_id = fixed.config.model
+
+    def upstream(request):
+        assert request.method == "GET" and request.url.path == "/v1/models"
+        assert request.url.scheme == "https" and request.url.host == "10.90.0.61"
+        requests.append(request.headers.get("authorization"))
+        if requests[-1] is None:
+            return httpx.Response(401)
+        return httpx.Response(200, json={"data": [{"id": model_id}]})
+
+    monkeypatch.setattr(
+        FixedProfile, "client", lambda self: httpx.Client(transport=httpx.MockTransport(upstream))
+    )
+    fixed.verify_transport()
+    assert len(requests) == 2 and requests[0] is None and requests[1].startswith("Bearer ")
+    model_id = "mismatched"
+    with pytest.raises(ControlUnavailable, match="fixed_serving_identity_mismatch"):
+        fixed.verify_transport()
+
+
+def exercise_fixed_transport_settlement(engine, monkeypatch, tmp_path, *, lost):
+    from jewelai_persistence.models import LlmInferenceLeaseRow
+    from sqlalchemy import select
+
+    from jewelai_api.conversation_qwen import ConversationProviderError, QwenConversationAdapter
+
+    registry, _, fixed = configured_fixed(monkeypatch, tmp_path)
+    factory = create_session_factory(engine)
+    store = LlmControlStore(factory, "preprod")
+    operator, transition = uuid4(), uuid4()
+    initial = store.initialize(STARTUP_HASH)
+    rev, fence = store.begin_fixed_handoff(
+        revision=initial["revision"],
+        source_hash=STARTUP_HASH,
+        target_hash=fixed.binding_hash,
+        target_profile=fixed.config.profile_id,
+        operator=operator,
+        transition_id=transition,
+        credential_version=fixed.credential_version,
+    )
+    store.finish_fixed_handoff(
+        revision=rev,
+        fence=fence,
+        transition_id=transition,
+        target_hash=fixed.binding_hash,
+        target_profile=fixed.config.profile_id,
+        operator=operator,
+        quiesced=True,
+    )
+    sent = []
+
+    def upstream(request):
+        assert request.method == "POST"
+        sent.append(request.url.path)
+        if lost:
+            raise httpx.ReadTimeout("lost nonstreaming acknowledgement", request=request)
+        return httpx.Response(
+            200,
+            json={
+                "model": fixed.config.model,
+                "choices": [{"finish_reason": "stop", "message": {"content": "{}"}}],
+            },
+        )
+
+    monkeypatch.setattr(
+        FixedProfile, "client", lambda self: httpx.Client(transport=httpx.MockTransport(upstream))
+    )
+    monkeypatch.setattr(
+        QwenConversationAdapter,
+        "interpret",
+        lambda self, context: self._send({"model": self.config.model, "stream": False}),
+    )
+    admin = LlmAdminControl(factory, "preprod", registry, fixed=fixed)
+    service = SimpleNamespace(
+        repository=SimpleNamespace(get_initial_conversation_turn=lambda *_: None)
+    )
+
+    def handle(_service, _sid, _oid, _request, model):
+        if not lost:
+            return model.interpret(None)
+        # The real handler is allowed to consume the provider error and deliver fallback.
+        with pytest.raises(ConversationProviderError) as timeout:
+            model.interpret(None)
+        assert timeout.value.code == "upstream_timeout"
+        with pytest.raises(ConversationProviderError) as gated:
+            model.interpret(None)
+        assert gated.value.code == "runtime_fenced"
+        return "retained fallback"
+
+    result = admin.run_turn(service, uuid4(), uuid4(), object(), handle)
+    with factory() as db:
+        leases = db.scalars(select(LlmInferenceLeaseRow)).all()
+        assert len(leases) == int(lost)
+    assert sent == ["/v1/chat/completions"]
+    if lost:
+        assert result == "retained fallback"
+        with pytest.raises(ControlUnavailable, match="fixed_inference_fenced"):
+            admin.run_turn(service, uuid4(), uuid4(), object(), handle)
+        with pytest.raises(ControlUnavailable, match="inference_fenced"):
+            with store.admission(STARTUP_HASH):
+                pytest.fail("stale admission accepted after the lost acknowledgement")
+        assert len(sent) == 1
+    else:
+        assert result == {}
+
+
+@pytest.mark.parametrize("lost", [False, True])
+def test_fixed_transport_settlement(engine, monkeypatch, tmp_path, lost):
+    exercise_fixed_transport_settlement(engine, monkeypatch, tmp_path, lost=lost)
+
+
+def test_release_receipt_needs_independent_mounts_and_matching_actor(monkeypatch, tmp_path):
+    from jewelai_api import llm_fixed_release
+
+    approved_actor, other_actor = uuid4(), uuid4()
+    receipt_pin, operator_pin = tmp_path / "receipt", tmp_path / "operators"
+    monkeypatch.setattr(llm_fixed_release, "RECEIPT_PIN", receipt_pin)
+    monkeypatch.setattr(llm_fixed_release, "OPERATORS_PIN", operator_pin)
+
+    def make_receipt(actor):
+        return (
+            ReleaseReceipt(
+                operation="activate",
+                phase="fence",
+                operator=actor,
+                revision=uuid4(),
+                transition=uuid4(),
+                binding_sha256="a" * 64,
+                host_sha256="b" * 64,
+            )
+            .model_dump_json()
+            .encode()
+        )
+
+    def bind_operators(*operators):
+        setting = json.dumps([str(actor) for actor in operators], separators=(",", ":"))
+        monkeypatch.setenv("LLM_PLATFORM_OPERATOR_IDS_JSON", setting)
+        return hashlib.sha256(setting.encode()).hexdigest()
+
+    approved = make_receipt(approved_actor)
+    impostor_receipt = make_receipt(other_actor)
+    approved_digest = hashlib.sha256(approved).hexdigest()
+    approved_operators = bind_operators(approved_actor)
+    monkeypatch.setenv("LLM_FIXED_RELEASE_AUTHORIZATION_SHA256", approved_digest)
+    with pytest.raises(ValueError, match="pin is unavailable"):
+        llm_fixed_release.load_receipt(approved)
+
+    receipt_pin.write_text(approved_digest)
+    with pytest.raises(ValueError, match="pin is unavailable"):
+        llm_fixed_release.load_receipt(approved)
+    operator_pin.write_text(approved_operators + "\n")
+    assert llm_fixed_release.load_receipt(approved).operator == approved_actor
+
+    bind_operators(other_actor)
+    monkeypatch.setenv(
+        "LLM_FIXED_RELEASE_AUTHORIZATION_SHA256", hashlib.sha256(impostor_receipt).hexdigest()
+    )
+    with pytest.raises(ValueError, match="authorize the exact receipt"):
+        llm_fixed_release.load_receipt(impostor_receipt)
+    with pytest.raises(ValueError, match="independently protected pin"):
+        llm_fixed_release.load_receipt(approved)
+    bind_operators(approved_actor, other_actor)
+    with pytest.raises(ValueError, match="independently protected pin"):
+        llm_fixed_release.load_receipt(approved)
+
+    bind_operators(approved_actor)
+    receipt_pin.write_text(hashlib.sha256(impostor_receipt).hexdigest())
+    with pytest.raises(ValueError, match="authenticated platform release actor required"):
+        llm_fixed_release.load_receipt(impostor_receipt)
+
+
+def test_release_rejects_database_endpoint_overrides():
+    from jewelai_api.llm_fixed_release import DATABASE_SOCKET, canonical_database_url
+
+    normal = f"postgresql+psycopg://jewelai_app:fixture@/jewelai?host={DATABASE_SOCKET}"
+    assert canonical_database_url(normal) == normal
+    for replacement in (
+        normal.replace("mmjewellai-preprod", "mmjewellai-production"),
+        normal.replace("@/jewelai", "@192.0.2.2/jewelai"),
+        normal + "&options=unverified",
+    ):
+        with pytest.raises(ValueError, match="Canonical preprod Cloud SQL socket required"):
+            canonical_database_url(replacement)

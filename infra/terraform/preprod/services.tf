@@ -1,5 +1,7 @@
 locals {
-  conversation = jsondecode(var.st01_conversation_json != "" ? var.st01_conversation_json : file("${path.module}/conversation.json"))
+  conversation = jsondecode(var.fixed_qwen != null ? var.fixed_qwen.conversation_json : (
+    var.st01_conversation_json != "" ? var.st01_conversation_json : file("${path.module}/conversation.json")
+  ))
   # Shared, preprod-only flag for ST-02 acceptance. Production has its own stack.
   st02_clarification_enabled = true
   # Existing ST-01 sessions remain outside the pilot, including on reload.
@@ -7,7 +9,7 @@ locals {
     ST02_CLARIFICATION_ENABLED               = tostring(local.st02_clarification_enabled)
     ST02_CLARIFICATION_SESSIONS_CREATED_FROM = "2026-12-03T11:19:00Z"
   }
-  api_environment = merge(local.database_env, local.qwen_environment, local.st02_environment, {
+  api_environment = merge(local.database_env, local.qwen_environment, local.st02_environment, local.fixed_qwen_environment, {
     JEWELAI_ENVIRONMENT                   = var.deployment_environment
     JEWELAI_REPOSITORY_ROOT               = "/app"
     GCP_PROJECT_ID                        = var.project_id
@@ -131,6 +133,27 @@ resource "google_cloud_run_v2_service" "api" {
       }
 
 
+      dynamic "env" {
+        for_each = var.fixed_qwen == null ? [] : [var.fixed_qwen]
+        content {
+          name = "ST01_QWEN_FIXED_BEARER"
+          value_source {
+            secret_key_ref {
+              secret  = "jewelai-preprod-qwen-fixed-bearer"
+              version = env.value.bearer_version
+            }
+          }
+        }
+      }
+
+      dynamic "volume_mounts" {
+        for_each = var.fixed_qwen == null ? [] : [var.fixed_qwen]
+        content {
+          name       = "qwen-ca"
+          mount_path = "/etc/jewelai/qwen"
+        }
+      }
+
       volume_mounts {
         name       = "cloudsql"
         mount_path = "/cloudsql"
@@ -158,6 +181,20 @@ resource "google_cloud_run_v2_service" "api" {
       }
     }
 
+    dynamic "volumes" {
+      for_each = var.fixed_qwen == null ? [] : [var.fixed_qwen]
+      content {
+        name = "qwen-ca"
+        secret {
+          secret = "jewelai-preprod-qwen-serving-ca"
+          items {
+            version = volumes.value.ca_version
+            path    = "ca.pem"
+          }
+        }
+      }
+    }
+
     volumes {
       name = "cloudsql"
       cloud_sql_instance {
@@ -167,6 +204,25 @@ resource "google_cloud_run_v2_service" "api" {
   }
 
   lifecycle {
+    precondition {
+      condition     = var.fixed_qwen == null || local.fixed_qwen_operator_bound
+      error_message = "Fixed Qwen requires exactly one existing authorized platform operator matching the protected digest."
+    }
+    precondition {
+      condition = var.fixed_qwen == null ? true : (
+        var.project_id == "mmjewellai-preprod" && var.region == "europe-west1" &&
+        var.prepare_qwen_private_route && var.llm_control_enabled &&
+        var.llm_controller_endpoint == "" && var.st01_qwen == null &&
+        var.st01_conversation_json == "" && local.conversation.active_profile == "disabled" &&
+        length(local.conversation.profiles) == 1 &&
+        try(local.conversation.profiles[0].auth_mode == "bearer_env" &&
+          local.conversation.profiles[0].auth_env == "ST01_QWEN_FIXED_BEARER" &&
+          local.conversation.profiles[0].endpoint == "https://10.90.0.61:8443/v1/chat/completions" &&
+        local.conversation.profiles[0].approved, false)
+      )
+      error_message = "Fixed Qwen requires the one approved private preprod profile and retained foundation."
+    }
+
     precondition {
       condition     = alltrue([for p in local.conversation.profiles : p.engine == "llama_cpp"])
       error_message = "Preprod Prompt Enrichment may only register internal llama.cpp profiles."

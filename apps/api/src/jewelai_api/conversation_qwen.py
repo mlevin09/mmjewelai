@@ -221,8 +221,9 @@ class QwenConversationConfig:
 
 
 class QwenConversationAdapter:
-    def __init__(self, config, *, client=None):
+    def __init__(self, config, *, client=None, transport_outcome=None):
         self.config = config
+        self.transport_outcome = transport_outcome
         self._client = client or httpx.Client(
             timeout=config.timeout_seconds,
             follow_redirects=False,
@@ -380,15 +381,25 @@ class QwenConversationAdapter:
 
     def _send(self, payload):
         try:
+            headers = {**self._headers(), **self._runtime_binding}
+            if self.transport_outcome is not None:
+                self.transport_outcome.settled = False
             with self._client.stream(
                 "POST",
                 self.config.endpoint,
                 json=payload,
-                headers={**self._headers(), **self._runtime_binding},
+                headers=headers,
                 timeout=self.config.timeout_seconds,
                 follow_redirects=False,
             ) as response:
                 if response.status_code != 200:
+                    if self.transport_outcome is not None and response.status_code in (
+                        401,
+                        403,
+                        404,
+                        429,
+                    ):
+                        self.transport_outcome.settled = True
                     code = {
                         401: "upstream_auth",
                         403: "upstream_permission",
@@ -405,6 +416,8 @@ class QwenConversationAdapter:
                     if size > self.config.max_response_bytes:
                         raise ConversationProviderError("invalid_output")
                     chunks.append(chunk)
+            if self.transport_outcome is not None:
+                self.transport_outcome.settled = True
             result = json.loads(b"".join(chunks))
             choices = result["choices"]
             if len(choices) != 1 or choices[0]["finish_reason"] != "stop":
