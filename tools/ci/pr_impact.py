@@ -244,6 +244,16 @@ def active_surface(root, changed, config, *, source_sha, merge_base):
         for item in reviewed
         if item["merge_base"] == merge_base and item["source_pair"] == vectors
     ]
+    if vectors[0] == vectors[1]:
+        # A matching merge base is insufficient for a same-core edit: it may
+        # be an unchanged or unrelated successor still on the old pinned state.
+        exact = [
+            item
+            for item in exact
+            if (extra := item.get("additional_pins", {}))
+            and additional_pin_proof(root, pins, extra, (merge_base, source_sha))
+            == {path: pin["source_pair"] for path, pin in extra.items()}
+        ]
     retained = [item for item in reviewed if vectors[0] == vectors[1] == item["source_pair"][1]]
     if not exact and len(retained) > 1:
         # Same-core successors must match the whole additional vector on
