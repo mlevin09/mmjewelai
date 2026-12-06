@@ -297,6 +297,8 @@ def test_admin_auth_http_configured_restart(engine, tmp_path):
         assert metadata_response.status_code == 200
         assert metadata_response.headers["Cache-Control"] == "no-store, private"
         metadata = metadata_response.json()
+        assert metadata["fixed_qwen_transport"] == "not_configured"
+        assert "X-JewelAI-Fixed-Transport" not in metadata_response.headers
         assert metadata["knowledge"]["verified_release_id"] == PIN
         assert metadata["knowledge"]["verified_checksum"]
         assert metadata["llm"]["serving_profile"] is None

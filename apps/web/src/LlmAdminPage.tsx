@@ -36,6 +36,34 @@ export function LlmAdminPage({ api }: { api: ApiClient }) {
   const [notice, setNotice] = useState("");
   const [confirm, setConfirm] = useState(false);
   const [needsRefresh, setNeedsRefresh] = useState(false);
+  const [transportChecking, setTransportChecking] = useState(false);
+  const [transportResult, setTransportResult] = useState("");
+
+  async function checkQwenTransport() {
+    setTransportChecking(true);
+    setTransportResult("");
+    try {
+      const result = await api.request<{ fixed_qwen_transport?: unknown }>(
+        "/v1/admin/runtime",
+        { method: "GET", cache: "no-store" },
+      );
+      setTransportResult(
+        result.fixed_qwen_transport === "verified"
+          ? "API-to-Qwen HTTPS verified. This does not activate Qwen."
+          : result.fixed_qwen_transport === "not_configured"
+            ? "Fixed Qwen transport is not configured."
+            : "API-to-Qwen HTTPS is not verified.",
+      );
+    } catch (e: unknown) {
+      setTransportResult(
+        e instanceof ApiError && (e.status === 401 || e.status === 403)
+          ? "Only authorized platform operators can check Qwen transport."
+          : "Could not check Qwen transport.",
+      );
+    } finally {
+      setTransportChecking(false);
+    }
+  }
 
   async function reload() {
     setError("");
@@ -183,6 +211,17 @@ export function LlmAdminPage({ api }: { api: ApiClient }) {
               )}
             </div>
           )}
+          <section aria-label="Qwen transport">
+            <button
+              type="button"
+              className="quiet"
+              disabled={transportChecking || busy}
+              onClick={() => void checkQwenTransport()}
+            >
+              {transportChecking ? "Checking Qwen transport…" : "Check Qwen transport"}
+            </button>
+            {transportResult && <p role="status">{transportResult}</p>}
+          </section>
           <fieldset disabled={busy || snapshot.switching}>
             <legend>Available configurations</legend>
             {snapshot.profiles.map((profile) => (
