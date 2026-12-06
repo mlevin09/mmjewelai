@@ -55,30 +55,46 @@ describe("Admin LLM selection", () => {
     ["unverified", "API-to-Qwen HTTPS is not verified."],
     ["not_configured", "Fixed Qwen transport is not configured."],
     [undefined, "API-to-Qwen HTTPS is not verified."],
-  ])("checks Qwen transport only when explicitly requested (%s)", async (status, text) => {
-    const request = vi.fn().mockResolvedValueOnce(initial).mockResolvedValueOnce({
-      fixed_qwen_transport: status,
-    });
-    mount(request);
-    expect(await screen.findByText("Qwen3-1.7B")).toBeInTheDocument();
-    expect(request).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: "Check Qwen transport" }));
-    expect(await screen.findByText(text)).toBeInTheDocument();
-    expect(request).toHaveBeenCalledTimes(2);
-    expect(request).toHaveBeenLastCalledWith("/v1/admin/runtime", {
-      method: "GET",
-      cache: "no-store",
-    });
-  });
+  ])(
+    "checks Qwen transport only when explicitly requested (%s)",
+    async (status, text) => {
+      const request = vi
+        .fn()
+        .mockResolvedValueOnce(initial)
+        .mockResolvedValueOnce({
+          fixed_qwen_transport: status,
+        });
+      mount(request);
+      expect(await screen.findByText("Qwen3-1.7B")).toBeInTheDocument();
+      expect(request).toHaveBeenCalledTimes(1);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Check Qwen transport" }),
+      );
+      expect(await screen.findByText(text)).toBeInTheDocument();
+      expect(request).toHaveBeenCalledTimes(2);
+      expect(request).toHaveBeenLastCalledWith("/v1/admin/runtime", {
+        method: "GET",
+        cache: "no-store",
+      });
+    },
+  );
 
   it("does not present a denied transport request as a successful check", async () => {
-    const request = vi.fn().mockResolvedValueOnce(initial).mockRejectedValueOnce(
-      new ApiError(403, "authorization_denied", "Forbidden"),
-    );
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(initial)
+      .mockRejectedValueOnce(
+        new ApiError(403, "authorization_denied", "Forbidden"),
+      );
     mount(request);
-    fireEvent.click(await screen.findByRole("button", { name: "Check Qwen transport" }));
-    expect(await screen.findByText("Only authorized platform operators can check Qwen transport."))
-      .toBeInTheDocument();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Check Qwen transport" }),
+    );
+    expect(
+      await screen.findByText(
+        "Only authorized platform operators can check Qwen transport.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("distinguishes configured and verified model and Knowledge identities", async () => {

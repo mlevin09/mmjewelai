@@ -218,7 +218,9 @@ export function LlmAdminPage({ api }: { api: ApiClient }) {
               disabled={transportChecking || busy}
               onClick={() => void checkQwenTransport()}
             >
-              {transportChecking ? "Checking Qwen transport…" : "Check Qwen transport"}
+              {transportChecking
+                ? "Checking Qwen transport…"
+                : "Check Qwen transport"}
             </button>
             {transportResult && <p role="status">{transportResult}</p>}
           </section>
