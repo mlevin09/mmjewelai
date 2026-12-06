@@ -233,6 +233,7 @@ def test_admin_auth_http_configured_restart(engine, tmp_path):
                 )
                 member.role = role
             assert denied.get("/v1/admin/llm").status_code == 403
+            assert denied.get("/v1/admin/runtime").status_code == 403
         denied.headers["Authorization"] = "Bearer invalid"
         assert denied.get("/v1/admin/llm").status_code == 401
     with create_session_factory(engine).begin() as db:
@@ -297,6 +298,8 @@ def test_admin_auth_http_configured_restart(engine, tmp_path):
         assert metadata_response.status_code == 200
         assert metadata_response.headers["Cache-Control"] == "no-store, private"
         metadata = metadata_response.json()
+        assert metadata["fixed_qwen_transport"] == "not_configured"
+        assert "X-JewelAI-Fixed-Transport" not in metadata_response.headers
         assert metadata["knowledge"]["verified_release_id"] == PIN
         assert metadata["knowledge"]["verified_checksum"]
         assert metadata["llm"]["serving_profile"] is None
@@ -474,3 +477,104 @@ def test_private_controller_auth_profile_only_and_bounded_failure(engine, tmp_pa
     )
     with pytest.raises(ControllerLoadFailed):
         remote.apply(**{**command, "registry_hash": a.hash})
+
+
+@pytest.mark.parametrize(
+    ("probe", "status", "expected_requests"),
+    [
+        ("exact-model", "verified", [False, True]),
+        ("different-model", "unverified", [False, True]),
+        ("anonymous-models-allowed", "unverified", [False]),
+        ("connection-lost", "unverified", [False, True]),
+    ],
+)
+def test_fixed_runtime_metadata(engine, monkeypatch, tmp_path, probe, status, expected_requests):
+    from uuid import UUID
+
+    import httpx
+    from conftest import (
+        ROOT,
+        FakeAssetAccessSigner,
+        FakeGenerationTaskPublisher,
+        FakePrivateObjectStore,
+        FakeTextUnderstandingProvider,
+        FakeTokenVerifier,
+    )
+    from fastapi.testclient import TestClient
+    from jewelai_persistence.llm_control import LlmControlStore
+    from test_llm_fixed import configured_fixed
+
+    from jewelai_api import create_app
+    from jewelai_api.llm_fixed import STARTUP_HASH, FixedProfile
+    from jewelai_api.settings import RuntimeSettings
+
+    settings = RuntimeSettings(repository_root=ROOT)
+
+    def build(config):
+        return create_app(
+            config,
+            engine=engine,
+            token_verifier=FakeTokenVerifier(),
+            asset_object_store=FakePrivateObjectStore(),
+            asset_access_signer=FakeAssetAccessSigner(),
+            generation_task_publisher=FakeGenerationTaskPublisher(),
+            text_understanding_provider=FakeTextUnderstandingProvider(),
+        )
+
+    operator = {"Authorization": "Bearer test-review-operator"}
+    with TestClient(build(settings)) as client:
+        identity = client.get("/me", headers=operator)
+        assert identity.status_code == 200
+        principal = UUID(identity.json()["principal_id"])
+
+    registry, binding, fixed = configured_fixed(monkeypatch, tmp_path)
+    monkeypatch.setenv("LLM_FIXED_PROFILE_JSON", json.dumps(binding))
+    fixed_settings = replace(
+        settings,
+        environment="preprod",
+        llm_control_enabled=True,
+        llm_registry_json=registry,
+        platform_operator_ids=(principal,),
+    )
+    metadata_calls = []
+
+    def models(request):
+        assert request.method == "GET"
+        assert str(request.url) == "https://10.90.0.61:8443/v1/models"
+        authenticated = "authorization" in request.headers
+        metadata_calls.append(authenticated)
+        if not authenticated:
+            return httpx.Response(200 if probe == "anonymous-models-allowed" else 401)
+        assert request.headers["authorization"] == "Bearer synthetic-fixed-auth-only"
+        if probe == "connection-lost":
+            raise httpx.ConnectError("synthetic transport failure", request=request)
+        model = fixed.config.model if probe == "exact-model" else "different-model"
+        return httpx.Response(200, json={"data": [{"id": model}]})
+
+    monkeypatch.setattr(
+        FixedProfile, "client", lambda self: httpx.Client(transport=httpx.MockTransport(models))
+    )
+    store = LlmControlStore(create_session_factory(engine), "preprod")
+    before = store.initialize(STARTUP_HASH)
+    with TestClient(build(fixed_settings)) as client:
+        assert client.get("/v1/admin/llm", headers=operator).status_code == 200
+        assert client.get("/v1/admin/runtime").status_code == 401
+        assert (
+            client.get(
+                "/v1/admin/runtime", headers={"Authorization": "Bearer test-ordinary-member"}
+            ).status_code
+            == 403
+        )
+        assert metadata_calls == []
+
+        response = client.get("/v1/admin/runtime", headers=operator)
+        assert response.status_code == 200
+        assert response.json()["fixed_qwen_transport"] == status
+        binding_header = fixed.binding_hash if status == "verified" else "unverified"
+        assert response.headers["X-JewelAI-Fixed-Transport"] == binding_header
+        assert response.headers["Cache-Control"] == "no-store, private"
+        assert fixed.binding_hash not in response.text
+        assert str(principal) not in response.text
+        assert "synthetic-fixed-auth-only" not in response.text
+        assert metadata_calls == expected_requests
+    assert store.read() == before

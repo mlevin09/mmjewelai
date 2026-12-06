@@ -71,7 +71,9 @@ def test_fixed_source_preserves_prior_cutoff_and_historical_vectors(source_tree)
     old_ownership, current_ownership = previous["ownership"], CONFIG["ownership"]
     for name in ("sources", "resources"):
         assert current_ownership[name][: len(old_ownership[name])] == old_ownership[name]
-    assert current_ownership["components"] == old_ownership["components"]
+    assert {
+        name: current_ownership["components"][name] for name in old_ownership["components"]
+    } == (old_ownership["components"])
     old_surface = old_ownership["active_surfaces"][0]
     new_surface = current_ownership["active_surfaces"][0]
     assert new_surface["pins"] == old_surface["pins"]
@@ -115,3 +117,34 @@ def test_same_core_successor_preserves_old_and_new_proof_and_rejects_mixed_pins(
             ROOT, changed, CONFIG, source_sha=head, merge_base=merge_base
         )
         assert errors and not variants and receipt["status"] == "BLOCKED"
+
+
+def test_operator_transport_diagnostic_owns_only_the_exact_get_boundary(source_tree, monkeypatch):
+    base = "7f18da2f00fd0aa8c7f88ee66ec84492ec2d8cce"
+    app = "apps/api/src/jewelai_api/app.py"
+    result = pr_impact.select(ROOT, [app], CONFIG, source_sha=CURRENT, merge_base=base)
+    assert not result["blocked_reasons"]
+    assert (
+        result["active_surface"]["reviewed_transition"]
+        == "preprod-fixed-qwen-operator-transport-1.0.0"
+    )
+    targets = set(result["suites"]["api"]["targets"])
+    assert "apps/api/tests/test_llm_admin_control.py::test_fixed_runtime_metadata" in targets
+    metadata_test = (
+        "apps/api/tests/test_llm_fixed.py"
+        "::test_fixed_transport_proof_uses_only_authenticated_model_metadata"
+    )
+    assert metadata_test in targets
+    assert result["needs_database"]  # Existing cross-component State safety guard.
+    assert not result["full_regression_required"]
+    assert all("::" in target for target in targets)
+
+    def drift(root, revision, path):
+        content = source_tree(root, revision, path)
+        if revision == CURRENT and path == app:
+            return content + "\nUNREVIEWED_CHANGE = True\n"
+        return content
+
+    monkeypatch.setattr(pr_impact, "blob", drift)
+    modified = pr_impact.select(ROOT, [app], CONFIG, source_sha=CURRENT, merge_base=base)
+    assert f"shared_declaration_contract_changed:{app}" in modified["blocked_reasons"]

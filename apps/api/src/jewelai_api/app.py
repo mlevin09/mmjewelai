@@ -823,13 +823,16 @@ def create_app(
         response.headers["Cache-Control"] = "no-store, private"
         from .conversation_profiles import describe_registry
 
+        fixed_qwen_transport = "not_configured"
         if llm_control:
             if llm_control.fixed:
                 try:
                     llm_control.fixed.verify_transport()
                     response.headers["X-JewelAI-Fixed-Transport"] = llm_control.fixed.binding_hash
+                    fixed_qwen_transport = "verified"
                 except ControlUnavailable:
                     response.headers["X-JewelAI-Fixed-Transport"] = "unverified"
+                    fixed_qwen_transport = "unverified"
             try:
                 llm = llm_control.snapshot()
             except (ControlUnavailable, SQLAlchemyError):
@@ -849,6 +852,7 @@ def create_app(
             "knowledge": knowledge_diagnostics(),
             "persistence_backend": engine.dialect.name,
             "control_mode": "shared" if llm_control else "startup",
+            "fixed_qwen_transport": fixed_qwen_transport,
         }
 
     @app.get("/v1/admin/llm")
