@@ -250,7 +250,7 @@ class FixedReleaseInputsTest(unittest.TestCase):
                     payload["fixed_qwen"]["conversation"]["profiles"][0][key] = value
                     release.validate(json.dumps(payload))
 
-    def test_migration_allows_only_the_fixed_default_command_and_named_pins(self):
+    def migration_change(self):
         before = {
             "template": [
                 {
@@ -262,6 +262,9 @@ class FixedReleaseInputsTest(unittest.TestCase):
                                     "image": "example.invalid/api@sha256:" + "0" * 64,
                                     "command": ["alembic"],
                                     "args": ["upgrade", "head"],
+                                    "volume_mounts": [
+                                        {"name": "cloudsql", "mount_path": "/cloudsql"}
+                                    ],
                                 }
                             ],
                         }
@@ -277,15 +280,115 @@ class FixedReleaseInputsTest(unittest.TestCase):
                 "image": self.images()["api"],
                 "command": ["python", "-I", "-m", "jewelai_api.llm_fixed_release"],
                 "args": ["migrate"],
-                "volume_mounts": [{"name": "fixed-receipt-pin"}, {"name": "fixed-operators-pin"}],
+                "volume_mounts": [
+                    {"name": "cloudsql", "mount_path": "/cloudsql"},
+                    {"name": "fixed-receipt-pin"},
+                    {"name": "fixed-operators-pin"},
+                ],
             }
         )
-        address = "google_cloud_run_v2_job.migration"
-        change = {"actions": ["update"], "before": before, "after": after, "after_unknown": {}}
+        return {
+            "address": "google_cloud_run_v2_job.migration",
+            "mode": "managed",
+            "change": {
+                "actions": ["update"],
+                "before": before,
+                "after": after,
+                "after_unknown": {},
+            },
+        }
+
+    @staticmethod
+    def first_container(resource, side):
+        template = resource["change"][side]["template"][0]
+        if resource["address"].startswith("google_cloud_run_v2_job."):
+            template = template["template"][0]
+        return template["containers"][0]
+
+    def test_migration_allows_only_the_fixed_default_command_and_named_pins(self):
+        resource = self.migration_change()
+        address, change = resource["address"], resource["change"]
         release.check_workload_change(address, change, self.images())
-        template["containers"][0]["args"] = ["fixed-handoff"]
+        self.first_container(resource, "after")["args"] = ["fixed-handoff"]
         with self.assertRaisesRegex(ValueError, "only run Alembic"):
             release.check_workload_change(address, change, self.images())
+
+    def test_fixed_cloudsql_root_mount_accepts_provider_empty_or_null_sub_path(self):
+        for resource in (self.api_change(), self.migration_change()):
+            mounts = [
+                self.first_container(resource, side)["volume_mounts"][0]
+                for side in ("before", "after")
+            ]
+            for after in ({"sub_path": None}, {}):
+                with self.subTest(workload=resource["address"], after=after):
+                    mounts[0]["sub_path"] = ""
+                    mounts[1].pop("sub_path", None)
+                    mounts[1].update(after)
+                    expected, plan = self.plan([resource])
+                    self.assertEqual(
+                        release.plan_summary(plan, expected, self.images()),
+                        [{"address": resource["address"], "actions": ["update"]}],
+                    )
+                    self.assertEqual(mounts[0]["sub_path"], "")
+                    self.assertEqual(mounts[1].get("sub_path"), None)
+
+    def test_fixed_cloudsql_root_mount_still_rejects_subdirectories_and_other_changes(self):
+        for original in (self.api_change(), self.migration_change()):
+            for field, value in (
+                ("sub_path", "different-directory"),
+                ("mount_path", "/other"),
+                ("name", "other"),
+                ("new_mount", {"name": "unexpected", "mount_path": "/unexpected"}),
+                ("unrelated_config", "/different-working-directory"),
+            ):
+                resource = deepcopy(original)
+                before = self.first_container(resource, "before")["volume_mounts"]
+                after = self.first_container(resource, "after")
+                before[0]["sub_path"] = ""
+                after["volume_mounts"][0]["sub_path"] = None
+                if field == "new_mount":
+                    after["volume_mounts"].append(value)
+                elif field == "unrelated_config":
+                    after["working_dir"] = value
+                else:
+                    after["volume_mounts"][0][field] = value
+                with self.subTest(workload=resource["address"], field=field):
+                    expected, plan = self.plan([resource])
+                    with self.assertRaisesRegex(ValueError, "unapproved Cloud Run configuration"):
+                        release.plan_summary(plan, expected, self.images())
+
+    def test_empty_sub_path_is_not_normalized_for_other_mounts_or_workloads(self):
+        for offset in ("other_name", "other_path", "worker", "observation"):
+            resource = self.api_change()
+            for side, sub_path in (("before", ""), ("after", None)):
+                container = self.first_container(resource, side)
+                mount = container["volume_mounts"][0]
+                mount["sub_path"] = sub_path
+                if offset == "other_name":
+                    mount["name"] = "unrelated"
+                elif offset == "other_path":
+                    mount["mount_path"] = "/some-other-path"
+                elif offset == "worker":
+                    # Same canonical cloudsql mount, but a different workload.
+                    container["env"] = []
+                    resource["change"][side]["template"][0]["volumes"] = [{"name": "cloudsql"}]
+            image_role = "api"
+            if offset == "worker":
+                resource["address"] = "google_cloud_run_v2_service.worker"
+                image_role = "worker"
+            elif offset == "observation":
+                self.first_container(resource, "after")["env"] = deepcopy(
+                    self.first_container(resource, "before")["env"]
+                )
+                resource["change"]["after"]["template"][0]["volumes"] = [{"name": "cloudsql"}]
+            with self.subTest(offset=offset):
+                with self.assertRaisesRegex(ValueError, "unapproved Cloud Run configuration"):
+                    release.check_workload_change(
+                        resource["address"],
+                        resource["change"],
+                        {image_role: self.images()["api"]},
+                        observe=offset == "observation",
+                    )
 
     def test_observation_inputs_accept_one_exact_preprod_principal(self):
         actor = "00000000-0000-4000-8000-000000000001"
