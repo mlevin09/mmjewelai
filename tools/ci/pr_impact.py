@@ -133,6 +133,29 @@ def test_changes(root, base, head, path, contracts, contract_components=()):
     return [path + "::" + k for k in delta], [], []
 
 
+def additional_pin_proof(root, pins, additional_pins, revisions):
+    proof = {}
+    for path, pin in additional_pins.items():
+        if (
+            path in pins
+            or Path(path).is_absolute()
+            or ".." in Path(path).parts
+            or set(pin) != {"kind", "source_pair"}
+            or pin["kind"] not in {"python", "bytes"}
+            or len(pin["source_pair"]) != 2
+            or any(not re.fullmatch(r"[0-9a-f]{64}", value) for value in pin["source_pair"])
+        ):
+            raise ValueError("invalid_reviewed_additional_pin")
+        sources = [blob(root, revision, path) for revision in revisions]
+        proof[path] = [
+            ast_hash(source)
+            if pin["kind"] == "python"
+            else hashlib.sha256(source.encode()).hexdigest()
+            for source in sources
+        ]
+    return proof
+
+
 def active_surface(root, changed, config, *, source_sha, merge_base):
     """Reviewed shipped-surface substitutions, never a fallback for unknown code.
 
@@ -222,6 +245,18 @@ def active_surface(root, changed, config, *, source_sha, merge_base):
         if item["merge_base"] == merge_base and item["source_pair"] == vectors
     ]
     retained = [item for item in reviewed if vectors[0] == vectors[1] == item["source_pair"][1]]
+    if not exact and len(retained) > 1:
+        # Same-core successors must match the whole additional vector on
+        # both sides. True duplicate, mixed, or unregistered vectors fail closed.
+        matched = []
+        for item in retained:
+            extra = item.get("additional_pins", {})
+            observed = additional_pin_proof(root, pins, extra, (merge_base, source_sha))
+            if all(pair == [extra[path]["source_pair"][1]] * 2 for path, pair in observed.items()):
+                matched.append(item)
+        if not matched:
+            errors.append("unreviewed_retained_additional_vector")
+        retained = matched
     approved = exact or retained
     primary_approved = not errors and (transition or post_cutover)
     if len(approved) > 1 or approved and primary_approved:
@@ -232,26 +267,11 @@ def active_surface(root, changed, config, *, source_sha, merge_base):
     # A later exact transition may add source boundaries and retire only its
     # current test surface. Historical vectors/receipts keep their original pins.
     additional_pins = approved[0].get("additional_pins", {}) if len(approved) == 1 else {}
-    for path, pin in additional_pins.items():
-        if (
-            path in pins
-            or Path(path).is_absolute()
-            or ".." in Path(path).parts
-            or set(pin) != {"kind", "source_pair"}
-            or pin["kind"] not in {"python", "bytes"}
-            or len(pin["source_pair"]) != 2
-            or any(not re.fullmatch(r"[0-9a-f]{64}", value) for value in pin["source_pair"])
-        ):
-            raise ValueError("invalid_reviewed_additional_pin")
-        pair = []
-        for revision in (merge_base, source_sha):
-            source = blob(root, revision, path)
-            pair.append(
-                ast_hash(source)
-                if pin["kind"] == "python"
-                else hashlib.sha256(source.encode()).hexdigest()
-            )
+    for path, pair in additional_pin_proof(
+        root, pins, additional_pins, (merge_base, source_sha)
+    ).items():
         proof[path] = pair
+        pin = additional_pins[path]
         expected = pin["source_pair"] if exact else [pin["source_pair"][1]] * 2
         if pair != expected:
             errors.append("unreviewed_active_additional_pin:" + path)

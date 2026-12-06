@@ -37,8 +37,9 @@ def source_tree(monkeypatch):
     return source
 
 
-def test_fixed_source_selects_guarded_postgres_and_keeps_full_gate(source_tree):
-    plan = pr_impact.select(ROOT, PATHS, CONFIG, source_sha=CURRENT, merge_base=BASE)
+def test_fixed_source_selects_guarded_postgres_and_keeps_full_gate():
+    historical = "27f02000740b525dc8315feb54c5ff500578fa24"
+    plan = pr_impact.select(ROOT, PATHS, CONFIG, source_sha=historical, merge_base=BASE)
     assert not plan["blocked_reasons"]
     assert plan["active_surface"]["reviewed_transition"] == "st01-st02-protected-fixed-qwen-1.0.0"
     targets = plan["suites"]["api"]["targets"]
@@ -49,9 +50,11 @@ def test_fixed_source_selects_guarded_postgres_and_keeps_full_gate(source_tree):
 
 
 @pytest.mark.parametrize("module", PATHS[-3:])
-def test_fixed_source_drift_blocks_substitutions(source_tree, monkeypatch, module):
+def test_fixed_source_drift_blocks_substitutions(monkeypatch, module):
+    historical = "27f02000740b525dc8315feb54c5ff500578fa24"
+
     def drift(root, revision, path):
-        text = source_tree(root, revision, path)
+        text = BLOBS(root, historical if revision == CURRENT else revision, path)
         if revision == CURRENT and path == module:
             text += "\nUNREVIEWED_CHANGE = True\n"
         return text
@@ -72,9 +75,43 @@ def test_fixed_source_preserves_prior_cutoff_and_historical_vectors(source_tree)
     old_surface = old_ownership["active_surfaces"][0]
     new_surface = current_ownership["active_surfaces"][0]
     assert new_surface["pins"] == old_surface["pins"]
-    assert new_surface["reviewed_transitions"][:-1] == old_surface["reviewed_transitions"]
+    assert (
+        new_surface["reviewed_transitions"][: len(old_surface["reviewed_transitions"])]
+        == old_surface["reviewed_transitions"]
+    )
     path = "apps/api/src/jewelai_api/app.py"
     args = {"source_sha": BASE, "merge_base": BASE}
     assert pr_impact.active_surface(ROOT, [path], CONFIG, **args) == pr_impact.active_surface(
         ROOT, [path], previous, **args
     )
+
+
+def test_same_core_successor_preserves_old_and_new_proof_and_rejects_mixed_pins(monkeypatch):
+    base = "3ab95b2d8eb7fdf536054bb384887fe12d6901f0"
+    head = "2b43ea81baaed88dd31a5f5c0015d4ade4d1a2c5"
+    changed = list(PATHS[-2:])
+    for revision, expected in (
+        (base, "st01-st02-protected-fixed-qwen-1.0.0"),
+        (head, "st01-st02-retired-registry-fence-1.0.0"),
+    ):
+        _, receipt, errors = pr_impact.active_surface(
+            ROOT, changed, CONFIG, source_sha=revision, merge_base=revision
+        )
+        assert not errors and receipt["reviewed_transition"] == expected
+
+    result = pr_impact.select(ROOT, changed, CONFIG, source_sha=head, merge_base=base)
+    assert not result["blocked_reasons"]
+    assert result["needs_database"] and result["full_regression_required"]
+    assert "apps/api/tests/test_llm_admin_control_postgres.py" in result["suites"]["api"]["targets"]
+
+    def mixed(root, revision, path):
+        if revision == head and path == changed[0]:
+            return BLOBS(root, base, path)
+        return BLOBS(root, revision, path)
+
+    monkeypatch.setattr(pr_impact, "blob", mixed)
+    for merge_base in (base, head):
+        variants, receipt, errors = pr_impact.active_surface(
+            ROOT, changed, CONFIG, source_sha=head, merge_base=merge_base
+        )
+        assert errors and not variants and receipt["status"] == "BLOCKED"
