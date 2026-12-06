@@ -1,0 +1,13 @@
+{
+  "environment": "preprod",
+  "profile": {
+    "engine": "llama_cpp",
+    "approved": true,
+    "model": "qwen3-1.7b-q4_k_m",
+    "runtime_build": "b12110",
+    "endpoint": "https://10.90.0.61:8443/v1/chat/completions",
+    "auth_mode": "bearer_env",
+    "auth_env": "ST01_QWEN_FIXED_BEARER",
+    "stream": false
+  }
+}

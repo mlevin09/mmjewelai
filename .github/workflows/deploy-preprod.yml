@@ -17,6 +17,10 @@ on:
         required: false
         default: false
         type: boolean
+      qwen_input_version:
+        description: Exact numeric GCP fixed-Qwen deployment-input version (empty for ordinary disabled deploys)
+        required: false
+        type: string
       rotate_fixed_receipt:
         description: Use the independently reviewed fixed Qwen receipt-mount-only plan
         required: false
@@ -48,6 +52,7 @@ env:
   OBSERVE_QWEN_AUTHORITY: ${{ github.event_name == 'workflow_dispatch' && inputs.observe_qwen_authority || false }}
   APPLY_REVIEWED_OBSERVATION: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_reviewed_observation || false }}
   ROTATE_FIXED_RECEIPT: ${{ github.event_name == 'workflow_dispatch' && inputs.rotate_fixed_receipt || false }}
+  QWEN_INPUT_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.qwen_input_version || '' }}
   DEPLOY_CONFIRM_SHA: ${{ github.event_name == 'workflow_dispatch' && inputs.confirm_sha || github.sha }}
 
 jobs:
@@ -130,11 +135,15 @@ jobs:
             ' <<<"${environment_json}" >/dev/null
           }
           verify_environment preprod
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
       - name: Prepare protected fixed Qwen inputs
         id: fixed_qwen
         env:
           FIXED_QWEN_ENABLED: ${{ vars.PREPROD_FIXED_QWEN_ENABLED }}
-          FIXED_QWEN_INPUTS: ${{ secrets.PREPROD_FIXED_QWEN_INPUTS }}
         run: |
           test ! -e infra/terraform/preprod/qwen-fixed.auto.tfvars.json
           test ! -L infra/terraform/preprod/qwen-fixed.auto.tfvars.json
@@ -142,16 +151,10 @@ jobs:
             test "${OBSERVE_QWEN_AUTHORITY}" = true
           fi
           if [[ "${OBSERVE_QWEN_AUTHORITY}" == "true" ]]; then
-            test "${GITHUB_EVENT_NAME}" = workflow_dispatch
             test "${ROTATE_FIXED_RECEIPT}" = false
           fi
-          digest="$(python3 infra/terraform/preprod/fixed_release_inputs.py prepare "${RUNNER_TEMP}/preprod-fixed-qwen.tfvars.json")"
+          digest="$(python3 infra/terraform/preprod/load_fixed_gcp_inputs.py "${RUNNER_TEMP}/preprod-fixed-qwen.tfvars.json")"
           echo "sha256=${digest}" >> "${GITHUB_OUTPUT}"
-      - uses: google-github-actions/auth@v2
-        with:
-          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
-      - uses: google-github-actions/setup-gcloud@v2
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: 1.16.4
@@ -291,7 +294,7 @@ jobs:
             "${TF_VAR_google_generative_language_allowed_models}" \
             "${TF_VAR_google_generative_language_secret_id}" "${TF_VAR_api_image}" \
             "${TF_VAR_worker_image}" "${TF_VAR_web_image}" \
-            "${foundation_flags_sha256}" "${fixed_qwen_flags_sha256}" "${rotation_review_sha256}" \
+            "${foundation_flags_sha256}" "${fixed_qwen_flags_sha256}" "${rotation_review_sha256}" "${QWEN_INPUT_VERSION}" \
             | sha256sum | cut -d ' ' -f 1)"
           plan_object="gs://${STATE_BUCKET}/deployment-plans/preprod/${GITHUB_REPOSITORY_ID}/${GITHUB_RUN_ID}/${GITHUB_RUN_ATTEMPT}/${GITHUB_SHA}/preprod.tfplan"
           gcloud storage cp --if-generation-match=0 \
@@ -388,11 +391,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
       - name: Prepare protected fixed Qwen inputs
         id: fixed_qwen
         env:
           FIXED_QWEN_ENABLED: ${{ vars.PREPROD_FIXED_QWEN_ENABLED }}
-          FIXED_QWEN_INPUTS: ${{ secrets.PREPROD_FIXED_QWEN_INPUTS }}
         run: |
           test ! -e infra/terraform/preprod/qwen-fixed.auto.tfvars.json
           test ! -L infra/terraform/preprod/qwen-fixed.auto.tfvars.json
@@ -400,16 +407,10 @@ jobs:
             test "${OBSERVE_QWEN_AUTHORITY}" = true
           fi
           if [[ "${OBSERVE_QWEN_AUTHORITY}" == "true" ]]; then
-            test "${GITHUB_EVENT_NAME}" = workflow_dispatch
             test "${ROTATE_FIXED_RECEIPT}" = false
           fi
-          digest="$(python3 infra/terraform/preprod/fixed_release_inputs.py prepare "${RUNNER_TEMP}/preprod-fixed-qwen.tfvars.json")"
+          digest="$(python3 infra/terraform/preprod/load_fixed_gcp_inputs.py "${RUNNER_TEMP}/preprod-fixed-qwen.tfvars.json")"
           echo "sha256=${digest}" >> "${GITHUB_OUTPUT}"
-      - uses: google-github-actions/auth@v2
-        with:
-          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
-      - uses: google-github-actions/setup-gcloud@v2
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: 1.16.4
@@ -458,7 +459,7 @@ jobs:
             "${TF_VAR_google_generative_language_allowed_models}" \
             "${TF_VAR_google_generative_language_secret_id}" "${TF_VAR_api_image}" \
             "${TF_VAR_worker_image}" "${TF_VAR_web_image}" \
-            "${foundation_flags_sha256}" "${fixed_qwen_flags_sha256}" "${rotation_review_sha256}" \
+            "${foundation_flags_sha256}" "${fixed_qwen_flags_sha256}" "${rotation_review_sha256}" "${QWEN_INPUT_VERSION}" \
             | sha256sum | cut -d ' ' -f 1)"
           test "${actual_deployment_config_sha256}" = "${EXPECTED_DEPLOYMENT_CONFIG_SHA256}"
       - name: Apply reviewed exact Terraform plan
