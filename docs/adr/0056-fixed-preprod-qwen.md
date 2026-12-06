@@ -19,17 +19,21 @@ Release eligibility still requires the approved operator identity, exact current
 
 ## Protected workflow inputs
 
-For the existing GitHub `preprod` environment, set `PREPROD_FIXED_QWEN_ENABLED`
-to `true` only with the environment secret `PREPROD_FIXED_QWEN_INPUTS`.
-Both are absent in the ordinary disabled lane. The protected JSON object has
-`llm_platform_operator_ids` (one verified application UUID) and `fixed_qwen`.
-The latter contains `conversation` and `binding` as JSON objects,
-`bearer_version`, `ca_version`, `release_receipt_pin_version`,
-`release_operator_pin_version` as positive decimal strings, and
-`operator_allowlist_sha256`. Secret payloads, private keys and receipt bytes
-stay in their existing protected paths. Only numeric Secret Manager references
-are supplied here. The independently mounted receipt and operator digests
-continue to authorize the migration job.
+The existing protected `preprod` workflow uses its branch-bound Google workload
+identity. Ordinary disabled releases leave `PREPROD_FIXED_QWEN_ENABLED` false
+or unset and supply no GCP input version. Fixed releases set that existing
+protected flag and dispatch with the reviewed exact SHA and a numeric
+`qwen_input_version` from the dedicated preprod Secret Manager input resource
+`jewelai-preprod-qwen-deployment-input`. A protected deployment operator must
+first verify that this resource exists and the existing preprod deployer can
+read the selected version. This workflow neither creates it nor changes IAM.
+
+The private value contains an exact release SHA, environment, mode and inputs.
+Fixed mode retains the verified singleton operator, model and host pins, and
+numeric CA, bearer, receipt and operator digest references. The nonsecret model
+profile is read from `infra/terraform/preprod/qwen-public-profile.json` at that
+exact commit. Private values and the receipt bytes stay outside Git. The
+migration job still reads the two independently mounted digest versions.
 
 Plan and apply validate, canonicalize and hash the same protected inputs.
 The fixed plan must contain the exact inputs and may update only the existing
@@ -42,6 +46,20 @@ and state operations block before the plan is uploaded. Provider-generated
 status fields are outside this configuration comparison. The review artifact lists resource actions without input
 values. This fail-closed check does not add a manual apply checkpoint or enable
 the separate exact-release qualification described in ADR 0045.
+
+### First fence after retirement of the previous serving registry
+
+If a deployment has already removed the previous provider route but the preprod
+control row still records that legacy registry as ready, the first activation
+receipt can bind its exact registry digest, serving profile and revision. The
+protected receipt must include independent prior-route isolation, physical
+quiescence and pending-receipt review. The transaction requires the matching
+legacy ready audit record, rejects any remaining lease (even an expired one),
+and moves the exact old row directly to the usual fenced switching state.
+The old profile and original acknowledgement remain in the audit history.
+A separately pinned finish still requires the real API-to-Qwen transport proof;
+the retirement fields are never accepted on finish or rollback. The ordinary
+disabled-start path retains its existing requirements.
 
 ### Lost first-phase acknowledgement
 
@@ -68,7 +86,7 @@ protected job entrypoint.
 Use the existing protected exact-SHA dispatch with `observe_qwen_authority=true`.
 For this stage only, leave `PREPROD_FIXED_QWEN_ENABLED` unset or false and store
 `observer_id` and the SHA-256 of its canonical singleton operator list
-(`operator_allowlist_sha256`) in the existing protected input secret. This does
+(`operator_allowlist_sha256`) in the reviewed numeric GCP input version for observation mode. This does
 not set the general operator list. The observer may read only the existing
 authenticated `GET /v1/admin/llm` route, which supplies the real authority revision.
 It cannot call the runtime diagnostics or activation endpoints. The API neither initializes the authority row nor starts its reconciliation loop in this mode. The product

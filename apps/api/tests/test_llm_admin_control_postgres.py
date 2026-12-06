@@ -219,3 +219,9 @@ def test_fixed_postgres_fence_recovery_is_exact_and_read_only(engine, monkeypatc
     from test_llm_fixed import exercise_fixed_fence_recovery
 
     exercise_fixed_fence_recovery(engine, monkeypatch, tmp_path)
+
+
+def test_fixed_postgres_fence_retires_drained_legacy_registry(engine, monkeypatch, tmp_path):
+    from test_llm_fixed import exercise_retired_registry_fence
+
+    exercise_retired_registry_fence(engine, monkeypatch, tmp_path)

@@ -41,6 +41,8 @@ class ReleaseReceipt(BaseModel):
     endpoint_policy_verified: Literal[True] | None = None
     workload_transport_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     pending_receipts_reviewed: Literal[True] | None = None
+    retired_registry_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    retired_profile: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_-]{0,63}$")
 
 
 def read_pin(path):
@@ -99,6 +101,20 @@ def execute(store, fixed, receipt, *, receipt_sha256=None, recover=False):
         (STARTUP_HASH, fixed.binding_hash) if activate else (fixed.binding_hash, STARTUP_HASH)
     )
     profile = fixed.config.profile_id if activate else None
+    retired = receipt.retired_profile
+    if retired is not None or receipt.retired_registry_sha256 is not None:
+        if (
+            not activate
+            or receipt.phase != "fence"
+            or retired is None
+            or receipt.retired_registry_sha256 in (None, STARTUP_HASH, target)
+            or receipt.prior_route_isolated is not True
+            or receipt.physical_quiescence_verified is not True
+            or receipt.pending_receipts_reviewed is not True
+            or receipt_sha256 is None
+        ):
+            raise ValueError("Reviewed retired registry, exact source and drain evidence required")
+        source = receipt.retired_registry_sha256
     if recover:
         if receipt.phase != "fence" or receipt_sha256 is None:
             raise ValueError("Original protected fence receipt required")
@@ -110,6 +126,7 @@ def execute(store, fixed, receipt, *, receipt_sha256=None, recover=False):
             transition_id=receipt.transition,
             credential_version=fixed.credential_version,
             receipt_sha256=receipt_sha256,
+            retired_profile=retired,
         )
         return {"revision": str(revision), "fence": fence}
     if receipt.phase == "fence":
@@ -122,6 +139,7 @@ def execute(store, fixed, receipt, *, receipt_sha256=None, recover=False):
             transition_id=receipt.transition,
             credential_version=fixed.credential_version if activate else None,
             receipt_sha256=receipt_sha256,
+            retired_profile=retired,
         )
         return {"revision": str(revision), "fence": fence}
     if (
