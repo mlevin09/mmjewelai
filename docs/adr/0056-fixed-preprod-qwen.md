@@ -42,3 +42,23 @@ and state operations block before the plan is uploaded. Provider-generated
 status fields are outside this configuration comparison. The review artifact lists resource actions without input
 values. This fail-closed check does not add a manual apply checkpoint or enable
 the separate exact-release qualification described in ADR 0045.
+
+### Lost first-phase acknowledgement
+
+For an original fence executed by the updated entrypoint, the protected migration job can run
+`recover-fixed-fence` with the original receipt bytes and both original numeric digest mounts.
+The fence transaction records a second append-only identity derived from the receipt digest.
+Recovery locks the same authority row and verifies the original revision, transition, actor,
+target, credential reservation and unambiguous audit lineage. It returns the existing revision
+and fence and makes no persistent changes. Old receipts without the digest audit record, changed
+mounts and superseded or completed transitions cannot use this command. It supplies no drain or
+transport evidence and cannot finish or cancel a transition.
+
+The protected preprod workflow can review a separate mount-only rotation by exact commit. The
+protected review binds the exact candidate SHA, the previous canonical configuration hash,
+the successful preprod run and source commit, and all three live revisions and image digests.
+The workflow checks the existing GitHub run and release tags against those pinned digests
+before planning and applying. The
+saved plan may update only the migration job's numeric receipt mount, and this workflow mode
+does not execute the migration job. Invoke the release phase separately through the already
+protected job entrypoint.

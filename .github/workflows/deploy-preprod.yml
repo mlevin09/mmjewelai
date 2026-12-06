@@ -7,6 +7,11 @@ on:
         description: Exact jewelai-v2 commit SHA selected for preproduction
         required: true
         type: string
+      rotate_fixed_receipt:
+        description: Use the independently reviewed fixed Qwen receipt-mount-only plan
+        required: false
+        default: false
+        type: boolean
       verify_external_dns_https:
         description: Require HTTPS readiness after operator-managed DNS records exist
         required: false
@@ -30,6 +35,7 @@ concurrency:
 env:
   GOOGLE_GENERATIVE_LANGUAGE_ALLOWED_MODELS: gemini-3.1-flash-lite-image,gemini-3.1-flash-image,gemini-3-pro-image
   TF_VAR_google_generative_language_allowed_models: gemini-3.1-flash-lite-image,gemini-3.1-flash-image,gemini-3-pro-image
+  ROTATE_FIXED_RECEIPT: ${{ github.event_name == 'workflow_dispatch' && inputs.rotate_fixed_receipt || false }}
   DEPLOY_CONFIRM_SHA: ${{ github.event_name == 'workflow_dispatch' && inputs.confirm_sha || github.sha }}
 
 jobs:
@@ -40,9 +46,9 @@ jobs:
     environment: preprod
     outputs:
       verify_external_dns_https: ${{ steps.deployment_request.outputs.verify_external_dns_https }}
-      api_image: ${{ steps.images.outputs.api_image }}
-      worker_image: ${{ steps.images.outputs.worker_image }}
-      web_image: ${{ steps.images.outputs.web_image }}
+      api_image: ${{ steps.rotation.outputs.api_image || steps.images.outputs.api_image }}
+      worker_image: ${{ steps.rotation.outputs.worker_image || steps.images.outputs.worker_image }}
+      web_image: ${{ steps.rotation.outputs.web_image || steps.images.outputs.web_image }}
       plan_object: ${{ steps.terraform_plan.outputs.plan_object }}
       plan_sha256: ${{ steps.terraform_plan.outputs.plan_sha256 }}
       plan_generation: ${{ steps.terraform_plan.outputs.plan_generation }}
@@ -129,9 +135,25 @@ jobs:
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: 1.16.4
+      - name: Verify reviewed fixed receipt rotation against live revisions
+        if: env.ROTATE_FIXED_RECEIPT == 'true'
+        id: rotation
+        env:
+          FIXED_ROTATION_REVIEW: ${{ vars.PREPROD_FIXED_QWEN_ROTATION_REVIEW }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          digest="$(python3 infra/terraform/preprod/prepare_fixed_receipt_rotation.py "${RUNNER_TEMP}")"
+          echo "sha256=${digest}" >> "${GITHUB_OUTPUT}"
+          for role in api worker web; do
+            image="$(jq -er --arg role "${role}" '.[$role]' "${RUNNER_TEMP}/preprod-fixed-rotation-images.json")"
+            echo "${role}_image=${image}" >> "${GITHUB_OUTPUT}"
+            echo "TF_VAR_${role}_image=${image}" >> "${GITHUB_ENV}"
+          done
       - name: Configure Artifact Registry
+        if: env.ROTATE_FIXED_RECEIPT != 'true'
         run: gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
       - name: Build and push immutable commit images
+        if: env.ROTATE_FIXED_RECEIPT != 'true'
         run: |
           registry="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}"
           docker build -f infra/docker/api.Dockerfile -t "${registry}/jewelai-api:${GITHUB_SHA}" .
@@ -142,6 +164,7 @@ jobs:
           docker push "${registry}/jewelai-web:${GITHUB_SHA}"
       - name: Resolve immutable digests
         id: images
+        if: env.ROTATE_FIXED_RECEIPT != 'true'
         run: |
           registry="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}"
           api_digest="$(gcloud artifacts docker images describe "${registry}/jewelai-api:${GITHUB_SHA}" --format='value(image_summary.digest)')"
@@ -184,6 +207,7 @@ jobs:
           foundation_flags_sha256="$(sha256sum infra/terraform/preprod/qwen-foundation.auto.tfvars.json)"
           foundation_flags_sha256="${foundation_flags_sha256%% *}"
           fixed_qwen_flags_sha256="${{ steps.fixed_qwen.outputs.sha256 }}"
+          rotation_review_sha256="${{ steps.rotation.outputs.sha256 }}"
           terraform -chdir=infra/terraform/preprod init -input=false \
             -backend-config="bucket=${STATE_BUCKET}" \
             -backend-config="prefix=preprod/platform"
@@ -199,9 +223,18 @@ jobs:
               echo "Fixed Qwen Terraform plan failed. Review the protected inputs and state." >&2
               exit 1
             fi
-            terraform -chdir=infra/terraform/preprod show -json preprod.tfplan 2>>"${RUNNER_TEMP}/preprod-fixed-plan.log" \
-              | python3 infra/terraform/preprod/fixed_release_inputs.py check-plan "${RUNNER_TEMP}/preprod-fixed-qwen.tfvars.json" \
-              > infra/terraform/preprod/preprod-terraform-plan-redacted.txt
+            if [[ "${ROTATE_FIXED_RECEIPT}" == "true" ]]; then
+              terraform -chdir=infra/terraform/preprod show -json preprod.tfplan 2>>"${RUNNER_TEMP}/preprod-fixed-plan.log" \
+                | python3 infra/terraform/preprod/check_fixed_receipt_rotation.py \
+                    --previous "${RUNNER_TEMP}/preprod-fixed-rotation-previous.json" \
+                    --proposed "${RUNNER_TEMP}/preprod-fixed-qwen.tfvars.json" \
+                    --images "${RUNNER_TEMP}/preprod-fixed-rotation-images.json" \
+                    > infra/terraform/preprod/preprod-terraform-plan-redacted.txt
+            else
+              terraform -chdir=infra/terraform/preprod show -json preprod.tfplan 2>>"${RUNNER_TEMP}/preprod-fixed-plan.log" \
+                | python3 infra/terraform/preprod/fixed_release_inputs.py check-plan "${RUNNER_TEMP}/preprod-fixed-qwen.tfvars.json" \
+                > infra/terraform/preprod/preprod-terraform-plan-redacted.txt
+            fi
           fi
           plan_sha256="$(sha256sum infra/terraform/preprod/preprod.tfplan | cut -d ' ' -f 1)"
           deployment_config_sha256="$(printf '%s\0' \
@@ -217,7 +250,7 @@ jobs:
             "${TF_VAR_google_generative_language_allowed_models}" \
             "${TF_VAR_google_generative_language_secret_id}" "${TF_VAR_api_image}" \
             "${TF_VAR_worker_image}" "${TF_VAR_web_image}" \
-            "${foundation_flags_sha256}" "${fixed_qwen_flags_sha256}" \
+            "${foundation_flags_sha256}" "${fixed_qwen_flags_sha256}" "${rotation_review_sha256}" \
             | sha256sum | cut -d ' ' -f 1)"
           plan_object="gs://${STATE_BUCKET}/deployment-plans/preprod/${GITHUB_REPOSITORY_ID}/${GITHUB_RUN_ID}/${GITHUB_RUN_ATTEMPT}/${GITHUB_SHA}/preprod.tfplan"
           gcloud storage cp --if-generation-match=0 \
@@ -235,6 +268,9 @@ jobs:
             echo "- Review artifact: \`preprod-terraform-plan-review-${GITHUB_SHA}\` (redacted text only)"
             echo "- Exact binary plan: private state-bucket object; never uploaded to GitHub artifacts"
             echo "- Plan SHA-256: \`${plan_sha256}\`"
+            if [[ "${ROTATE_FIXED_RECEIPT}" == "true" ]]; then
+              echo "- Rotation: receipt mount version only, with no migration invocation."
+            fi
             echo "- Retention: one day"
             echo "- Redacted plan output is retained for inspection; apply uses the exact generated binary plan without re-planning."
           } >> "${GITHUB_STEP_SUMMARY}"
@@ -247,7 +283,10 @@ jobs:
           retention-days: 1
       - name: Remove private fixed Qwen planning files
         if: always()
-        run: rm -f "${RUNNER_TEMP}/preprod-fixed-qwen.tfvars.json" "${RUNNER_TEMP}/preprod-fixed-plan.log"
+        run: |
+          rm -f "${RUNNER_TEMP}/preprod-fixed-qwen.tfvars.json" "${RUNNER_TEMP}/preprod-fixed-plan.log" \
+            "${RUNNER_TEMP}/preprod-fixed-rotation-previous.json" \
+            "${RUNNER_TEMP}/preprod-fixed-rotation-images.json"
 
   apply:
     needs: plan
@@ -309,6 +348,15 @@ jobs:
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: 1.16.4
+      - name: Verify reviewed fixed receipt rotation against live revisions
+        if: env.ROTATE_FIXED_RECEIPT == 'true'
+        id: rotation
+        env:
+          FIXED_ROTATION_REVIEW: ${{ vars.PREPROD_FIXED_QWEN_ROTATION_REVIEW }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          digest="$(python3 infra/terraform/preprod/prepare_fixed_receipt_rotation.py "${RUNNER_TEMP}")"
+          echo "sha256=${digest}" >> "${GITHUB_OUTPUT}"
       - name: Download private exact plan and verify bound inputs
         run: |
           umask 077
@@ -318,7 +366,11 @@ jobs:
           test -n "${EXPECTED_DEPLOYMENT_CONFIG_SHA256}"
           actual_plan_generation="$(gcloud storage objects describe "${EXPECTED_PLAN_OBJECT}" --format='value(generation)')"
           test "${actual_plan_generation}" = "${EXPECTED_PLAN_GENERATION}"
-          gcloud storage cp "${EXPECTED_PLAN_OBJECT}" infra/terraform/preprod/preprod.tfplan
+          if [[ "${ROTATE_FIXED_RECEIPT}" == "true" ]]; then
+            gcloud storage cp "${EXPECTED_PLAN_OBJECT}#${EXPECTED_PLAN_GENERATION}" infra/terraform/preprod/preprod.tfplan
+          else
+            gcloud storage cp "${EXPECTED_PLAN_OBJECT}" infra/terraform/preprod/preprod.tfplan
+          fi
           actual_plan_sha256="$(sha256sum infra/terraform/preprod/preprod.tfplan | cut -d ' ' -f 1)"
           test "${actual_plan_sha256}" = "${EXPECTED_PLAN_SHA256}"
           test -r infra/terraform/preprod/qwen-foundation.auto.tfvars.json
@@ -327,6 +379,7 @@ jobs:
           foundation_flags_sha256="$(sha256sum infra/terraform/preprod/qwen-foundation.auto.tfvars.json)"
           foundation_flags_sha256="${foundation_flags_sha256%% *}"
           fixed_qwen_flags_sha256="${{ steps.fixed_qwen.outputs.sha256 }}"
+          rotation_review_sha256="${{ steps.rotation.outputs.sha256 }}"
           actual_deployment_config_sha256="$(printf '%s\0' \
             "${PROJECT_ID}" "${REGION}" "${REPOSITORY}" "${STATE_BUCKET}" \
             "${TF_VAR_asset_bucket_name}" \
@@ -340,7 +393,7 @@ jobs:
             "${TF_VAR_google_generative_language_allowed_models}" \
             "${TF_VAR_google_generative_language_secret_id}" "${TF_VAR_api_image}" \
             "${TF_VAR_worker_image}" "${TF_VAR_web_image}" \
-            "${foundation_flags_sha256}" "${fixed_qwen_flags_sha256}" \
+            "${foundation_flags_sha256}" "${fixed_qwen_flags_sha256}" "${rotation_review_sha256}" \
             | sha256sum | cut -d ' ' -f 1)"
           test "${actual_deployment_config_sha256}" = "${EXPECTED_DEPLOYMENT_CONFIG_SHA256}"
       - name: Apply reviewed exact Terraform plan
@@ -349,6 +402,14 @@ jobs:
           terraform -chdir=infra/terraform/preprod init -input=false \
             -backend-config="bucket=${STATE_BUCKET}" \
             -backend-config="prefix=preprod/platform"
+          if [[ "${ROTATE_FIXED_RECEIPT}" == "true" ]]; then
+            set -o pipefail
+            terraform -chdir=infra/terraform/preprod show -json preprod.tfplan 2>>"${RUNNER_TEMP}/preprod-fixed-plan.log" \
+              | python3 infra/terraform/preprod/check_fixed_receipt_rotation.py \
+                  --previous "${RUNNER_TEMP}/preprod-fixed-rotation-previous.json" \
+                  --proposed "${RUNNER_TEMP}/preprod-fixed-qwen.tfvars.json" \
+                  --images "${RUNNER_TEMP}/preprod-fixed-rotation-images.json" >/dev/null
+          fi
           if [[ "${{ steps.fixed_qwen.outputs.sha256 }}" == "absent" ]]; then
             terraform -chdir=infra/terraform/preprod apply -input=false -auto-approve preprod.tfplan
           elif ! terraform -chdir=infra/terraform/preprod apply -input=false -auto-approve preprod.tfplan \
@@ -358,12 +419,16 @@ jobs:
           fi
       - name: Remove private fixed Qwen apply files
         if: always()
-        run: rm -f "${RUNNER_TEMP}/preprod-fixed-qwen.tfvars.json" "${RUNNER_TEMP}/preprod-fixed-apply.log"
+        run: |
+          rm -f "${RUNNER_TEMP}/preprod-fixed-qwen.tfvars.json" "${RUNNER_TEMP}/preprod-fixed-apply.log" \
+            "${RUNNER_TEMP}/preprod-fixed-rotation-previous.json" \
+            "${RUNNER_TEMP}/preprod-fixed-rotation-images.json" "${RUNNER_TEMP}/preprod-fixed-plan.log"
       - name: Delete private exact-plan object
         if: always()
         run: |
           gcloud storage rm "${EXPECTED_PLAN_OBJECT}" --if-generation-match="${EXPECTED_PLAN_GENERATION}"
       - name: Run migration job and wait
+        if: env.ROTATE_FIXED_RECEIPT != 'true'
         run: |
           migration_job="$(terraform -chdir=infra/terraform/preprod output -raw migration_job_name)"
           gcloud run jobs execute "${migration_job}" --region "${REGION}" --wait

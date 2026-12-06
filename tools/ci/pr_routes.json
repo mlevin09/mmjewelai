@@ -4199,7 +4199,16 @@
           "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
           "83ea63512f40180998a5c91838017f195478583528b594007a22026369765fd6"
         ],
-        "evidence": "Exact protected fixed-Qwen runtime and release boundary. Preserve existing control, state, rollout and authorization checks."
+        "evidence": "Exact protected fixed-Qwen runtime and release boundary. Preserve existing control, state, rollout and authorization checks.",
+        "additional_source_pairs": [
+          [
+            "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+            "3aed12d4de8adc9b3038110d35cc6a91f7238c85115c83f8ca8aec5117fb78aa"
+          ]
+        ],
+        "additional_components": [
+          "llm_control"
+        ]
       }
     ],
     "resources": [
@@ -4944,6 +4953,16 @@
           "pe_internal_text_cutoff"
         ],
         "evidence": "Exact reviewed retirement of external-only tests or preservation of existing Qwen assertions after removing the external branch. Changed retained tests remain naturally selected; these local guard results are not model/parameter acceptance."
+      },
+      "apps/api/tests/test_llm_fixed.py": {
+        "source_pair": [
+          "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "76d52b803c6e8a9739e6c65f39ad1df282b8c3d16f56db547dd810682bdb1890"
+        ],
+        "components": [
+          "llm_control"
+        ],
+        "evidence": "Exact test helper for mounted fence acknowledgement and no-write recovery on both the local and independently verified PostgreSQL fixtures."
       }
     },
     "support_contract": {
@@ -6720,7 +6739,7 @@
                 "kind": "python",
                 "source_pair": [
                   "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
-                  "83ea63512f40180998a5c91838017f195478583528b594007a22026369765fd6"
+                  "3aed12d4de8adc9b3038110d35cc6a91f7238c85115c83f8ca8aec5117fb78aa"
                 ]
               },
               "apps/api/src/jewelai_api/llm_host.py": {
@@ -6741,7 +6760,7 @@
                 "kind": "python",
                 "source_pair": [
                   "61bcb7320468f6050853fe06cacf891191187daf02078ca60427354c429dc116",
-                  "64a2361903ac3fd41507eb2fbb587b3a091b3de96d402fc540f8a16dcda0e928"
+                  "42f67ca99aa5c9c63bb59d1b8aa601afc4ae770bd100c894448659e9b161bcf4"
                 ]
               }
             },

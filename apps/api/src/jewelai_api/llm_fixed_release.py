@@ -87,7 +87,7 @@ def canonical_database_url(raw):
     return raw
 
 
-def execute(store, fixed, receipt):
+def execute(store, fixed, receipt, *, receipt_sha256=None, recover=False):
     if (
         receipt.binding_sha256 != fixed.binding_hash
         or receipt.host_sha256 != fixed.host_sha256
@@ -99,6 +99,19 @@ def execute(store, fixed, receipt):
         (STARTUP_HASH, fixed.binding_hash) if activate else (fixed.binding_hash, STARTUP_HASH)
     )
     profile = fixed.config.profile_id if activate else None
+    if recover:
+        if receipt.phase != "fence" or receipt_sha256 is None:
+            raise ValueError("Original protected fence receipt required")
+        revision, fence = store.recover_fixed_handoff(
+            revision=receipt.revision,
+            target_hash=target,
+            target_profile=profile,
+            operator=receipt.operator,
+            transition_id=receipt.transition,
+            credential_version=fixed.credential_version,
+            receipt_sha256=receipt_sha256,
+        )
+        return {"revision": str(revision), "fence": fence}
     if receipt.phase == "fence":
         revision, fence = store.begin_fixed_handoff(
             revision=receipt.revision,
@@ -108,6 +121,7 @@ def execute(store, fixed, receipt):
             operator=receipt.operator,
             transition_id=receipt.transition,
             credential_version=fixed.credential_version if activate else None,
+            receipt_sha256=receipt_sha256,
         )
         return {"revision": str(revision), "fence": fence}
     if (
@@ -143,7 +157,7 @@ def main():
             "alembic", ["alembic", "-c", "packages/persistence/alembic.ini", "upgrade", "head"]
         )
     if (
-        sys.argv[1:] != ["fixed-handoff"]
+        sys.argv[1:] not in (["fixed-handoff"], ["recover-fixed-fence"])
         or os.environ.get("JEWELAI_ENVIRONMENT") != "preprod"
         or os.environ.get("LLM_CONTROL_ENABLED") != "true"
     ):
@@ -153,7 +167,8 @@ def main():
         encoded = os.environ["LLM_FIXED_RELEASE_RECEIPT_B64"]
         if len(encoded) > 21848:
             raise ValueError("Fixed Qwen release receipt exceeds the bound")
-        receipt = load_receipt(base64.b64decode(encoded, validate=True))
+        payload = base64.b64decode(encoded, validate=True)
+        receipt = load_receipt(payload)
         fixed = FixedProfile.load(
             os.environ["ST01_CONVERSATION_PROFILES_JSON"],
             os.environ["LLM_FIXED_PROFILE_JSON"],
@@ -163,7 +178,14 @@ def main():
         database_url = canonical_database_url(os.environ["DATABASE_URL"])
         engine = create_database_engine(database_url)
         store = LlmControlStore(create_session_factory(engine), "preprod")
-        print(json.dumps(execute(store, fixed, receipt)))
+        acknowledgement = execute(
+            store,
+            fixed,
+            receipt,
+            receipt_sha256=hashlib.sha256(payload).hexdigest(),
+            recover=sys.argv[1:] == ["recover-fixed-fence"],
+        )
+        print(json.dumps(acknowledgement))
     except Exception as error:
         # Database or validation exceptions can include credentials or protected receipt data.
         raise SystemExit(f"Fixed Qwen release rejected ({type(error).__name__})") from None

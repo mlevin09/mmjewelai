@@ -117,3 +117,103 @@ class RotationReviewTest(unittest.TestCase):
         self.plan["resource_changes"].pop(0)
         with self.assertRaises(ValueError):
             self.verify()
+
+    def test_reviewed_revisions_and_image_digests_are_exact(self):
+        from fixed_release_inputs import canonical, digest
+        from prepare_fixed_receipt_rotation import (
+            SERVICES,
+            WORKFLOW_PATH,
+            review_inputs,
+            verify_live,
+            verify_release,
+        )
+
+        sha = "a" * 40
+        review = {
+            "commit": sha,
+            "release_run": 54321,
+            "release_commit": "9" * 40,
+            "previous_sha256": digest(canonical(self.previous)),
+            "previous_version": "5",
+            "workloads": {
+                role: {
+                    "revision": service + "-00001-abc",
+                    "configured": self.images[role],
+                    "resolved": self.images[role].replace("a" * 64, "c" * 64),
+                }
+                for role, service in SERVICES.items()
+            },
+        }
+        approved, previous = review_inputs(json.dumps(review), sha, self.next)
+        self.assertEqual(previous, self.previous)
+        for altered in (
+            {**review, "commit": "b" * 40},
+            {**review, "previous_sha256": "b" * 64},
+            {**review, "previous_version": "latest"},
+        ):
+            with self.assertRaises(ValueError):
+                review_inputs(json.dumps(altered), sha, self.next)
+
+        run = {
+            "id": 54321,
+            "path": WORKFLOW_PATH,
+            "head_branch": "jewelai-v2",
+            "head_sha": review["release_commit"],
+            "repository": {"full_name": "mlevin09/mmjewelai"},
+            "head_repository": {"full_name": "mlevin09/mmjewelai"},
+            "status": "completed",
+            "conclusion": "success",
+            "event": "workflow_dispatch",
+        }
+        tags = {
+            image.split("@", 1)[0] + ":" + review["release_commit"]: image.split("@", 1)[1]
+            for image in self.images.values()
+        }
+        verify_release(approved, run, tags.__getitem__)
+        for changed in (
+            {"head_sha": sha},
+            {"conclusion": "failure"},
+            {"status": "in_progress"},
+            {"path": ".github/workflows/deploy-production.yml"},
+            {"head_repository": {"full_name": "a-fork/mmjewelai"}},
+        ):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                verify_release(approved, run | changed, tags.__getitem__)
+        with self.assertRaisesRegex(ValueError, "published source digest"):
+            verify_release(approved, run, lambda _: "sha256:" + "4" * 64)
+
+        resources = {}
+        for role, service in SERVICES.items():
+            workload = review["workloads"][role]
+            revision = workload["revision"]
+            resources["services", service] = {
+                "metadata": {"name": service, "generation": 2},
+                "spec": {"template": {"spec": {"containers": [{"image": workload["configured"]}]}}},
+                "status": {
+                    "latestCreatedRevisionName": revision,
+                    "latestReadyRevisionName": revision,
+                    "observedGeneration": "2",
+                    "traffic": [{"revisionName": revision, "percent": 100}],
+                },
+            }
+            resources["revisions", revision] = {
+                "metadata": {"name": revision, "labels": {"serving.knative.dev/service": service}},
+                "spec": {"containers": [{"image": workload["resolved"]}]},
+                "status": {"imageDigest": workload["resolved"]},
+            }
+
+        def read(kind, name):
+            return resources[kind, name]
+
+        self.assertEqual(verify_live(approved, read), self.images)
+        api_revision = review["workloads"]["api"]["revision"]
+        resources["revisions", api_revision]["status"]["imageDigest"] = self.images["api"]
+        with self.assertRaisesRegex(ValueError, "serving revision digest"):
+            verify_live(approved, read)
+        resources["revisions", api_revision]["status"]["imageDigest"] = review["workloads"]["api"][
+            "resolved"
+        ]
+        api_status = resources["services", SERVICES["api"]]["status"]
+        api_status["traffic"][0]["percent"] = 99
+        with self.assertRaisesRegex(ValueError, "deployed service"):
+            verify_live(approved, read)

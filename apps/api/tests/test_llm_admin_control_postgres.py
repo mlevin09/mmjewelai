@@ -213,3 +213,9 @@ def test_fixed_postgres_lost_ack_retains_fence_after_fallback(engine, monkeypatc
     from test_llm_fixed import exercise_fixed_transport_settlement
 
     exercise_fixed_transport_settlement(engine, monkeypatch, tmp_path, lost=True)
+
+
+def test_fixed_postgres_fence_recovery_is_exact_and_read_only(engine, monkeypatch, tmp_path):
+    from test_llm_fixed import exercise_fixed_fence_recovery
+
+    exercise_fixed_fence_recovery(engine, monkeypatch, tmp_path)

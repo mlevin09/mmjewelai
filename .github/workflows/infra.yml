@@ -58,7 +58,7 @@ jobs:
         run: |
           python infra/terraform/check_invariants.py
           python -m unittest discover -s infra/terraform -p test_preprod_cost_invariants.py
-          python -m unittest discover -s infra/terraform/preprod -p test_fixed_release_inputs.py
+          python -m unittest discover -s infra/terraform/preprod -p 'test_fixed*.py'
 
   containers:
     runs-on: ubuntu-latest

@@ -383,3 +383,161 @@ def test_release_rejects_database_endpoint_overrides():
     ):
         with pytest.raises(ValueError, match="Canonical preprod Cloud SQL socket required"):
             canonical_database_url(replacement)
+
+
+def exercise_fixed_fence_recovery(engine, monkeypatch, tmp_path):
+    from jewelai_persistence.llm_control import ControlConflict
+    from jewelai_persistence.models import LlmActivationAuditRow as Audit
+    from sqlalchemy import select
+    from sqlalchemy.exc import IntegrityError
+
+    from jewelai_api import llm_fixed_release as release
+
+    _, _, fixed = configured_fixed(monkeypatch, tmp_path)
+    factory = create_session_factory(engine)
+    store = LlmControlStore(factory, "preprod")
+    operator = uuid4()
+    initial = store.initialize(STARTUP_HASH)
+    pin, operators = tmp_path / "fence-pin", tmp_path / "actor-pin"
+    monkeypatch.setattr(release, "RECEIPT_PIN", pin)
+    monkeypatch.setattr(release, "OPERATORS_PIN", operators)
+    monkeypatch.setenv("LLM_PLATFORM_OPERATOR_IDS_JSON", json.dumps([str(operator)]))
+    operators.write_text(hashlib.sha256(json.dumps([str(operator)]).encode()).hexdigest())
+
+    def mount(receipt):
+        payload = receipt.model_dump_json().encode()
+        digest = hashlib.sha256(payload).hexdigest()
+        pin.write_text(digest)
+        return payload, digest
+
+    def snapshot():
+        with factory() as db:
+            audit = db.scalars(select(Audit).order_by(Audit.audit_id)).all()
+            return store.read(), [
+                tuple(getattr(entry, col.name) for col in Audit.__table__.columns)
+                for entry in audit
+            ]
+
+    def fence_and_recover(receipt):
+        payload, digest = mount(receipt)
+        execute(store, fixed, release.load_receipt(payload), receipt_sha256=digest)
+        before = snapshot()
+        recovered = execute(
+            store, fixed, release.load_receipt(payload), receipt_sha256=digest, recover=True
+        )
+        assert recovered == {"revision": str(before[0]["revision"]), "fence": before[0]["fence"]}
+        with pytest.raises(ValueError, match="authorize the exact receipt"):
+            release.load_receipt(payload + b"\n")
+        rewritten = payload + b"\n"
+        rewritten_digest = hashlib.sha256(rewritten).hexdigest()
+        pin.write_text(rewritten_digest)
+        with pytest.raises(ControlConflict, match="unverified_fixed_acknowledgement"):
+            execute(
+                store,
+                fixed,
+                release.load_receipt(rewritten),
+                receipt_sha256=rewritten_digest,
+                recover=True,
+            )
+        for key, value in (
+            ("revision", uuid4()),
+            ("transition", uuid4()),
+            ("operator", uuid4()),
+            ("host_sha256", "f" * 64),
+            ("binding_sha256", "f" * 64),
+            ("expected_fence", 42),
+        ):
+            changed = receipt.model_copy(update={key: value})
+            new_payload, new_digest = mount(changed)
+            with pytest.raises((ControlConflict, ValueError)):
+                execute(
+                    store,
+                    fixed,
+                    release.load_receipt(new_payload),
+                    receipt_sha256=new_digest,
+                    recover=True,
+                )
+        _, wrong_digest = mount(receipt)
+        assert wrong_digest == digest
+        with pytest.raises(ControlConflict, match="credential_reservation"):
+            store.recover_fixed_handoff(
+                revision=receipt.revision,
+                target_hash=fixed.binding_hash if receipt.operation == "activate" else STARTUP_HASH,
+                target_profile=fixed.config.profile_id if receipt.operation == "activate" else None,
+                operator=operator,
+                transition_id=receipt.transition,
+                credential_version="99",
+                receipt_sha256=digest,
+            )
+        assert snapshot() == before
+        return recovered, digest
+
+    receipt = ReleaseReceipt(
+        phase="fence",
+        operation="activate",
+        operator=operator,
+        revision=initial["revision"],
+        transition=uuid4(),
+        binding_sha256=fixed.binding_hash,
+        host_sha256=fixed.host_sha256,
+    )
+    ack, digest = fence_and_recover(receipt)
+    completed = store.finish_fixed_handoff(
+        revision=store.read()["revision"],
+        fence=ack["fence"],
+        transition_id=receipt.transition,
+        target_hash=fixed.binding_hash,
+        target_profile=fixed.config.profile_id,
+        operator=operator,
+        quiesced=True,
+    )
+    with pytest.raises(ControlConflict, match="stale_fixed_transition"):
+        execute(store, fixed, receipt, receipt_sha256=digest, recover=True)
+    rollback = receipt.model_copy(
+        update={"operation": "rollback", "revision": completed, "transition": uuid4()}
+    )
+    after_activation = snapshot()
+    # Neither a completed transition ID nor its exact audit identity can be attached to
+    # another handoff. A conflicting insert rolls back both the authority and new audit.
+    reused = rollback.model_copy(update={"transition": receipt.transition})
+    reused_payload, reused_digest = mount(reused)
+    with pytest.raises(ControlConflict, match="fixed_transition_reused"):
+        execute(store, fixed, release.load_receipt(reused_payload), receipt_sha256=reused_digest)
+    assert snapshot() == after_activation
+
+    with pytest.raises(IntegrityError):
+        store.begin_fixed_handoff(
+            revision=rollback.revision,
+            source_hash=fixed.binding_hash,
+            target_hash=STARTUP_HASH,
+            target_profile=None,
+            operator=operator,
+            transition_id=rollback.transition,
+            receipt_sha256=digest,
+        )
+    assert snapshot() == after_activation
+    fence_and_recover(rollback)
+    with pytest.raises(ControlConflict, match="stale_fixed_transition"):
+        execute(store, fixed, receipt, receipt_sha256=digest, recover=True)
+    before = snapshot()
+    with factory.begin() as db:
+        row = db.get(Audit, store._fixed_receipt_ack(mount(rollback)[1]))
+        db.add(
+            Audit(
+                **{
+                    col.name: getattr(row, col.name)
+                    for col in Audit.__table__.columns
+                    if col.name != "audit_id"
+                },
+                audit_id=uuid4(),
+            )
+        )
+    ambiguous = snapshot()
+    assert len(ambiguous[1]) == len(before[1]) + 1
+    with pytest.raises(ControlConflict, match="unverified_fixed_acknowledgement"):
+        execute(store, fixed, rollback, receipt_sha256=mount(rollback)[1], recover=True)
+    assert snapshot() == ambiguous
+
+
+def test_fixed_fence_recovery_is_exact_and_read_only(engine, monkeypatch, tmp_path):
+    exercise_fixed_fence_recovery(engine, monkeypatch, tmp_path)
