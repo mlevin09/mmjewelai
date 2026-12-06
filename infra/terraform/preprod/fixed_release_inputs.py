@@ -269,6 +269,19 @@ def workload_fields(address, values, *, observe=False):
         remove_named(template, "volumes", MIGRATION_VOLUMES)
         container.pop("command")
         container.pop("args")
+    if not observe and address in {
+        "google_cloud_run_v2_service.api",
+        "google_cloud_run_v2_job.migration",
+    }:
+        for mount in container.get("volume_mounts", []):
+            # The provider reports the existing Cloud SQL root mount as either
+            # an empty string or null. Preserve every nonempty subdirectory.
+            if (
+                mount["name"] == "cloudsql"
+                and mount["mount_path"] == "/cloudsql"
+                and mount.get("sub_path") in (None, "")
+            ):
+                mount.pop("sub_path", None)
     return image, fields
 
 
