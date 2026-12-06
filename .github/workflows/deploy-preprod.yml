@@ -7,6 +7,11 @@ on:
         description: Exact jewelai-v2 commit SHA selected for preproduction
         required: true
         type: string
+      observe_qwen_authority:
+        description: Allow the verified owner to read disabled preprod authority before the first fence
+        required: false
+        default: false
+        type: boolean
       rotate_fixed_receipt:
         description: Use the independently reviewed fixed Qwen receipt-mount-only plan
         required: false
@@ -35,6 +40,7 @@ concurrency:
 env:
   GOOGLE_GENERATIVE_LANGUAGE_ALLOWED_MODELS: gemini-3.1-flash-lite-image,gemini-3.1-flash-image,gemini-3-pro-image
   TF_VAR_google_generative_language_allowed_models: gemini-3.1-flash-lite-image,gemini-3.1-flash-image,gemini-3-pro-image
+  OBSERVE_QWEN_AUTHORITY: ${{ github.event_name == 'workflow_dispatch' && inputs.observe_qwen_authority || false }}
   ROTATE_FIXED_RECEIPT: ${{ github.event_name == 'workflow_dispatch' && inputs.rotate_fixed_receipt || false }}
   DEPLOY_CONFIRM_SHA: ${{ github.event_name == 'workflow_dispatch' && inputs.confirm_sha || github.sha }}
 
@@ -125,6 +131,10 @@ jobs:
         run: |
           test ! -e infra/terraform/preprod/qwen-fixed.auto.tfvars.json
           test ! -L infra/terraform/preprod/qwen-fixed.auto.tfvars.json
+          if [[ "${OBSERVE_QWEN_AUTHORITY}" == "true" ]]; then
+            test "${GITHUB_EVENT_NAME}" = workflow_dispatch
+            test "${ROTATE_FIXED_RECEIPT}" = false
+          fi
           digest="$(python3 infra/terraform/preprod/fixed_release_inputs.py prepare "${RUNNER_TEMP}/preprod-fixed-qwen.tfvars.json")"
           echo "sha256=${digest}" >> "${GITHUB_OUTPUT}"
       - uses: google-github-actions/auth@v2
@@ -270,6 +280,8 @@ jobs:
             echo "- Plan SHA-256: \`${plan_sha256}\`"
             if [[ "${ROTATE_FIXED_RECEIPT}" == "true" ]]; then
               echo "- Rotation: receipt mount version only, with no migration invocation."
+            elif [[ "${OBSERVE_QWEN_AUTHORITY}" == "true" ]]; then
+              echo "- Qwen observation: no fence credentials mounted and no migration invocation."
             fi
             echo "- Retention: one day"
             echo "- Redacted plan output is retained for inspection; apply uses the exact generated binary plan without re-planning."
@@ -338,6 +350,10 @@ jobs:
         run: |
           test ! -e infra/terraform/preprod/qwen-fixed.auto.tfvars.json
           test ! -L infra/terraform/preprod/qwen-fixed.auto.tfvars.json
+          if [[ "${OBSERVE_QWEN_AUTHORITY}" == "true" ]]; then
+            test "${GITHUB_EVENT_NAME}" = workflow_dispatch
+            test "${ROTATE_FIXED_RECEIPT}" = false
+          fi
           digest="$(python3 infra/terraform/preprod/fixed_release_inputs.py prepare "${RUNNER_TEMP}/preprod-fixed-qwen.tfvars.json")"
           echo "sha256=${digest}" >> "${GITHUB_OUTPUT}"
       - uses: google-github-actions/auth@v2
@@ -366,7 +382,7 @@ jobs:
           test -n "${EXPECTED_DEPLOYMENT_CONFIG_SHA256}"
           actual_plan_generation="$(gcloud storage objects describe "${EXPECTED_PLAN_OBJECT}" --format='value(generation)')"
           test "${actual_plan_generation}" = "${EXPECTED_PLAN_GENERATION}"
-          if [[ "${ROTATE_FIXED_RECEIPT}" == "true" ]]; then
+          if [[ "${ROTATE_FIXED_RECEIPT}" == "true" || "${OBSERVE_QWEN_AUTHORITY}" == "true" ]]; then
             gcloud storage cp "${EXPECTED_PLAN_OBJECT}#${EXPECTED_PLAN_GENERATION}" infra/terraform/preprod/preprod.tfplan
           else
             gcloud storage cp "${EXPECTED_PLAN_OBJECT}" infra/terraform/preprod/preprod.tfplan
@@ -409,6 +425,10 @@ jobs:
                   --previous "${RUNNER_TEMP}/preprod-fixed-rotation-previous.json" \
                   --proposed "${RUNNER_TEMP}/preprod-fixed-qwen.tfvars.json" \
                   --images "${RUNNER_TEMP}/preprod-fixed-rotation-images.json" >/dev/null
+          elif [[ "${OBSERVE_QWEN_AUTHORITY}" == "true" ]]; then
+            set -o pipefail
+            terraform -chdir=infra/terraform/preprod show -json preprod.tfplan 2>>"${RUNNER_TEMP}/preprod-fixed-plan.log" \
+              | python3 infra/terraform/preprod/fixed_release_inputs.py check-plan "${RUNNER_TEMP}/preprod-fixed-qwen.tfvars.json" >/dev/null
           fi
           if [[ "${{ steps.fixed_qwen.outputs.sha256 }}" == "absent" ]]; then
             terraform -chdir=infra/terraform/preprod apply -input=false -auto-approve preprod.tfplan
@@ -428,7 +448,7 @@ jobs:
         run: |
           gcloud storage rm "${EXPECTED_PLAN_OBJECT}" --if-generation-match="${EXPECTED_PLAN_GENERATION}"
       - name: Run migration job and wait
-        if: env.ROTATE_FIXED_RECEIPT != 'true'
+        if: env.ROTATE_FIXED_RECEIPT != 'true' && env.OBSERVE_QWEN_AUTHORITY != 'true'
         run: |
           migration_job="$(terraform -chdir=infra/terraform/preprod output -raw migration_job_name)"
           gcloud run jobs execute "${migration_job}" --region "${REGION}" --wait

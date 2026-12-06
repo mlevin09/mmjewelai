@@ -94,6 +94,7 @@ API_ENV = FIXED_ENV | {
     "ST01_QWEN_FIXED_BEARER",
     "ST01_QWEN_FIXED_BEARER_VERSION",
 }
+OBSERVER_ENV = "LLM_PREPROD_AUTHORITY_OBSERVER_ID"
 API_VOLUMES = {"qwen-ca"}
 MIGRATION_VOLUMES = {"fixed-receipt-pin", "fixed-operators-pin"}
 
@@ -202,13 +203,33 @@ def validate(raw):
     return canonical(inputs)
 
 
-def prepare(enabled, raw, destination):
-    if enabled in {"", "false"} and not raw:
+def validate_observer(raw):
+    if len(raw) > 512:
+        raise ValueError("observer input size")
+    approval = json.loads(raw, object_pairs_hook=unique_keys)
+    if set(approval) != {"observer_id", "operator_allowlist_sha256"}:
+        raise ValueError("observer input shape")
+    observer = approval["observer_id"]
+    if (
+        str(UUID(observer)) != observer
+        or digest(canonical([observer])) != approval["operator_allowlist_sha256"]
+    ):
+        raise ValueError("observer identity binding")
+    return canonical({"qwen_authority_observer_id": observer})
+
+
+def prepare(enabled, raw, destination, *, observe=False):
+    if observe:
+        if enabled not in {"", "false"} or not raw:
+            raise ValueError("observation is separate from the fixed release")
+        payload = validate_observer(raw)
+    elif enabled in {"", "false"} and not raw:
         print("absent")
         return
-    if enabled != "true" or not raw:
-        raise ValueError("input and enable flag must be provided together")
-    payload = validate(raw)
+    else:
+        if enabled != "true" or not raw:
+            raise ValueError("input and enable flag must be provided together")
+        payload = validate(raw)
     with os.fdopen(
         os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w"
     ) as handle:
@@ -223,7 +244,7 @@ def remove_named(block, key, allowed):
     )
 
 
-def workload_fields(address, values):
+def workload_fields(address, values, *, observe=False):
     # All fields outside these few named configuration paths must compare equal.
     fields = deepcopy({key: value for key, value in values.items() if key not in COMPUTED_FIELDS})
     (template,) = fields["template"]
@@ -232,10 +253,13 @@ def workload_fields(address, values):
     (container,) = template["containers"]
     image = container.pop("image")
     if address == "google_cloud_run_v2_service.api":
-        remove_named(container, "env", API_ENV)
-        remove_named(container, "volume_mounts", API_VOLUMES)
-        remove_named(template, "volumes", API_VOLUMES)
-    if address == "google_cloud_run_v2_job.migration":
+        if observe:
+            remove_named(container, "env", {OBSERVER_ENV})
+        else:
+            remove_named(container, "env", API_ENV | {OBSERVER_ENV})
+            remove_named(container, "volume_mounts", API_VOLUMES)
+            remove_named(template, "volumes", API_VOLUMES)
+    if address == "google_cloud_run_v2_job.migration" and not observe:
         remove_named(
             container,
             "env",
@@ -256,19 +280,23 @@ def has_unknown(value):
     return value is not False
 
 
-def check_workload_change(address, change, images):
+def check_workload_change(address, change, images, *, observe=False):
+    if address == "google_cloud_run_v2_service.api" and not observe:
+        (container,) = change["after"]["template"][0]["containers"]
+        if any(entry["name"] == OBSERVER_ENV for entry in container.get("env", [])):
+            raise ValueError("ordinary fixed release cannot retain the bootstrap observer")
     unknown = {
         key: value for key, value in change["after_unknown"].items() if key not in COMPUTED_FIELDS
     }
     if has_unknown(unknown):
         raise ValueError("unknown Cloud Run configuration")
-    _, before = workload_fields(address, change["before"])
-    image, after = workload_fields(address, change["after"])
+    _, before = workload_fields(address, change["before"], observe=observe)
+    image, after = workload_fields(address, change["after"], observe=observe)
     if before != after:
         raise ValueError("unapproved Cloud Run configuration change")
     if not matches(r"[^@\s]+@sha256:[a-f0-9]{64}", image) or image != images[IMAGE_ROLE[address]]:
         raise ValueError("Cloud Run image does not match the protected release digest")
-    if address == "google_cloud_run_v2_job.migration":
+    if address == "google_cloud_run_v2_job.migration" and not observe:
         (container,) = change["after"]["template"][0]["template"][0]["containers"]
         if container["command"] != [
             "python",
@@ -279,7 +307,59 @@ def check_workload_change(address, change, images):
             raise ValueError("migration job default must only run Alembic")
 
 
-def plan_summary(plan, expected, images):
+def verify_observation(plan, expected):
+    variables = plan["variables"]
+    if (
+        set(expected) != {"qwen_authority_observer_id"}
+        or variables["fixed_qwen"]["value"] is not None
+        or variables["llm_platform_operator_ids"]["value"] != []
+        or variables["llm_control_enabled"]["value"] is not True
+        or plan.get("complete") is not True
+        or plan.get("resource_drift")
+        or any(v["actions"] != ["no-op"] for v in plan.get("output_changes", {}).values())
+    ):
+        raise ValueError("observation must use the disabled baseline with no drift")
+    api = "google_cloud_run_v2_service.api"
+    (change,) = [item["change"] for item in plan["resource_changes"] if item["address"] == api]
+    if change["actions"] != ["update"]:
+        raise ValueError("observation requires an exact API update")
+    values = []
+    for side in ("before", "after"):
+        (container,) = change[side]["template"][0]["containers"]
+        env = container.get("env", [])
+        config = {entry["name"]: entry for entry in env}
+        if len(config) != len(env) or config.keys() & {
+            "LLM_FIXED_PROFILE_JSON",
+            "ST01_QWEN_FIXED_BEARER",
+            "LLM_CONTROLLER_ENDPOINT",
+        }:
+            raise ValueError("observation must have no serving authority")
+        if any(
+            config[name]["value"] != value
+            for name, value in {
+                "JEWELAI_ENVIRONMENT": "preprod",
+                "LLM_CONTROL_ENABLED": "true",
+                "ST01_CONVERSATION_ACTIVE_PROFILE": "disabled",
+                "ST01_CONVERSATION_PROFILES_JSON": "[]",
+                "LLM_PLATFORM_OPERATOR_IDS_JSON": "[]",
+            }.items()
+        ):
+            raise ValueError("observation must retain the disabled API configuration")
+        values.append(config.get(OBSERVER_ENV))
+    if values != [None, {"name": OBSERVER_ENV, "value": expected["qwen_authority_observer_id"]}]:
+        after = values[1]
+        # The provider may serialize unconfigured value_source as an empty block.
+        if (
+            values[0] is not None
+            or not after
+            or after.get("value_source") != []
+            or {key: value for key, value in after.items() if key != "value_source"}
+            != {"name": OBSERVER_ENV, "value": expected["qwen_authority_observer_id"]}
+        ):
+            raise ValueError("unapproved observation principal delta")
+
+
+def plan_summary(plan, expected, images, *, observe=False):
     if (
         not matches(r"1\.[0-9]+", plan.get("format_version"))
         or plan.get("errored", False)
@@ -292,6 +372,8 @@ def plan_summary(plan, expected, images):
     effective = {key: plan["variables"][key]["value"] for key in expected}
     if canonical(effective) != canonical(expected):
         raise ValueError("saved plan does not contain the protected inputs")
+    if observe:
+        verify_observation(plan, expected)
     summary = []
     for item in plan["resource_changes"]:
         change = item["change"]
@@ -302,24 +384,33 @@ def plan_summary(plan, expected, images):
             continue
         if item["mode"] != "managed" or actions != ["update"] or item["address"] not in IMAGE_ROLE:
             raise ValueError("unapproved Terraform resource action")
-        check_workload_change(item["address"], change, images)
+        check_workload_change(item["address"], change, images, observe=observe)
         summary.append({"address": item["address"], "actions": actions})
     return sorted(summary, key=lambda item: item["address"])
 
 
 if __name__ == "__main__":
     try:
+        mode = os.getenv("OBSERVE_QWEN_AUTHORITY", "false")
+        if mode not in {"true", "false"}:
+            raise ValueError("invalid observation mode")
+        observe = mode == "true"
         if sys.argv[1] == "prepare":
             prepare(
                 os.getenv("FIXED_QWEN_ENABLED", ""),
                 os.getenv("FIXED_QWEN_INPUTS", ""),
                 Path(sys.argv[2]),
+                observe=observe,
             )
         elif sys.argv[1] == "check-plan":
             with Path(sys.argv[2]).open() as handle:
                 expected = json.load(handle)
             images = {role: os.environ[f"TF_VAR_{role}_image"] for role in ("api", "web", "worker")}
-            print(json.dumps(plan_summary(json.load(sys.stdin), expected, images), indent=2))
+            print(
+                json.dumps(
+                    plan_summary(json.load(sys.stdin), expected, images, observe=observe), indent=2
+                )
+            )
         else:
             raise ValueError("unknown command")
     except (AttributeError, KeyError, TypeError, ValueError, OSError):

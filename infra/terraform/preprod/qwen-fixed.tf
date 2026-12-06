@@ -53,3 +53,22 @@ locals {
     ST01_QWEN_FIXED_BEARER_VERSION = var.fixed_qwen.bearer_version
   }
 }
+
+
+variable "qwen_authority_observer_id" {
+  description = "Existing preprod principal for the protected authority read before the first fence."
+  type        = string
+  default     = ""
+  validation {
+    condition = var.qwen_authority_observer_id == "" || (
+      can(regex("^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$", var.qwen_authority_observer_id))
+    )
+    error_message = "Authority observer requires one canonical principal UUID."
+  }
+}
+
+locals {
+  qwen_observe_environment = var.qwen_authority_observer_id == "" ? {} : {
+    LLM_PREPROD_AUTHORITY_OBSERVER_ID = var.qwen_authority_observer_id
+  }
+}

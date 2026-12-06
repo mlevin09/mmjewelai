@@ -62,3 +62,21 @@ before planning and applying. The
 saved plan may update only the migration job's numeric receipt mount, and this workflow mode
 does not execute the migration job. Invoke the release phase separately through the already
 protected job entrypoint.
+
+### Observe authority before the first fence
+
+Use the existing protected exact-SHA dispatch with `observe_qwen_authority=true`.
+For this stage only, leave `PREPROD_FIXED_QWEN_ENABLED` unset or false and store
+`observer_id` and the SHA-256 of its canonical singleton operator list
+(`operator_allowlist_sha256`) in the existing protected input secret. This does
+not set the general operator list. The observer may read only the existing
+authenticated `GET /v1/admin/llm` route, which supplies the real authority revision.
+It cannot call the runtime diagnostics or activation endpoints. The API neither initializes the authority row nor starts its reconciliation loop in this mode. The product
+profile and Qwen credentials remain absent, and this workflow stage does not
+execute the migration job. Planning and applying both enforce this boundary.
+
+Use the returned revision for the real reviewed first-fence receipt. Replace the
+observation inputs with the complete fixed Qwen inputs in the normal protected
+release. The normal fixed plan removes the temporary observer, and subsequent role
+assignment, live private transport verification and protected fence and finish
+take place under the original fixed release contract.

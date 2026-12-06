@@ -60,6 +60,7 @@ class LlmAdminControl:
         *,
         model_factory=compose_conversation_model,
         fixed=None,
+        initialize_authority=True,
     ):
         self.registry, self.controller, self.model_factory = registry, controller, model_factory
         self.description = describe_registry(registry, "disabled")
@@ -70,7 +71,7 @@ class LlmAdminControl:
         self.store = LlmControlStore(factory, environment)
         self.available = True
         try:
-            if not fixed:
+            if not fixed and initialize_authority:
                 self.store.initialize(self.hash)
         except (ControlUnavailable, SQLAlchemyError):
             self.available = False  # Missing migration: unrelated Studio stays usable.

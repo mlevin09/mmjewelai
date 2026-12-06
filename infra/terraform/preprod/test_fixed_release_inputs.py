@@ -286,3 +286,115 @@ class FixedReleaseInputsTest(unittest.TestCase):
         template["containers"][0]["args"] = ["fixed-handoff"]
         with self.assertRaisesRegex(ValueError, "only run Alembic"):
             release.check_workload_change(address, change, self.images())
+
+    def test_observation_inputs_accept_one_exact_preprod_principal(self):
+        actor = "00000000-0000-4000-8000-000000000001"
+        raw = json.dumps(
+            {
+                "observer_id": actor,
+                "operator_allowlist_sha256": release.digest(release.canonical([actor])),
+            }
+        )
+        for changed in (raw.replace("0001", "0002"), json.dumps(self.inputs), ""):
+            with self.subTest(changed=changed), self.assertRaises((TypeError, ValueError)):
+                release.validate_observer(changed)
+        with tempfile.TemporaryDirectory() as directory, contextlib.redirect_stdout(io.StringIO()):
+            path = Path(directory) / "inputs.json"
+            with self.assertRaisesRegex(ValueError, "separate from"):
+                release.prepare("true", raw, path, observe=True)
+            release.prepare("false", raw, path, observe=True)
+            self.assertEqual(json.loads(path.read_text()), {"qwen_authority_observer_id": actor})
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+
+    def test_observation_plan_stages_readback_only(self):
+        actor = "00000000-0000-4000-8000-000000000001"
+        api = self.api_change()
+        change = api["change"]
+        before = change["before"]["template"][0]
+        prior = before["containers"][0]
+        prior["env"] += [
+            {"name": name, "value": value}
+            for name, value in {
+                "JEWELAI_ENVIRONMENT": "preprod",
+                "LLM_CONTROL_ENABLED": "true",
+                "ST01_CONVERSATION_ACTIVE_PROFILE": "disabled",
+                "ST01_CONVERSATION_PROFILES_JSON": "[]",
+                "LLM_PLATFORM_OPERATOR_IDS_JSON": "[]",
+            }.items()
+        ]
+        change["after"] = deepcopy(change["before"])
+        staged = change["after"]["template"][0]["containers"][0]
+        staged["image"] = self.images()["api"]
+        observer = {"name": release.OBSERVER_ENV, "value": actor, "value_source": []}
+        staged["env"].append(observer)
+        expected = {"qwen_authority_observer_id": actor}
+        plan = {
+            "format_version": "1.2",
+            "complete": True,
+            "variables": {
+                key: {"value": value}
+                for key, value in {
+                    **expected,
+                    "fixed_qwen": None,
+                    "llm_platform_operator_ids": [],
+                    "llm_control_enabled": True,
+                }.items()
+            },
+            "resource_changes": [api],
+        }
+        self.assertEqual(
+            release.plan_summary(plan, expected, self.images(), observe=True),
+            [
+                {"address": "google_cloud_run_v2_service.api", "actions": ["update"]},
+            ],
+        )
+        with self.assertRaisesRegex(ValueError, "cannot retain"):
+            release.plan_summary(plan, expected, self.images())
+        observer["value"] = "unexpected"
+        with self.assertRaisesRegex(ValueError, "principal delta"):
+            release.plan_summary(plan, expected, self.images(), observe=True)
+        observer["value"] = actor
+        staged["env"].append({"name": "LLM_FIXED_PROFILE_JSON", "value": "{}"})
+        with self.assertRaisesRegex(ValueError, "no serving authority"):
+            release.plan_summary(plan, expected, self.images(), observe=True)
+        staged["env"].pop()
+        plan["variables"]["llm_platform_operator_ids"]["value"] = [actor]
+        with self.assertRaisesRegex(ValueError, "disabled baseline"):
+            release.plan_summary(plan, expected, self.images(), observe=True)
+        plan["variables"]["llm_platform_operator_ids"]["value"] = []
+        plan["resource_changes"].append(
+            {
+                "address": "google_cloud_run_v2_job.migration",
+                "mode": "managed",
+                "change": {
+                    "actions": ["update"],
+                    "before": prior,
+                    "after": staged,
+                    "after_unknown": {},
+                },
+            }
+        )
+        job_change = plan["resource_changes"][-1]["change"]
+        job_change["before"] = {
+            "template": [
+                {
+                    "template": [
+                        {
+                            "containers": [
+                                {
+                                    "image": self.images()["api"],
+                                    "command": ["alembic"],
+                                    "args": ["upgrade", "head"],
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+        job_change["after"] = deepcopy(job_change["before"])
+        job_change["after"]["template"][0]["template"][0]["containers"][0]["args"] = [
+            "fixed-handoff"
+        ]
+        with self.assertRaisesRegex(ValueError, "unapproved Cloud Run configuration"):
+            release.plan_summary(plan, expected, self.images(), observe=True)

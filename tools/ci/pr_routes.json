@@ -4120,7 +4120,13 @@
           "cd02b8d3985bfc1b9ac4b47b0e8e95f8b1e739318d555c765e1f3458369b568c",
           "389cbbdb88ab4b6ca5bb243339dafd0f3c9d7c317c355d35fbce1db2f1d84366"
         ],
-        "evidence": "Exact protected fixed-Qwen runtime and release boundary. Preserve existing control, state, rollout and authorization checks."
+        "evidence": "Exact protected fixed-Qwen runtime and release boundary. Preserve existing control, state, rollout and authorization checks.",
+        "additional_source_pairs": [
+          [
+            "cd02b8d3985bfc1b9ac4b47b0e8e95f8b1e739318d555c765e1f3458369b568c",
+            "ec02f502afd69d55aa82b748406adbf090bf6673c015dee3a427dba7a23c04ca"
+          ]
+        ]
       },
       {
         "path": "apps/api/src/jewelai_api/conversation_qwen.py",
@@ -4209,6 +4215,39 @@
         "additional_components": [
           "llm_control"
         ]
+      },
+      {
+        "path": "apps/api/src/jewelai_api/settings.py",
+        "declarations": [
+          "RuntimeSettings",
+          "RuntimeSettings.__post_init__",
+          "RuntimeSettings.from_environment"
+        ],
+        "source_pair": [
+          "4686341e55de22fe5461abf43ec2fb8539abe47166dbbd049d2b6417ff757585",
+          "3162d151633bba697628fa8d283871245c0d922cf500e7db82465574508d3d95"
+        ],
+        "components": [
+          "authorization",
+          "bootstrap",
+          "llm_control"
+        ],
+        "evidence": "Bind the exact preprod-only observer configuration to the existing authority read without granting platform operator privileges."
+      },
+      {
+        "path": "apps/api/src/jewelai_api/llm_admin.py",
+        "declarations": [
+          "LlmAdminControl.__init__"
+        ],
+        "source_pair": [
+          "2d0761ee648607f8f28b8fd6526ae2972c18a97418e7e171e7e99f0d7d9332d0",
+          "fee3240844335116131dbe769aa272cbe3d8f913b213a8d0168146da30e9e9f2"
+        ],
+        "components": [
+          "llm_control",
+          "bootstrap"
+        ],
+        "evidence": "The exact observation deployment never initializes the authority row."
       }
     ],
     "resources": [
@@ -6703,7 +6742,7 @@
             "merge_base": "e16b8da5979b28c61d6317779ce0d32e79afc2b9",
             "source_pair": [
               "5e8d72f381368db922be601e4de5055552301bf602d0f3d47e475b54c732243a",
-              "093658349039adff4266fa4ebc03677423062f8637ef0347df7393c6fa9df1d0"
+              "f101c1224d817fdc07014fe6569e02cb87bd6e3cdb66aed8ff19bc6649411a45"
             ],
             "evidence": "Exact fixed-preprod authority and transport change from the accepted internal-only text cutover. Keep its current coverage and every historical approval; guarded PostgreSQL and exact-release qualification still apply.",
             "additional_pins": {
@@ -6718,7 +6757,7 @@
                 "kind": "python",
                 "source_pair": [
                   "2d0761ee648607f8f28b8fd6526ae2972c18a97418e7e171e7e99f0d7d9332d0",
-                  "0285a1fdac50e730c670092d801a313cf44d3fd76a39003684efc0df7cb240f2"
+                  "fee3240844335116131dbe769aa272cbe3d8f913b213a8d0168146da30e9e9f2"
                 ]
               },
               "apps/api/src/jewelai_api/llm_controller.py": {

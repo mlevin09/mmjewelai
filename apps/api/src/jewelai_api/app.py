@@ -404,6 +404,7 @@ def create_app(
             settings.llm_registry_json,
             llm_runtime_controller,
             fixed=fixed,
+            initialize_authority=settings.preprod_authority_observer_id is None,
         )
 
     service = RuntimeService(
@@ -440,7 +441,10 @@ def create_app(
 
         task = (
             asyncio.create_task(reconcile())
-            if llm_control and llm_control.available and not llm_control.fixed
+            if llm_control
+            and llm_control.available
+            and not llm_control.fixed
+            and settings.preprod_authority_observer_id is None
             else None
         )
         try:
@@ -848,7 +852,9 @@ def create_app(
         }
 
     @app.get("/v1/admin/llm")
-    def get_admin_llm(operator: PlatformOperator, response: Response):
+    def get_admin_llm(principal: Authenticated, response: Response):
+        if principal.principal_id != settings.preprod_authority_observer_id:
+            platform_operator(principal)
         response.headers["Cache-Control"] = "no-store, private"
         if llm_control is None:
             raise HTTPException(503, "LLM control is disabled")

@@ -9,7 +9,7 @@ locals {
     ST02_CLARIFICATION_ENABLED               = tostring(local.st02_clarification_enabled)
     ST02_CLARIFICATION_SESSIONS_CREATED_FROM = "2026-12-03T11:19:00Z"
   }
-  api_environment = merge(local.database_env, local.qwen_environment, local.st02_environment, local.fixed_qwen_environment, {
+  api_environment = merge(local.database_env, local.qwen_environment, local.st02_environment, local.fixed_qwen_environment, local.qwen_observe_environment, {
     JEWELAI_ENVIRONMENT                   = var.deployment_environment
     JEWELAI_REPOSITORY_ROOT               = "/app"
     GCP_PROJECT_ID                        = var.project_id
@@ -204,6 +204,20 @@ resource "google_cloud_run_v2_service" "api" {
   }
 
   lifecycle {
+    precondition {
+      condition = var.qwen_authority_observer_id == "" || (
+        var.project_id == "mmjewellai-preprod" &&
+        var.deployment_environment == "preprod" &&
+        var.llm_control_enabled &&
+        var.fixed_qwen == null &&
+        var.st01_qwen == null &&
+        var.llm_controller_endpoint == "" &&
+        length(var.llm_platform_operator_ids) == 0 &&
+        local.conversation.active_profile == "disabled" &&
+        length(local.conversation.profiles) == 0
+      )
+      error_message = "Authority observation must retain the disabled preprod runtime and operator boundary."
+    }
     precondition {
       condition     = var.fixed_qwen == null || local.fixed_qwen_operator_bound
       error_message = "Fixed Qwen requires exactly one existing authorized platform operator matching the protected digest."

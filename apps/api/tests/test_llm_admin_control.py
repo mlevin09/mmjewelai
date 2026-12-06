@@ -241,6 +241,53 @@ def test_admin_auth_http_configured_restart(engine, tmp_path):
                 OrganizationMembershipRow.principal_id == principal
             )
         ).role = "owner"
+    from jewelai_persistence.llm_control import ControlUnavailable, LlmControlStore
+
+    from jewelai_api.llm_fixed import STARTUP_HASH
+
+    observer_store = LlmControlStore(create_session_factory(engine), "preprod")
+    observer_settings = replace(
+        settings,
+        environment="preprod",
+        llm_registry_json="[]",
+        preprod_authority_observer_id=principal,
+    )
+    observation_app = create_app(
+        observer_settings,
+        engine=engine,
+        token_verifier=FakeTokenVerifier(),
+        asset_object_store=FakePrivateObjectStore(),
+        asset_access_signer=FakeAssetAccessSigner(),
+        generation_task_publisher=FakeGenerationTaskPublisher(),
+        text_understanding_provider=FakeTextUnderstandingProvider(),
+    )
+    with TestClient(observation_app) as observation:
+        assert observation.get("/v1/admin/llm").status_code == 401
+        observation.headers["Authorization"] = "Bearer test-owner-b"
+        assert observation.get("/v1/admin/llm").status_code == 403
+        observation.headers["Authorization"] = "Bearer test-owner-a"
+        assert observation.get("/v1/admin/llm").status_code == 503
+        with pytest.raises(ControlUnavailable, match="control_uninitialized"):
+            observer_store.read()
+        initial = observer_store.initialize(STARTUP_HASH)  # Existing authority fixture.
+        readback = observation.get("/v1/admin/llm")
+        assert readback.status_code == 200, readback.text
+        assert readback.json()["active_profile"] == "disabled"
+        assert readback.json()["revision"] == str(initial["revision"])
+        assert observation.get("/v1/admin/runtime").status_code == 403
+        assert (
+            observation.post(
+                "/v1/admin/llm/activate",
+                json={"profile_id": "disabled", "expected_revision": readback.json()["revision"]},
+            ).status_code
+            == 403
+        )
+        assert observation.get("/v1/admin/llm").json()["revision"] == readback.json()["revision"]
+        assert observer_store.read() == initial
+    with pytest.raises(ValueError, match="disabled preprod"):
+        replace(observer_settings, environment="production")
+    with pytest.raises(ValueError, match="disabled preprod"):
+        replace(observer_settings, llm_registry_json=raw)
     app = build((principal,))
     with TestClient(app) as client:
         client.headers["Authorization"] = "Bearer test-owner-a"

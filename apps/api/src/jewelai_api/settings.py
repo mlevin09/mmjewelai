@@ -79,6 +79,7 @@ class RuntimeSettings:
     st02_clarification_sessions_created_from: datetime | None = None
     llm_control_enabled: bool = False
     platform_operator_ids: tuple[UUID, ...] = ()
+    preprod_authority_observer_id: UUID | None = None
     llm_registry_json: str = "[]"
     llm_controller_endpoint: str | None = None
 
@@ -120,6 +121,17 @@ class RuntimeSettings:
             type(v) is not UUID for v in self.platform_operator_ids
         ):
             raise ValueError("Explicit UUID platform operator configuration required")
+        observer = self.preprod_authority_observer_id
+        if observer is not None and (
+            type(observer) is not UUID
+            or self.environment != "preprod"
+            or not self.llm_control_enabled
+            or self.platform_operator_ids
+            or self.conversation is not None
+            or self.llm_controller_endpoint
+            or json.loads(self.llm_registry_json) != []
+        ):
+            raise ValueError("Authority observation requires disabled preprod control")
         if self.llm_control_enabled:
             from .conversation_profiles import describe_registry
 
@@ -313,6 +325,9 @@ class RuntimeSettings:
             else None,
             llm_control_enabled=_llm_control_enabled(),
             platform_operator_ids=_platform_operator_ids(),
+            preprod_authority_observer_id=UUID(observer)
+            if (observer := os.getenv("LLM_PREPROD_AUTHORITY_OBSERVER_ID"))
+            else None,
             llm_registry_json=os.getenv("ST01_CONVERSATION_PROFILES_JSON", "[]"),
             llm_controller_endpoint=os.getenv("LLM_CONTROLLER_ENDPOINT"),
         )
