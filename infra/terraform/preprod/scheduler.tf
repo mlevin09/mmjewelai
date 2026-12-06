@@ -40,11 +40,11 @@ resource "google_cloud_run_v2_job" "migration" {
 
       containers {
         image   = var.api_image
-        command = ["alembic"]
-        args    = ["-c", "packages/persistence/alembic.ini", "upgrade", "head"]
+        command = var.fixed_qwen == null ? ["alembic"] : ["python", "-I", "-m", "jewelai_api.llm_fixed_release"]
+        args    = var.fixed_qwen == null ? ["-c", "packages/persistence/alembic.ini", "upgrade", "head"] : ["migrate"]
 
         dynamic "env" {
-          for_each = local.job_database_environment
+          for_each = merge(local.job_database_environment, local.fixed_qwen_job_environment)
           content {
             name  = env.key
             value = env.value
@@ -59,9 +59,29 @@ resource "google_cloud_run_v2_job" "migration" {
             }
           }
         }
+        dynamic "volume_mounts" {
+          for_each = local.fixed_qwen_release_pins
+          content {
+            name       = "fixed-${volume_mounts.key}-pin"
+            mount_path = "/etc/jewelai/fixed-release/${volume_mounts.key}"
+          }
+        }
         volume_mounts {
           name       = "cloudsql"
           mount_path = "/cloudsql"
+        }
+      }
+      dynamic "volumes" {
+        for_each = local.fixed_qwen_release_pins
+        content {
+          name = "fixed-${volumes.key}-pin"
+          secret {
+            secret = volumes.value.secret
+            items {
+              version = volumes.value.version
+              path    = "sha256"
+            }
+          }
         }
       }
       volumes {

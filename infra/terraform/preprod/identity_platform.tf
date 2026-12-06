@@ -31,6 +31,10 @@ resource "google_identity_platform_config" "preprod" {
       password_required = true
     }
 
+    phone_number {
+      enabled = false
+    }
+
     anonymous {
       enabled = false
     }
