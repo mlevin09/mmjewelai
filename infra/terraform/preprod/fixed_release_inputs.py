@@ -307,6 +307,52 @@ def check_workload_change(address, change, images, *, observe=False):
             raise ValueError("migration job default must only run Alembic")
 
 
+def verify_observation_refresh(drift):
+    """Allow only observed provider metadata refreshes, never a configuration delta."""
+    qwen_address = "google_compute_address.qwen_caller_ipv4[0]"
+    qwen_firewalls = {
+        "google_compute_firewall.qwen_caller_deny_egress[0]",
+        "google_compute_firewall.qwen_caller_deny_ingress[0]",
+    }
+    empty_firewall_fields = {
+        "source_ranges",
+        "source_service_accounts",
+        "source_tags",
+        "target_service_accounts",
+    }
+    for item in drift:
+        address = item["address"]
+        change = item["change"]
+        if change["actions"] != ["update"]:
+            raise ValueError("unexpected observation refresh action")
+        before, after = (deepcopy(change[side]) for side in ("before", "after"))
+        if address in IMAGE_ROLE and address.startswith("google_cloud_run_v2_job."):
+            for values in (before, after):
+                values.pop("execution_count", None)
+                values.pop("latest_created_execution", None)
+        elif address == qwen_address:
+            vm = "/projects/mmjewellai-preprod/zones/europe-west1-b/instances/jewelai-llm-lab"
+            users = after.get("users", [])
+            if len(users) != 1 or not users[0].endswith(vm):
+                raise ValueError("unexpected Qwen address attachment")
+            for values in (before, after):
+                values.pop("users", None)
+                if values.get("labels") in (None, {}):
+                    values.pop("labels", None)
+        elif address in qwen_firewalls:
+            for values in (before, after):
+                for name in empty_firewall_fields:
+                    if values.get(name) in (None, []):
+                        values.pop(name, None)
+        elif address == "google_sql_database_instance.production":
+            for values in (before, after):
+                values.pop("available_maintenance_versions", None)
+                (settings,) = values["settings"]
+                settings.pop("version", None)
+        if before != after:
+            raise ValueError("configuration drift in observation plan")
+
+
 def verify_observation(plan, expected):
     variables = plan["variables"]
     if (
@@ -315,10 +361,10 @@ def verify_observation(plan, expected):
         or variables["llm_platform_operator_ids"]["value"] != []
         or variables["llm_control_enabled"]["value"] is not True
         or plan.get("complete") is not True
-        or plan.get("resource_drift")
         or any(v["actions"] != ["no-op"] for v in plan.get("output_changes", {}).values())
     ):
-        raise ValueError("observation must use the disabled baseline with no drift")
+        raise ValueError("observation must use the disabled baseline")
+    verify_observation_refresh(plan.get("resource_drift", []))
     api = "google_cloud_run_v2_service.api"
     (change,) = [item["change"] for item in plan["resource_changes"] if item["address"] == api]
     if change["actions"] != ["update"]:

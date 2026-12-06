@@ -398,3 +398,53 @@ class FixedReleaseInputsTest(unittest.TestCase):
         ]
         with self.assertRaisesRegex(ValueError, "unapproved Cloud Run configuration"):
             release.plan_summary(plan, expected, self.images(), observe=True)
+
+    def test_observation_refresh_only_ignores_verified_provider_metadata(self):
+        def refresh(address, before, after):
+            return {
+                "address": address,
+                "change": {"actions": ["update"], "before": before, "after": after},
+            }
+
+        drift = [
+            refresh(
+                "google_cloud_run_v2_job.outbox", {"execution_count": 1}, {"execution_count": 2}
+            ),
+            refresh(
+                "google_compute_firewall.qwen_caller_deny_egress[0]",
+                {"source_ranges": None, "priority": 900},
+                {"source_ranges": [], "priority": 900},
+            ),
+            refresh(
+                "google_compute_address.qwen_caller_ipv4[0]",
+                {"labels": None, "users": []},
+                {
+                    "labels": {},
+                    "users": [
+                        "https://www.googleapis.com/compute/v1/projects/mmjewellai-preprod/zones/europe-west1-b/instances/jewelai-llm-lab",
+                    ],
+                },
+            ),
+            refresh(
+                "google_sql_database_instance.production",
+                {"settings": [{"version": 4, "tier": "same-tier"}]},
+                {"settings": [{"version": 5, "tier": "same-tier"}]},
+            ),
+        ]
+        release.verify_observation_refresh(drift)
+        for index, field, value in (
+            (0, "template", ["changed"]),
+            (1, "source_ranges", ["0.0.0.0/0"]),
+            (
+                2,
+                "users",
+                [
+                    "https://www.googleapis.com/compute/v1/projects/other/zones/europe-west1-b/instances/jewelai-llm-lab"
+                ],
+            ),
+            (3, "settings", [{"version": 5, "tier": "different-tier"}]),
+        ):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                changed = deepcopy(drift)
+                changed[index]["change"]["after"][field] = value
+                release.verify_observation_refresh(changed)
