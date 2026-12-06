@@ -541,3 +541,109 @@ def exercise_fixed_fence_recovery(engine, monkeypatch, tmp_path):
 
 def test_fixed_fence_recovery_is_exact_and_read_only(engine, monkeypatch, tmp_path):
     exercise_fixed_fence_recovery(engine, monkeypatch, tmp_path)
+
+
+def exercise_retired_registry_fence(engine, monkeypatch, tmp_path):
+    from datetime import UTC, datetime, timedelta
+
+    from jewelai_persistence.llm_control import ControlConflict
+    from jewelai_persistence.models import LlmActivationAuditRow as Audit
+    from jewelai_persistence.models import LlmInferenceLeaseRow as Lease
+    from sqlalchemy import select
+
+    _, _, fixed = configured_fixed(monkeypatch, tmp_path)
+    factory = create_session_factory(engine)
+    store = LlmControlStore(factory, "preprod")
+    operator = uuid4()
+    retired_hash = "d" * 64
+    retired_profile = "retired-profile"
+    first = store.initialize(retired_hash)
+    store.begin(retired_profile, str(first["revision"]), retired_hash, operator)
+    assert store.finish(store.claim(retired_hash), True)
+    ready = store.read()
+    receipt = ReleaseReceipt(
+        phase="fence",
+        operation="activate",
+        operator=operator,
+        revision=ready["revision"],
+        transition=uuid4(),
+        binding_sha256=fixed.binding_hash,
+        host_sha256=fixed.host_sha256,
+        retired_registry_sha256=retired_hash,
+        retired_profile=retired_profile,
+        prior_route_isolated=True,
+        physical_quiescence_verified=True,
+        pending_receipts_reviewed=True,
+    )
+
+    def run(exact, **kwargs):
+        pin = hashlib.sha256(exact.model_dump_json().encode()).hexdigest()
+        return execute(store, fixed, exact, receipt_sha256=pin, **kwargs)
+
+    evidence_fields = (
+        "prior_route_isolated",
+        "physical_quiescence_verified",
+        "pending_receipts_reviewed",
+    )
+    for missing in evidence_fields:
+        with pytest.raises(ValueError, match="drain evidence required"):
+            run(receipt.model_copy(update={missing: None}))
+    with pytest.raises(ControlConflict, match="stale_fixed_authority"):
+        run(receipt.model_copy(update={"retired_registry_sha256": "e" * 64}))
+    with pytest.raises(ControlUnavailable, match="legacy_fixed_source_not_retired"):
+        run(receipt.model_copy(update={"retired_profile": "another-profile"}))
+    with pytest.raises(ControlConflict, match="stale_fixed_authority"):
+        run(receipt.model_copy(update={"revision": uuid4()}))
+
+    lease_id = uuid4()
+    with factory.begin() as db:
+        db.add(
+            Lease(
+                lease_id=lease_id,
+                environment="preprod",
+                profile_id=retired_profile,
+                fence=ready["fence"],
+                expires_at=datetime.now(UTC) - timedelta(seconds=5),
+            )
+        )
+    with pytest.raises(ControlUnavailable, match="legacy_fixed_source_not_retired"):
+        run(receipt)
+    assert store.read() == ready
+    with factory.begin() as db:
+        db.delete(db.get(Lease, lease_id))
+
+    fenced = run(receipt)
+    assert fenced["fence"] == ready["fence"] + 1
+    switching = store.read()
+    assert switching["state"] == "switching"
+    assert switching["serving"] == retired_profile
+    assert switching["request_revision"] == ready["revision"]
+    assert run(receipt, recover=True) == fenced
+    changed = receipt.model_copy(update={"retired_registry_sha256": "e" * 64})
+    with pytest.raises(ControlConflict, match="unverified_fixed_acknowledgement"):
+        run(changed, recover=True)
+    assert store.read() == switching
+
+    finish = receipt.model_copy(
+        update={
+            "phase": "finish",
+            "revision": switching["revision"],
+            "expected_fence": fenced["fence"],
+            "endpoint_policy_verified": True,
+            "workload_transport_sha256": fixed.binding_hash,
+        }
+    )
+    with pytest.raises(ValueError, match="drain evidence required"):
+        run(finish)
+    finish = finish.model_copy(update={"retired_registry_sha256": None, "retired_profile": None})
+    with pytest.raises(ValueError, match="Independent transport"):
+        run(finish.model_copy(update={"workload_transport_sha256": None}))
+    run(finish)
+    assert store.read()["serving"] == fixed.config.profile_id
+    with factory() as db:
+        records = db.scalars(select(Audit).where(Audit.revision == ready["revision"])).all()
+        assert len(records) == 1 and records[0].outcome == "ready"
+
+
+def test_fixed_fence_can_reconcile_exact_drained_legacy_registry(engine, monkeypatch, tmp_path):
+    exercise_retired_registry_fence(engine, monkeypatch, tmp_path)

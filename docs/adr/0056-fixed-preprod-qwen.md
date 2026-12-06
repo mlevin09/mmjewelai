@@ -47,6 +47,20 @@ status fields are outside this configuration comparison. The review artifact lis
 values. This fail-closed check does not add a manual apply checkpoint or enable
 the separate exact-release qualification described in ADR 0045.
 
+### First fence after retirement of the previous serving registry
+
+If a deployment has already removed the previous provider route but the preprod
+control row still records that legacy registry as ready, the first activation
+receipt can bind its exact registry digest, serving profile and revision. The
+protected receipt must include independent prior-route isolation, physical
+quiescence and pending-receipt review. The transaction requires the matching
+legacy ready audit record, rejects any remaining lease (even an expired one),
+and moves the exact old row directly to the usual fenced switching state.
+The old profile and original acknowledgement remain in the audit history.
+A separately pinned finish still requires the real API-to-Qwen transport proof;
+the retirement fields are never accepted on finish or rollback. The ordinary
+disabled-start path retains its existing requirements.
+
 ### Lost first-phase acknowledgement
 
 For an original fence executed by the updated entrypoint, the protected migration job can run

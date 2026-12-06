@@ -211,13 +211,15 @@ class LlmControlStore:
         transition_id,
         credential_version=None,
         receipt_sha256=None,
+        retired_profile=None,
     ):
         """Fence the existing authority for one protected release operation."""
         with self.factory.begin() as db:
             row = db.scalar(select(E).where(E.environment == self.environment).with_for_update())
             if row is None or row.registry_hash != source_hash or row.revision != revision:
                 raise ControlConflict("stale_fixed_authority")
-            expected = "disabled" if target_profile is not None else "ready"
+            retiring = retired_profile is not None
+            expected = "disabled" if target_profile is not None and not retiring else "ready"
             if (
                 self.environment != "preprod"
                 or row.state != expected
@@ -226,6 +228,30 @@ class LlmControlStore:
                 or (row.serving is None) != (expected == "disabled")
             ):
                 raise ControlUnavailable("fixed_handoff_unavailable")
+            if retiring:
+                prior_ready = db.scalars(
+                    select(A)
+                    .where(
+                        A.environment == self.environment,
+                        A.revision == row.revision,
+                        A.transition_id == row.transition_id,
+                        A.requested == retired_profile,
+                        A.outcome == "ready",
+                    )
+                    .limit(2)
+                ).all()
+                leases = select(L.lease_id).where(L.environment == self.environment)
+                if (
+                    target_profile is None
+                    or target_profile == retired_profile
+                    or target_hash == source_hash
+                    or row.serving != retired_profile
+                    or row.transition_id is None
+                    or len(prior_ready) != 1
+                    or receipt_sha256 is None
+                    or db.scalar(leases.limit(1)) is not None
+                ):
+                    raise ControlUnavailable("legacy_fixed_source_not_retired")
             if (
                 db.scalar(
                     select(A.audit_id)
@@ -278,6 +304,7 @@ class LlmControlStore:
         transition_id,
         credential_version,
         receipt_sha256,
+        retired_profile=None,
     ):
         """Return the committed acknowledgement while this exact handoff still owns the fence."""
         if self.environment != "preprod" or credential_version is None:
@@ -295,7 +322,9 @@ class LlmControlStore:
                 or row.claim is not None
                 or row.failure is not None
                 or row.selected != row.serving
-                or (row.serving is not None) != (target_profile is None)
+                or (retired_profile is not None and target_profile is None)
+                or (target_profile is None and row.serving is None)
+                or (target_profile is not None and row.serving != retired_profile)
             ):
                 raise ControlConflict("stale_fixed_transition")
 
