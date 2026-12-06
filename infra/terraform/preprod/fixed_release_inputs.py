@@ -353,11 +353,14 @@ def verify_observation_refresh(drift):
             raise ValueError("configuration drift in observation plan")
 
 
-def verify_observation(plan, expected):
+def verify_observation(plan, expected, images):
     variables = plan["variables"]
     if (
         set(expected) != {"qwen_authority_observer_id"}
         or variables["fixed_qwen"]["value"] is not None
+        or any(
+            variables[f"{role}_image"]["value"] != images[role] for role in ("api", "web", "worker")
+        )
         or variables["llm_platform_operator_ids"]["value"] != []
         or variables["llm_control_enabled"]["value"] is not True
         or plan.get("complete") is not True
@@ -419,7 +422,7 @@ def plan_summary(plan, expected, images, *, observe=False):
     if canonical(effective) != canonical(expected):
         raise ValueError("saved plan does not contain the protected inputs")
     if observe:
-        verify_observation(plan, expected)
+        verify_observation(plan, expected, images)
     summary = []
     for item in plan["resource_changes"]:
         change = item["change"]

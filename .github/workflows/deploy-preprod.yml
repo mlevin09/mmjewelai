@@ -12,6 +12,11 @@ on:
         required: false
         default: false
         type: boolean
+      apply_reviewed_observation:
+        description: Apply the exact saved observation plan from the protected review receipt
+        required: false
+        default: false
+        type: boolean
       rotate_fixed_receipt:
         description: Use the independently reviewed fixed Qwen receipt-mount-only plan
         required: false
@@ -41,6 +46,7 @@ env:
   GOOGLE_GENERATIVE_LANGUAGE_ALLOWED_MODELS: gemini-3.1-flash-lite-image,gemini-3.1-flash-image,gemini-3-pro-image
   TF_VAR_google_generative_language_allowed_models: gemini-3.1-flash-lite-image,gemini-3.1-flash-image,gemini-3-pro-image
   OBSERVE_QWEN_AUTHORITY: ${{ github.event_name == 'workflow_dispatch' && inputs.observe_qwen_authority || false }}
+  APPLY_REVIEWED_OBSERVATION: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_reviewed_observation || false }}
   ROTATE_FIXED_RECEIPT: ${{ github.event_name == 'workflow_dispatch' && inputs.rotate_fixed_receipt || false }}
   DEPLOY_CONFIRM_SHA: ${{ github.event_name == 'workflow_dispatch' && inputs.confirm_sha || github.sha }}
 
@@ -52,13 +58,14 @@ jobs:
     environment: preprod
     outputs:
       verify_external_dns_https: ${{ steps.deployment_request.outputs.verify_external_dns_https }}
-      api_image: ${{ steps.rotation.outputs.api_image || steps.images.outputs.api_image }}
-      worker_image: ${{ steps.rotation.outputs.worker_image || steps.images.outputs.worker_image }}
-      web_image: ${{ steps.rotation.outputs.web_image || steps.images.outputs.web_image }}
-      plan_object: ${{ steps.terraform_plan.outputs.plan_object }}
-      plan_sha256: ${{ steps.terraform_plan.outputs.plan_sha256 }}
-      plan_generation: ${{ steps.terraform_plan.outputs.plan_generation }}
-      deployment_config_sha256: ${{ steps.terraform_plan.outputs.deployment_config_sha256 }}
+      api_image: ${{ steps.reviewed_observation.outputs.api_image || steps.rotation.outputs.api_image || steps.images.outputs.api_image }}
+      worker_image: ${{ steps.reviewed_observation.outputs.worker_image || steps.rotation.outputs.worker_image || steps.images.outputs.worker_image }}
+      web_image: ${{ steps.reviewed_observation.outputs.web_image || steps.rotation.outputs.web_image || steps.images.outputs.web_image }}
+      plan_object: ${{ steps.reviewed_observation.outputs.plan_object || steps.terraform_plan.outputs.plan_object }}
+      plan_sha256: ${{ steps.reviewed_observation.outputs.plan_sha256 || steps.terraform_plan.outputs.plan_sha256 }}
+      plan_generation: ${{ steps.reviewed_observation.outputs.plan_generation || steps.terraform_plan.outputs.plan_generation }}
+      deployment_config_sha256: ${{ steps.reviewed_observation.outputs.deployment_config_sha256 || steps.terraform_plan.outputs.deployment_config_sha256 }}
+      observation_plan_expires_at: ${{ steps.reviewed_observation.outputs.observation_plan_expires_at }}
     env:
       PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
       REGION: ${{ vars.GCP_REGION }}
@@ -131,6 +138,9 @@ jobs:
         run: |
           test ! -e infra/terraform/preprod/qwen-fixed.auto.tfvars.json
           test ! -L infra/terraform/preprod/qwen-fixed.auto.tfvars.json
+          if [[ "${APPLY_REVIEWED_OBSERVATION}" == "true" ]]; then
+            test "${OBSERVE_QWEN_AUTHORITY}" = true
+          fi
           if [[ "${OBSERVE_QWEN_AUTHORITY}" == "true" ]]; then
             test "${GITHUB_EVENT_NAME}" = workflow_dispatch
             test "${ROTATE_FIXED_RECEIPT}" = false
@@ -159,28 +169,48 @@ jobs:
             echo "${role}_image=${image}" >> "${GITHUB_OUTPUT}"
             echo "TF_VAR_${role}_image=${image}" >> "${GITHUB_ENV}"
           done
+      - name: Load separately approved saved observation plan
+        if: inputs.apply_reviewed_observation == true
+        id: reviewed_observation
+        env:
+          OBSERVATION_PLAN_APPROVAL: ${{ vars.PREPROD_QWEN_OBSERVATION_PLAN_APPROVAL }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 infra/terraform/preprod/observation_plan_receipt.py replay
       - name: Configure Artifact Registry
-        if: env.ROTATE_FIXED_RECEIPT != 'true'
+        if: env.ROTATE_FIXED_RECEIPT != 'true' && env.APPLY_REVIEWED_OBSERVATION != 'true'
         run: gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
       - name: Build and push immutable commit images
-        if: env.ROTATE_FIXED_RECEIPT != 'true'
+        if: env.ROTATE_FIXED_RECEIPT != 'true' && env.APPLY_REVIEWED_OBSERVATION != 'true'
         run: |
           registry="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}"
           docker build -f infra/docker/api.Dockerfile -t "${registry}/jewelai-api:${GITHUB_SHA}" .
           docker build -f infra/docker/worker.Dockerfile -t "${registry}/jewelai-generation-worker:${GITHUB_SHA}" .
           docker build -f infra/docker/web.Dockerfile -t "${registry}/jewelai-web:${GITHUB_SHA}" .
-          docker push "${registry}/jewelai-api:${GITHUB_SHA}"
-          docker push "${registry}/jewelai-generation-worker:${GITHUB_SHA}"
-          docker push "${registry}/jewelai-web:${GITHUB_SHA}"
+          if [[ "${OBSERVE_QWEN_AUTHORITY}" == "true" ]]; then
+            set -o pipefail
+            docker push "${registry}/jewelai-api:${GITHUB_SHA}" | tee "${RUNNER_TEMP}/observation-api.push"
+            docker push "${registry}/jewelai-generation-worker:${GITHUB_SHA}" | tee "${RUNNER_TEMP}/observation-worker.push"
+            docker push "${registry}/jewelai-web:${GITHUB_SHA}" | tee "${RUNNER_TEMP}/observation-web.push"
+          else
+            docker push "${registry}/jewelai-api:${GITHUB_SHA}"
+            docker push "${registry}/jewelai-generation-worker:${GITHUB_SHA}"
+            docker push "${registry}/jewelai-web:${GITHUB_SHA}"
+          fi
       - name: Resolve immutable digests
         id: images
-        if: env.ROTATE_FIXED_RECEIPT != 'true'
+        if: env.ROTATE_FIXED_RECEIPT != 'true' && env.APPLY_REVIEWED_OBSERVATION != 'true'
         run: |
           registry="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}"
           api_digest="$(gcloud artifacts docker images describe "${registry}/jewelai-api:${GITHUB_SHA}" --format='value(image_summary.digest)')"
           worker_digest="$(gcloud artifacts docker images describe "${registry}/jewelai-generation-worker:${GITHUB_SHA}" --format='value(image_summary.digest)')"
           web_digest="$(gcloud artifacts docker images describe "${registry}/jewelai-web:${GITHUB_SHA}" --format='value(image_summary.digest)')"
           test -n "${api_digest}" && test -n "${worker_digest}" && test -n "${web_digest}"
+          if [[ "${OBSERVE_QWEN_AUTHORITY}" == "true" ]]; then
+            pushed_digest() { awk '/: digest: sha256:/ { print $3 }' "${RUNNER_TEMP}/observation-$1.push"; }
+            test "${api_digest}" = "$(pushed_digest api)"
+            test "${worker_digest}" = "$(pushed_digest worker)"
+            test "${web_digest}" = "$(pushed_digest web)"
+          fi
           api_image="${registry}/jewelai-api@${api_digest}"
           worker_image="${registry}/jewelai-generation-worker@${worker_digest}"
           web_image="${registry}/jewelai-web@${web_digest}"
@@ -209,6 +239,7 @@ jobs:
           google_enabled="$(gcloud secrets versions list jewelai-preprod-google-generative-language-api-key --filter='state=ENABLED' --limit=1 --format='value(name)')"
           test -n "${google_enabled}"
       - name: Create exact Terraform plan
+        if: inputs.apply_reviewed_observation != true
         id: terraform_plan
         run: |
           test -r infra/terraform/preprod/qwen-foundation.auto.tfvars.json
@@ -271,8 +302,17 @@ jobs:
           echo "plan_sha256=${plan_sha256}" >> "${GITHUB_OUTPUT}"
           echo "plan_generation=${plan_generation}" >> "${GITHUB_OUTPUT}"
           echo "deployment_config_sha256=${deployment_config_sha256}" >> "${GITHUB_OUTPUT}"
+          if [[ "${OBSERVE_QWEN_AUTHORITY}" == "true" ]]; then
+            python3 infra/terraform/preprod/observation_plan_receipt.py emit \
+              "${plan_generation}" "${plan_sha256}" "${deployment_config_sha256}" \
+              infra/terraform/preprod/preprod-observation-plan-receipt.json
+          fi
           {
-            echo "### Terraform preproduction plan ready for exact apply"
+            if [[ "${OBSERVE_QWEN_AUTHORITY}" == "true" ]]; then
+              echo "### Qwen observation preflight completed without apply"
+            else
+              echo "### Terraform preproduction plan ready for exact apply"
+            fi
             echo
             echo "- Commit: \`${GITHUB_SHA}\`"
             echo "- Review artifact: \`preprod-terraform-plan-review-${GITHUB_SHA}\` (redacted text only)"
@@ -281,16 +321,20 @@ jobs:
             if [[ "${ROTATE_FIXED_RECEIPT}" == "true" ]]; then
               echo "- Rotation: receipt mount version only, with no migration invocation."
             elif [[ "${OBSERVE_QWEN_AUTHORITY}" == "true" ]]; then
-              echo "- Qwen observation: no fence credentials mounted and no migration invocation."
+              echo "- No apply or migration. Review the action list and observation receipt together."
+              echo "- An approved separate dispatch will retrieve this saved plan and its exact images."
             fi
             echo "- Retention: one day"
             echo "- Redacted plan output is retained for inspection; apply uses the exact generated binary plan without re-planning."
           } >> "${GITHUB_STEP_SUMMARY}"
       - name: Upload redacted plan review
+        if: inputs.apply_reviewed_observation != true
         uses: actions/upload-artifact@v4
         with:
           name: preprod-terraform-plan-review-${{ github.sha }}
-          path: infra/terraform/preprod/preprod-terraform-plan-redacted.txt
+          path: |
+            infra/terraform/preprod/preprod-terraform-plan-redacted.txt
+            infra/terraform/preprod/preprod-observation-plan-receipt.json
           if-no-files-found: error
           retention-days: 1
       - name: Remove private fixed Qwen planning files
@@ -302,6 +346,7 @@ jobs:
 
   apply:
     needs: plan
+    if: inputs.observe_qwen_authority != true || inputs.apply_reviewed_observation == true
     runs-on: ubuntu-latest
     timeout-minutes: 120
     environment: preprod
@@ -333,6 +378,7 @@ jobs:
       EXPECTED_PLAN_SHA256: ${{ needs.plan.outputs.plan_sha256 }}
       EXPECTED_PLAN_GENERATION: ${{ needs.plan.outputs.plan_generation }}
       EXPECTED_DEPLOYMENT_CONFIG_SHA256: ${{ needs.plan.outputs.deployment_config_sha256 }}
+      EXPECTED_OBSERVATION_PLAN_EXPIRY: ${{ needs.plan.outputs.observation_plan_expires_at }}
     steps:
       - name: Verify protected exact deployment identity
         run: |
@@ -350,6 +396,9 @@ jobs:
         run: |
           test ! -e infra/terraform/preprod/qwen-fixed.auto.tfvars.json
           test ! -L infra/terraform/preprod/qwen-fixed.auto.tfvars.json
+          if [[ "${APPLY_REVIEWED_OBSERVATION}" == "true" ]]; then
+            test "${OBSERVE_QWEN_AUTHORITY}" = true
+          fi
           if [[ "${OBSERVE_QWEN_AUTHORITY}" == "true" ]]; then
             test "${GITHUB_EVENT_NAME}" = workflow_dispatch
             test "${ROTATE_FIXED_RECEIPT}" = false
@@ -413,6 +462,7 @@ jobs:
             | sha256sum | cut -d ' ' -f 1)"
           test "${actual_deployment_config_sha256}" = "${EXPECTED_DEPLOYMENT_CONFIG_SHA256}"
       - name: Apply reviewed exact Terraform plan
+        id: terraform_apply
         run: |
           umask 077
           terraform -chdir=infra/terraform/preprod init -input=false \
@@ -430,6 +480,11 @@ jobs:
             terraform -chdir=infra/terraform/preprod show -json preprod.tfplan 2>>"${RUNNER_TEMP}/preprod-fixed-plan.log" \
               | python3 infra/terraform/preprod/fixed_release_inputs.py check-plan "${RUNNER_TEMP}/preprod-fixed-qwen.tfvars.json" >/dev/null
           fi
+          if [[ "${OBSERVE_QWEN_AUTHORITY}" == "true" ]]; then
+            test "${APPLY_REVIEWED_OBSERVATION}" = true
+            [[ "${EXPECTED_OBSERVATION_PLAN_EXPIRY}" =~ ^[0-9]{10}$ ]]
+            test "$(date -u +%s)" -lt "${EXPECTED_OBSERVATION_PLAN_EXPIRY}"
+          fi
           if [[ "${{ steps.fixed_qwen.outputs.sha256 }}" == "absent" ]]; then
             terraform -chdir=infra/terraform/preprod apply -input=false -auto-approve preprod.tfplan
           elif ! terraform -chdir=infra/terraform/preprod apply -input=false -auto-approve preprod.tfplan \
@@ -444,7 +499,7 @@ jobs:
             "${RUNNER_TEMP}/preprod-fixed-rotation-previous.json" \
             "${RUNNER_TEMP}/preprod-fixed-rotation-images.json" "${RUNNER_TEMP}/preprod-fixed-plan.log"
       - name: Delete private exact-plan object
-        if: always()
+        if: always() && (inputs.observe_qwen_authority != true || steps.terraform_apply.conclusion == 'success')
         run: |
           gcloud storage rm "${EXPECTED_PLAN_OBJECT}" --if-generation-match="${EXPECTED_PLAN_GENERATION}"
       - name: Run migration job and wait

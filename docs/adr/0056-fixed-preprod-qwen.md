@@ -80,3 +80,31 @@ observation inputs with the complete fixed Qwen inputs in the normal protected
 release. The normal fixed plan removes the temporary observer, and subsequent role
 assignment, live private transport verification and protected fence and finish
 take place under the original fixed release contract.
+
+#### Review the exact observation plan before applying
+
+Dispatch the existing `Deploy preprod` workflow on the exact protected
+`jewelai-v2` SHA with `observe_qwen_authority=true` and
+`apply_reviewed_observation=false`. This invocation builds and pushes the API,
+Web and worker images from that checked-out source, verifies the registry
+digests against the push results, and runs the complete guarded Terraform plan
+using those digests. The apply job is skipped and neither mode runs the
+migration job. The review artifact contains only resource addresses, actions,
+and a receipt that pins source SHA, run/attempt, exact image references, protected
+configuration hash, plan SHA-256 and private object generation. The binary
+remains in the existing private state-bucket prefix.
+
+After independent review, set the sanitized receipt as the protected preprod
+variable `PREPROD_QWEN_OBSERVATION_PLAN_APPROVAL`. A separate manual dispatch
+on the same SHA with both observation flags true verifies the completed prior
+attempt and its skipped apply, requires the exact images to remain available,
+and applies only the saved object generation with the matching SHA-256 and
+configuration. It never rebuilds images or re-plans. It rechecks the full
+observation guard and rejects plans older than one day. A successful apply
+deletes the exact generation; unconsumed plans remain under the existing
+one-day bucket lifecycle. A missing, expired or stale plan requires new review.
+
+The workflow is registered on the default branch. The updated options are
+usable only after the separately reviewed workflow changes reach the protected
+`jewelai-v2` ref. This change does not modify branch, environment, workload
+identity or existing release approval requirements.
